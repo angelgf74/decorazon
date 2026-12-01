@@ -253,6 +253,53 @@ namespace Decorazon.Infraestructura.Migrations
                     b.ToTable("solicitudes_de_contrasena", (string)null);
                 });
 
+            modelBuilder.Entity("Decorazon.Dominio.Usuarios.TokenPersonal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("FechaDeCaducidad")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_de_caducidad");
+
+                    b.Property<DateTimeOffset>("FechaDeCreacion")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_de_creacion");
+
+                    b.Property<DateTimeOffset?>("FechaDeUltimoUso")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_de_ultimo_uso");
+
+                    b.Property<string>("HashDelToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hash_del_token");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("nombre");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tokens_personales");
+
+                    b.HasIndex("HashDelToken")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tokens_personales_hash_del_token");
+
+                    b.HasIndex("UsuarioId")
+                        .HasDatabaseName("ix_tokens_personales_usuario");
+
+                    b.ToTable("tokens_personales", (string)null);
+                });
+
             modelBuilder.Entity("Decorazon.Dominio.Usuarios.Usuario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -338,6 +385,16 @@ namespace Decorazon.Infraestructura.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_solicitudes_de_contrasena_usuarios_usuario_id");
+                });
+
+            modelBuilder.Entity("Decorazon.Dominio.Usuarios.TokenPersonal", b =>
+                {
+                    b.HasOne("Decorazon.Dominio.Usuarios.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tokens_personales_usuarios_usuario_id");
                 });
 #pragma warning restore 612, 618
         }

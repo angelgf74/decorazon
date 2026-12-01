@@ -165,6 +165,7 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
         new(
             new RepositorioDeUsuariosEf(contexto),
             new RepositorioDeSolicitudesDeContrasenaEf(contexto),
+            new RepositorioDeTokensPersonalesEf(contexto),
             Tokens,
             Hasheador,
             new RelojDelSistema());

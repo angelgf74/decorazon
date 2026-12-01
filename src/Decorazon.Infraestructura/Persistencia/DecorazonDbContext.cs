@@ -17,6 +17,8 @@ public sealed class DecorazonDbContext(DbContextOptions<DecorazonDbContext> opci
 
     public DbSet<SolicitudDeContrasena> SolicitudesDeContrasena => Set<SolicitudDeContrasena>();
 
+    public DbSet<TokenPersonal> TokensPersonales => Set<TokenPersonal>();
+
     public DbSet<Diseno> Disenos => Set<Diseno>();
 
     public DbSet<VistaPrevia> VistasPrevias => Set<VistaPrevia>();
