@@ -1,16 +1,20 @@
 import { expect, test, type Page } from '@playwright/test'
 import { enlaceDelUltimoCorreo } from './correo'
+import { conectarMcp } from './mcp'
 
 // Una cuenta por ejecución, que las pruebas recorren en orden hasta borrarla.
 const correo = `e2e-${Date.now()}@ejemplo.test`
 const contrasena = 'contraseña-de-prueba-1'
 const contrasenaNueva = 'contraseña-de-prueba-2'
 let idDiseno = ''
+// El token de Mi cuenta: se genera, lo usan la API y el MCP, y se revoca.
+let token = ''
 
 test.describe.configure({ mode: 'serial' })
 
 const indicador = (page: Page) => page.locator('.barra__guardado')
 const armario = (page: Page) => page.locator('[data-elemento]').first()
+const tokensDeAcceso = (page: Page) => page.getByRole('region', { name: 'Tokens de acceso' })
 
 async function entrar(page: Page, clave: string) {
   await page.goto('/entrar')
@@ -228,19 +232,20 @@ test('compartir: el enlace se abre sin sesión, enseña el diseño y deja copiar
   await invitado.close()
 })
 
-// Un programa que llama a la API con un token de Mi cuenta, no con la sesión de la web. Va después de la contraseña
-// olvidada (cambiarla o restablecerla borra los tokens) y antes de borrar la cuenta.
-test('tokens de acceso: el generado en Mi cuenta llama a la API, no sale de su alcance y al revocarlo deja de valer', async ({ page, request }) => {
+// Un programa que llama a la API con un token de Mi cuenta, no con la sesión de la web. Estas tres pruebas van después
+// de la contraseña olvidada (cambiarla o restablecerla borra los tokens) y antes de borrar la cuenta: la primera genera
+// el token, la segunda lo usa por MCP y la tercera lo revoca.
+test('tokens de acceso: el generado en Mi cuenta llama a la API y no sale de su alcance', async ({ page, request }) => {
   await entrar(page, contrasenaNueva)
   await expect(page).toHaveURL(/\/disenos$/)
   await page.goto('/cuenta')
-  const seccion = page.getByRole('region', { name: 'Tokens de acceso' })
+  const seccion = tokensDeAcceso(page)
   await expect(seccion.getByText('Aún no has generado ningún token.')).toBeVisible()
   await seccion.getByLabel('Nombre del token').fill('Recorrido E2E')
   await seccion.getByLabel('Caducidad').selectOption({ label: '30 días' })
   await seccion.getByLabel('Tu contraseña actual').fill(contrasenaNueva)
   await seccion.getByRole('button', { name: 'Generar token' }).click()
-  const token = await seccion.getByLabel('Tu token', { exact: true }).inputValue()
+  token = await seccion.getByLabel('Tu token', { exact: true }).inputValue()
   expect(token).toMatch(/^dcz_[A-Za-z0-9_-]{43}$/)
   const headers = { Authorization: `Bearer ${token}` }
 
@@ -253,12 +258,67 @@ test('tokens de acceso: el generado en Mi cuenta llama a la API, no sale de su a
     data: { actual: contrasenaNueva, nueva: 'contraseña-de-prueba-3' },
   })
   expect(cambio.status()).toBe(403)
+})
 
+/** Lo que haría un agente con el token: buscar el sofá en el catálogo, crear el salón, amueblarlo, ponerle puerta y compartirlo. */
+async function salonPorMcp(nombre: string) {
+  const mcp = await conectarMcp(token)
+  try {
+    const { tipos } = await mcp.llamar<{ tipos: { id: string; nombre: string }[] }>('buscar_en_catalogo', { texto: 'sofa', tipoEstancia: 'salon' })
+    const tipoSofa = tipos.find((t) => t.nombre === 'Sofá')
+    expect(tipoSofa, 'buscar_en_catalogo no trae «Sofá»').toBeDefined()
+    const diseno = await mcp.llamar<{ id: string; abrirEnLaWeb: string }>('crear_diseno', { nombre, tipoEstancia: 'salon', ancho: 400, largo: 300, alto: 250 })
+    const { elemento } = await mcp.llamar<{ elemento: { id: string } }>('anadir_elemento', { disenoId: diseno.id, tipo: tipoSofa!.id, x: 200, y: 150 })
+    const { abertura } = await mcp.llamar<{ abertura: { id: string } }>('anadir_abertura', { disenoId: diseno.id, tipo: 'puerta', pared: 0 })
+    const { url } = await mcp.llamar<{ url: string }>('compartir_diseno', { id: diseno.id })
+    return { diseno, sofa: elemento, puerta: abertura, enlace: url }
+  } finally {
+    await mcp.cerrar()
+  }
+}
+
+// Un agente con ese token, por el servidor MCP (el cliente oficial del SDK): lo que hace se ve en la web.
+test('MCP: con el token, un agente crea, amuebla y comparte un diseño, y la web lo enseña', async ({ page, browser }) => {
+  const nombre = 'Salón del agente'
+  const { diseno, sofa, puerta, enlace } = await salonPorMcp(nombre)
+  expect(enlace).toMatch(/^http:\/\/localhost:5322\/compartido\/[A-Za-z0-9_-]+$/)
+
+  await entrar(page, contrasenaNueva)
+  await expect(page).toHaveURL(/\/disenos$/)
+  const fila = page.locator('.disenos__fila').filter({ hasText: nombre })
+  await expect(fila).toHaveCount(1)
+  await expect(fila.getByText('Compartido')).toBeVisible()
+  await fila.getByRole('button', { name: 'Abrir' }).click()
+  await expect(page).toHaveURL(diseno.abrirEnLaWeb)
+  await expect(indicador(page)).toHaveText('Guardado')
+  await expect(page.locator('[data-elemento]')).toHaveCount(1)
+  await expect(page.locator(`[data-elemento="${sofa.id}"]`)).toHaveCount(1)
+  await expect(page.locator(`[data-abertura="${puerta.id}"]`)).toHaveCount(1)
+
+  // Otra persona, sin sesión ni nada en su navegador, con la dirección que dio el MCP.
+  const invitado = await browser.newContext()
+  const suya = await invitado.newPage()
+  await suya.goto(enlace)
+  await expect(suya.getByRole('heading', { level: 1, name: nombre })).toBeVisible()
+  const plano = suya.getByRole('img', { name: 'Plano' })
+  await expect(plano.locator(`[data-elemento="${sofa.id}"]`)).toHaveCount(1)
+  await expect(plano.locator(`[data-abertura="${puerta.id}"]`)).toHaveCount(1)
+  await expect(suya.getByRole('table')).toContainText('Sofá')
+  await invitado.close()
+})
+
+test('tokens de acceso: al revocarlo deja de valer, en la API y en el MCP', async ({ page, request }) => {
+  await entrar(page, contrasenaNueva)
+  await expect(page).toHaveURL(/\/disenos$/)
+  await page.goto('/cuenta')
+  const seccion = tokensDeAcceso(page)
   await seccion.getByRole('button', { name: 'Revocar el token Recorrido E2E' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Revocar', exact: true }).click()
   await expect(seccion.getByRole('list', { name: 'Tus tokens' })).toHaveCount(0)
   await expect(seccion.getByText('Aún no has generado ningún token.')).toBeVisible()
-  expect((await request.get('http://localhost:5320/disenos', { headers })).status()).toBe(401)
+  expect((await request.get('http://localhost:5320/disenos', { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(401)
+  // El MCP comprueba el token con la API en cada petición: ya en el saludo, 401.
+  await expect(conectarMcp(token)).rejects.toMatchObject({ status: 401 })
 })
 
 test('borrar la cuenta vuelve al inicio y ya no se puede entrar con ella', async ({ page }) => {

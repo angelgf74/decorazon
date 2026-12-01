@@ -3,7 +3,7 @@ import { rmSync } from 'node:fs'
 import { defineConfig, devices } from '@playwright/test'
 import { CARPETA_DE_CORREOS } from './e2e/cuentas/correo'
 
-// Recorrido de cuentas con la API real y PostgreSQL (docker compose up -d, o el servicio del CI).
+// Recorrido de cuentas con la API real y PostgreSQL (docker compose up -d, o el servicio del CI), y el servidor MCP.
 // Base de datos propia, que la API crea y migra al arrancar en Development.
 const BASE_DE_DATOS = 'Host=localhost;Port=5435;Database=decorazon_e2e;Username=decorazon;Password=decorazon_local'
 
@@ -49,6 +49,17 @@ export default defineConfig({
       timeout: 180_000,
       // Build de producción: sin vaciar VITE_ANALITICA_SITIO leería el de .env.production y contaría visitas reales.
       env: { VITE_API_URL: 'http://localhost:5320', VITE_ANALITICA_SITIO: '' },
+    },
+    {
+      // El servidor MCP de mcp/, recién instalado y compilado, contra la API y la web de arriba. `npm ci` tarda unos
+      // segundos con la caché de npm: así nunca corre con dependencias que no son las del lock.
+      command: 'npm --prefix ../mcp ci && npm --prefix ../mcp run build && node ../mcp/dist/servidor.mjs',
+      url: 'http://localhost:5323/salud',
+      reuseExistingServer: false,
+      timeout: 120_000,
+      // Una línea por petición (método, herramienta, estado y tiempo; nunca el token): sin ella, un fallo del MCP no se ve.
+      stdout: 'pipe',
+      env: { PORT: '5323', DECORAZON_API_URL: 'http://localhost:5320', DECORAZON_WEB_URL: 'http://localhost:5322' },
     },
   ],
 })

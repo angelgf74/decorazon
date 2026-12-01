@@ -48,7 +48,7 @@ cd web && npm run miniaturas                               # regenera las miniat
                                                             # hoja de contacto con todas en web/test-results/miniaturas.png
 ```
 
-`npm run e2e:cuentas` arranca su propia API y su preview: los puertos 5320 y 5322 tienen que estar libres.
+`npm run e2e:cuentas` arranca su propia API, su preview y el servidor MCP (con `npm ci` y build de `mcp/`): los puertos 5320, 5322 y 5323 tienen que estar libres.
 
 ## Web ↔ API
 
