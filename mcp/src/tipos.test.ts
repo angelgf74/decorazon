@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalogoBase, elementoNuevo } from '../../web/src/nucleo/index'
 import { ErrorDeHerramienta } from './api'
-import { comprobarCambios, comprobarVariantesDelElemento, fichaDeTipo, normalizar, tipoDelCatalogo } from './tipos'
+import { comprobarCambios, comprobarDependientes, fichaDeTipo, normalizar, tipoDelCatalogo } from './tipos'
 
 const tipo = (id: string) => catalogoBase.get(id)!
 
@@ -93,6 +93,16 @@ describe('fichaDeTipo', () => {
   it('la altura desde el suelo es editable donde el tipo lo deja', () => {
     expect(fichaDeTipo(tipo('cuadro')).alturaSuelo.editable).toBe(true)
   })
+
+  it('las medidas extra, con su rango y si dependen del mueble; los tipos sin ellas no traen el campo', () => {
+    expect(fichaDeTipo(tipo('armario-esquinero')).medidasExtra).toEqual([
+      { clave: 'profundidadFondo', etiqueta: 'Profundidad del fondo', min: 30, max: 70, defecto: 58, dependeDelMueble: true },
+      { clave: 'anchoAla', etiqueta: 'Ancho del ala', min: 30, max: 70, defecto: 58, dependeDelMueble: true },
+      { clave: 'huecoAncho', etiqueta: 'Hueco: ancho', min: 0, max: 40, defecto: 0, dependeDelMueble: true },
+      { clave: 'huecoFondo', etiqueta: 'Hueco: fondo', min: 0, max: 70, defecto: 0, dependeDelMueble: true },
+    ])
+    expect(fichaDeTipo(tipo('sofa'))).not.toHaveProperty('medidasExtra')
+  })
 })
 
 describe('comprobarCambios', () => {
@@ -115,23 +125,39 @@ describe('comprobarCambios', () => {
     ['un material que la zona no ofrece', { materiales: { patas: 'vidrio' } }, /«patas».*madera, metal o lacado/],
     ['un material en una zona que no existe', { materiales: { cojines: 'tela' } }, /no tiene la zona de color «cojines»/],
     ['la altura desde el suelo en un tipo que no la deja cambiar', { alturaSuelo: 20 }, /altura desde el suelo/],
+    ['medidas extra en un tipo que no tiene', { medidasExtra: { anchoAla: 40 } }, /«sofá» no tiene medidas extra/],
   ] as const)('rechaza %s, diciendo qué vale', (_caso, cambios, motivo) => {
     expect(errorDe(() => comprobarCambios(sofa, cambios as Parameters<typeof comprobarCambios>[1])).message).toMatch(motivo)
   })
+
+  it.each([
+    ['una medida extra que el tipo no tiene', { estantes: 3 }, /no tiene la medida «estantes».*profundidadFondo, anchoAla, huecoAncho, huecoFondo/],
+    ['una medida extra fuera de su rango', { anchoAla: 90 }, /«anchoAla» \(Ancho del ala\).*30 a 70 cm/],
+  ])('en el armario esquinero, rechaza %s', (_caso, medidasExtra, motivo) => {
+    expect(errorDe(() => comprobarCambios(tipo('armario-esquinero'), { medidasExtra })).message).toMatch(motivo)
+  })
 })
 
-describe('comprobarVariantesDelElemento', () => {
+describe('comprobarDependientes', () => {
   const cama = tipo('cama')
 
   it('rechaza un valor que el mueble, con sus medidas, no admite, y dice cuáles sí', () => {
     const baja = { ...elementoNuevo(cama, { x: 0, y: 0 }), medidas: { ancho: 150, fondo: 200, alto: 30 } }
 
-    expect(errorDe(() => comprobarVariantesDelElemento(cama, baja, { base: 'canape' })).message).toMatch(/«base».*"patas"/)
+    expect(errorDe(() => comprobarDependientes(cama, baja, { variantes: { base: 'canape' } })).message).toMatch(/«base».*"patas"/)
   })
 
   it('deja pasar los valores que admite', () => {
     const alta = { ...elementoNuevo(cama, { x: 0, y: 0 }), variantes: { base: 'nido' } }
 
-    expect(() => comprobarVariantesDelElemento(cama, alta, { base: 'nido', lado: 'izquierda' })).not.toThrow()
+    expect(() => comprobarDependientes(cama, alta, { variantes: { base: 'nido', lado: 'izquierda' } })).not.toThrow()
+  })
+
+  it('rechaza una medida extra fuera del rango que dejan las otras medidas del mueble, y dice cuál vale', () => {
+    const esquinero = tipo('armario-esquinero')
+    const conAlaEstrecha = { ...elementoNuevo(esquinero, { x: 0, y: 0 }), medidasExtra: { profundidadFondo: 58, anchoAla: 40, huecoAncho: 0, huecoFondo: 0 } }
+
+    expect(errorDe(() => comprobarDependientes(esquinero, conAlaEstrecha, { medidasExtra: { huecoAncho: 35 } })).message).toMatch(/«huecoAncho».*0 a 30 cm/)
+    expect(() => comprobarDependientes(esquinero, conAlaEstrecha, { medidasExtra: { huecoAncho: 30 } })).not.toThrow()
   })
 })

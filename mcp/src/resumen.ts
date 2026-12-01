@@ -1,7 +1,7 @@
 import {
   catalogoBase, detectarConflictos, longitudPared, nombreDeElemento,
   type Abertura, type DocumentoDiseno, type Elemento, type Estancia, type Estructura, type MaterialDeZona, type Medidas, type OrigenTienda,
-  type Punto, type TipoEstancia,
+  type Punto, type TipoConflicto, type TipoEstancia,
 } from '../../web/src/nucleo/index'
 import type { DisenoAbierto } from './diseno'
 
@@ -31,7 +31,8 @@ export interface ResumenDeElemento {
   producto?: Omit<OrigenTienda, 'tipo'>
 }
 
-export interface ResumenDeConflicto { gravedad: 'error' | 'aviso'; mensaje: string; ids: string[] }
+/** `tipo`: `fueraDeEstancia`, `solape`, `techo`, `viga`, `apertura`, `tapaVentana`, `tapaRadiador` o `pasoEstrecho`. */
+export interface ResumenDeConflicto { tipo: TipoConflicto; gravedad: 'error' | 'aviso'; mensaje: string; ids: string[] }
 
 export interface ResumenDeDiseno {
   id: string
@@ -71,7 +72,7 @@ export function resumenDeElemento(e: Elemento): ResumenDeElemento {
 
 /** Los conflictos que enseña el editor, con su mensaje ya redactado; `ids[0]` es el elemento al que se atribuyen. */
 export function resumenDeConflictos(doc: DocumentoDiseno): ResumenDeConflicto[] {
-  return detectarConflictos(doc, catalogoBase).map(({ gravedad, mensaje, ids }) => ({ gravedad, mensaje, ids }))
+  return detectarConflictos(doc, catalogoBase).map(({ tipo, gravedad, mensaje, ids }) => ({ tipo, gravedad, mensaje, ids }))
 }
 
 export function resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): ResumenDeDiseno {

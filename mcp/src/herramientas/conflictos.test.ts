@@ -20,7 +20,7 @@ describe('detectar_conflictos', () => {
 
     expect(r.isError).toBe(false)
     expect(esperados.length).toBeGreaterThan(0)
-    expect(r.json<{ conflictos: unknown[] }>().conflictos).toEqual(esperados.map(({ gravedad, mensaje, ids }) => ({ gravedad, mensaje, ids })))
+    expect(r.json<{ conflictos: unknown[] }>().conflictos).toEqual(esperados.map(({ tipo, gravedad, mensaje, ids }) => ({ tipo, gravedad, mensaje, ids })))
     expect(sim.llamadas().slice(1)).toEqual([`GET /disenos/${disenoId}`])
   })
 

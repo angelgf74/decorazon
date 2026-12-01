@@ -46,14 +46,55 @@ describe('tools/list', () => {
     }
   })
 
-  it('las que llevan coordenadas explican unidades, ejes, que x e y son el centro, el sentido del giro y el imán', async () => {
+  it('las de catálogo y elementos fijan sus anotaciones una por una: solo quitar_elementos destruye', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+    const esperadas: Record<string, Record<string, boolean>> = {
+      buscar_en_catalogo: { readOnlyHint: true, openWorldHint: false },
+      ver_tipo: { readOnlyHint: true, openWorldHint: false },
+      anadir_elemento: { destructiveHint: false, openWorldHint: false },
+      mover_elemento: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      editar_elemento: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      duplicar_elemento: { destructiveHint: false, openWorldHint: false },
+      voltear_elemento: { destructiveHint: false, openWorldHint: false },
+      quitar_elementos: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    }
+
+    for (const [nombre, anotaciones] of Object.entries(esperadas)) {
+      expect(herramientas.find((h) => h.name === nombre)!.annotations, nombre).toEqual(anotaciones)
+    }
+  })
+
+  it('las que llevan coordenadas explican unidades, ejes, que x e y son el centro, el sentido del giro, su redondeo y el imán', async () => {
     const mcp = await clienteMcp(apiSimulada())
     const herramientas = await mcp.herramientas()
 
     for (const nombre of CON_COORDENADAS) {
       const descripcion = herramientas.find((h) => h.name === nombre)!.description!
-      for (const frase of [/cm/, /x .*derecha/, /y .*abajo/, /centro/, /grados/, /agujas del reloj/, /frente/, /imán/]) expect(descripcion, nombre).toMatch(frase)
+      for (const frase of [/cm/, /x .*derecha/, /y .*abajo/, /centro/, /grados enteros/, /agujas del reloj/, /frente/, /imán/, /5°/]) {
+        expect(descripcion, nombre).toMatch(frase)
+      }
     }
+  })
+
+  it('mover_elemento dice que sin imán solo el centro es exacto: el giro aún puede enderezarse contra la pared que tocaba', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === 'mover_elemento')!.description!
+
+    expect(descripcion).toMatch(/conIman: false/)
+    expect(descripcion).toMatch(/tocaba una pared/)
+    expect(descripcion).not.toMatch(/no hay imán/)
+  })
+
+  it('editar_elemento dice que trae `antes`, y quitar_elementos que no se puede deshacer', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+    const descripcion = (nombre: string) => herramientas.find((h) => h.name === nombre)!.description!
+
+    expect(descripcion('editar_elemento')).toMatch(/`antes`/)
+    expect(descripcion('quitar_elementos')).toMatch(/No se puede deshacer/)
+    expect(descripcion('quitar_elementos')).toMatch(/producto/)
   })
 
   it('las de la estancia dicen cm, ejes, que las paredes se numeran desde 0 como en leer_diseno y qué mide la posición de un hueco', async () => {

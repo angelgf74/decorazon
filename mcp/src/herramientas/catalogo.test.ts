@@ -4,7 +4,7 @@ import { apiSimulada } from '../pruebas/apiSimulada'
 import { clienteMcp } from '../pruebas/clienteMcp'
 import { fichaDeTipo } from '../tipos'
 
-interface TipoEncontrado { id: string; nombre: string; categoria: string; estancias: string[]; medidasPorDefecto: Record<string, number> }
+interface TipoEncontrado { id: string; nombre: string; categoria: string; estancias: string[]; medidasPorDefecto: Record<string, number>; grupo?: string }
 interface Busqueda { total: number; tipos: TipoEncontrado[]; nota?: string }
 
 async function preparar() {
@@ -40,34 +40,38 @@ describe('buscar_en_catalogo', () => {
     expect(ids((await mcp.llamar('buscar_en_catalogo', { texto: 'mesa centro' })).json<Busqueda>())).toEqual(['mesa-centro'])
   })
 
-  it('con tipoEstancia, solo los muebles de esa estancia y la decoración', async () => {
+  it('con tipoEstancia, primero los de esa estancia y después los demás, cada uno con su grupo: el armario del dormitorio también sale en el baño', async () => {
     const { mcp } = await preparar()
 
     const r = (await mcp.llamar('buscar_en_catalogo', { texto: 'armario', tipoEstancia: 'bano' })).json<Busqueda>()
 
-    expect(ids(r)).toEqual(['armario-espejo'])
+    expect(r.tipos.map(({ id, grupo }) => [id, grupo])).toEqual([
+      ['armario-espejo', 'deLaEstancia'], ['armario', 'otros'], ['armario-esquinero', 'otros'],
+    ])
   })
 
-  it('sin texto y con tipoEstancia, primero los muebles de la estancia y después la decoración', async () => {
+  it('sin texto y con tipoEstancia, todo el catálogo: los de la estancia, los demás muebles y la decoración, en ese orden', async () => {
     const { mcp } = await preparar()
 
     const { tipos, total } = (await mcp.llamar('buscar_en_catalogo', { tipoEstancia: 'bano' })).json<Busqueda>()
 
-    const primeraDecoracion = tipos.findIndex((t) => t.categoria === 'decoracion')
-    expect(primeraDecoracion).toBeGreaterThan(0)
-    expect(tipos.slice(0, primeraDecoracion).every((t) => t.categoria === 'mueble' && t.estancias.includes('bano'))).toBe(true)
-    expect(tipos.slice(primeraDecoracion).every((t) => t.categoria === 'decoracion')).toBe(true)
-    expect(ids({ total, tipos })).toContain('inodoro')
-    expect(ids({ total, tipos })).not.toContain('sofa')
-    expect(total).toBe(tipos.length)
+    expect(total).toBe(catalogoBase.size)
+    const grupos = tipos.map((t) => t.grupo)
+    expect([...new Set(grupos)]).toEqual(['deLaEstancia', 'otros', 'decoracion'])
+    expect(tipos.filter((t) => t.grupo === 'deLaEstancia').every((t) => t.categoria === 'mueble' && t.estancias.includes('bano'))).toBe(true)
+    expect(tipos.filter((t) => t.grupo === 'otros').every((t) => t.categoria === 'mueble' && !t.estancias.includes('bano'))).toBe(true)
+    expect(tipos.filter((t) => t.grupo === 'decoracion').every((t) => t.categoria === 'decoracion')).toBe(true)
+    expect(tipos.find((t) => t.id === 'inodoro')!.grupo).toBe('deLaEstancia')
+    expect(tipos.find((t) => t.id === 'sofa')!.grupo).toBe('otros')
   })
 
-  it('sin nada, todo el catálogo, sin llamar a la API más que para el token', async () => {
+  it('sin nada, todo el catálogo, sin grupo y sin llamar a la API más que para el token', async () => {
     const { sim, mcp } = await preparar()
 
     const r = (await mcp.llamar('buscar_en_catalogo')).json<Busqueda>()
 
     expect(r.total).toBe(catalogoBase.size)
+    expect(r.tipos.some((t) => 'grupo' in t)).toBe(false)
     expect(sim.llamadas()).toEqual(['GET /cuentas/yo'])
   })
 
@@ -77,7 +81,7 @@ describe('buscar_en_catalogo', () => {
     const r = (await mcp.llamar('buscar_en_catalogo', { texto: 'trono', tipoEstancia: 'salon' })).json<Busqueda>()
 
     expect(r).toMatchObject({ total: 0, tipos: [] })
-    expect(r.nota).toMatch(/sin tipoEstancia/)
+    expect(r.nota).toMatch(/otra palabra/)
   })
 })
 

@@ -1,16 +1,31 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   anadirElemento, bloquearElemento, catalogoBase, desplazarElemento, detectarConflictos, documentoNuevo, editarElemento, renombrarElemento, vincularTienda,
   type DocumentoDiseno, type Elemento,
 } from '../../../web/src/nucleo/index'
 import { apiSimulada, disenoSimulado, type ApiSimulada } from '../pruebas/apiSimulada'
 import { clienteMcp } from '../pruebas/clienteMcp'
+import { resumenDeElemento } from '../resumen'
 
 interface Respuesta {
   cambiado: boolean
   nota?: string
   elemento: Record<string, unknown> & { id: string }
-  conflictos: { gravedad: string; mensaje: string; ids: string[] }[]
+  antes?: Record<string, unknown> & { id: string }
+  conflictos: { tipo: string; gravedad: string; mensaje: string; ids: string[] }[]
+}
+
+const comoJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+
+/** Con la fecha y hora del sistema fijadas (solo `Date`: los temporizadores del servidor siguen siendo los de verdad). */
+async function aLas<T>(instante: string, accion: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(instante))
+  try {
+    return await accion()
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 const sala = () => documentoNuevo('salon', 400, 300, 250)
@@ -110,8 +125,51 @@ describe('anadir_elemento', () => {
     const { elemento, conflictos } = r.json<Respuesta>()
     const fuera = detectarConflictos(guardado(sim, disenoId), catalogoBase).find((c) => c.tipo === 'fueraDeEstancia')!
     expect(fuera.ids).toEqual([elemento.id])
-    expect(conflictos).toContainEqual({ gravedad: 'error', mensaje: fuera.mensaje, ids: [elemento.id] })
+    expect(conflictos).toContainEqual({ tipo: 'fueraDeEstancia', gravedad: 'error', mensaje: fuera.mensaje, ids: [elemento.id] })
     expect(fuera.mensaje).toBe('El sofá atraviesa la pared: sobran 50 cm')
+  })
+
+  it('tras un 412 lo añade sobre lo que se guardó entretanto y devuelve el id del intento que se guarda', async () => {
+    const { sim, mcp, disenoId } = await preparar()
+    let idDelPrimerIntento = ''
+    sim.forzar('PUT', '/disenos/{id}', async (peticion) => {
+      const { contenido } = await peticion.json() as { contenido: DocumentoDiseno }
+      idDelPrimerIntento = contenido.elementos.at(-1)!.id
+      // Entre la lectura y el guardado, la web añade una mesa de centro.
+      sim.guardarDesdeOtroSitio(disenoId, (doc) => con(doc, 'mesa-centro', { x: 200, y: 240 }).doc)
+      return Response.json({ mensaje: 'El diseño ha cambiado en otro sitio.', version: 4 }, { status: 412 })
+    })
+
+    const r = await mcp.llamar('anadir_elemento', { disenoId, tipo: 'sofa', x: 200, y: 50 })
+
+    expect(r.isError).toBe(false)
+    const { id } = r.json<Respuesta>().elemento
+    expect(id).not.toBe(idDelPrimerIntento)
+    expect(guardado(sim, disenoId).elementos.map((e) => e.tipo)).toEqual(['mesa-centro', 'sofa'])
+    expect(elementoGuardado(sim, disenoId, id)).toMatchObject({ tipo: 'sofa' })
+  })
+
+  it('con medidasExtra, las del tipo (el armario esquinero) se guardan con las demás', async () => {
+    const { sim, mcp, disenoId } = await preparar(documentoNuevo('dormitorio', 400, 300, 250))
+
+    const r = await mcp.llamar('anadir_elemento', { disenoId, tipo: 'armario-esquinero', x: 55, y: 55, medidasExtra: { anchoAla: 40, huecoAncho: 20, huecoFondo: 30 } })
+
+    expect(r.isError).toBe(false)
+    expect(elementoGuardado(sim, disenoId, r.json<Respuesta>().elemento.id)!.medidasExtra).toEqual({ profundidadFondo: 58, anchoAla: 40, huecoAncho: 20, huecoFondo: 30 })
+  })
+
+  it.each([
+    ['una x desmesurada', { x: 1e6 }],
+    ['una y desmesurada', { y: -1e6 }],
+    ['un giro de más de una vuelta', { rotacion: 400 }],
+    ['una medida desmesurada', { medidas: { ancho: 1e300 } }],
+  ])('rechaza %s sin llamar a la API', async (_caso, cambios) => {
+    const { sim, mcp, disenoId } = await preparar()
+
+    const r = await mcp.llamar('anadir_elemento', { disenoId, tipo: 'sofa', x: 200, y: 150, ...cambios })
+
+    expect(r.isError).toBe(true)
+    expect(delaHerramienta(sim)).toEqual([])
   })
 
   it('una variante que el mueble no admite con sus medidas se rechaza sin guardar, diciendo cuál vale', async () => {
@@ -282,13 +340,75 @@ describe('editar_elemento', () => {
     expect(elementoGuardado(sim, disenoId, id)!.alturaSuelo).toBe(120)
   })
 
-  it('con tipo, lo convierte en otro tipo con el mismo id', async () => {
-    const { sim, mcp, disenoId, sofaId } = await conSofa()
+  it('con tipo, lo convierte en otro tipo con el mismo id, y `antes` trae el elemento como era', async () => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa((d, id) => editarElemento(d, catalogoBase, id, { variantes: { chaise: 'izquierda' } }))
+    const original = comoJson(resumenDeElemento(elementoGuardado(sim, disenoId, sofaId)!))
 
     const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, tipo: 'sofa-cama' })
 
-    expect(r.json<Respuesta>().elemento).toMatchObject({ id: sofaId, tipo: 'sofa-cama' })
+    const { elemento, antes } = r.json<Respuesta>()
+    expect(elemento).toMatchObject({ id: sofaId, tipo: 'sofa-cama' })
+    expect(antes).toEqual(original)
+    expect(antes).toMatchObject({ tipo: 'sofa', variantes: { chaise: 'izquierda' } })
     expect(elementoGuardado(sim, disenoId, sofaId)!.tipo).toBe('sofa-cama')
+  })
+
+  it('con tipo y, a la vez, variantes y colores que solo tiene el tipo nuevo, todo en un PUT', async () => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa()
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, tipo: 'sofa-cama', variantes: { abierto: true }, colores: { colchon: '#FFFFFF' } })
+
+    expect(r.isError).toBe(false)
+    expect(puts(sim)).toBe(1)
+    expect(elementoGuardado(sim, disenoId, sofaId)).toMatchObject({ tipo: 'sofa-cama', variantes: { abierto: true }, colores: { colchon: '#ffffff' } })
+  })
+
+  it('con tipo, las variantes del tipo viejo que el nuevo no tiene se rechazan sin guardar', async () => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa()
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, tipo: 'sofa-cama', variantes: { chaise: 'izquierda' } })
+
+    expect(r.isError).toBe(true)
+    expect(r.texto).toMatch(/«sofá cama» no tiene la variante «chaise»/)
+    expect(puts(sim)).toBe(0)
+  })
+
+  const esquinero = () => con(documentoNuevo('dormitorio', 400, 300, 250), 'armario-esquinero', { x: 55, y: 55 })
+
+  it('medidasExtra cambia las medidas propias del tipo, como en el panel del editor', async () => {
+    const { doc, id } = esquinero()
+    const { sim, mcp, disenoId } = await preparar(doc)
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: id, medidasExtra: { anchoAla: 45, huecoAncho: 25, huecoFondo: 30 } })
+
+    expect(r.isError).toBe(false)
+    expect(r.json<Respuesta>().elemento.medidasExtra).toEqual({ profundidadFondo: 58, anchoAla: 45, huecoAncho: 25, huecoFondo: 30 })
+    expect(elementoGuardado(sim, disenoId, id)!.medidasExtra).toEqual({ profundidadFondo: 58, anchoAla: 45, huecoAncho: 25, huecoFondo: 30 })
+  })
+
+  it.each([
+    ['una medida extra que el tipo no tiene', { medidasExtra: { estantes: 3 } }, /no tiene la medida «estantes».*profundidadFondo, anchoAla, huecoAncho, huecoFondo/],
+    ['una medida extra fuera del rango del tipo', { medidasExtra: { anchoAla: 90 } }, /«anchoAla».*30 a 70 cm/],
+    ['una medida extra fuera del rango que deja el mueble', { medidasExtra: { anchoAla: 40, huecoAncho: 35 } }, /«huecoAncho».*0 a 30 cm/],
+  ])('rechaza %s, diciendo qué vale, y no guarda', async (_caso, cambios, motivo) => {
+    const { doc, id } = esquinero()
+    const { sim, mcp, disenoId } = await preparar(doc)
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: id, ...cambios })
+
+    expect(r.isError).toBe(true)
+    expect(r.texto).toMatch(motivo)
+    expect(puts(sim)).toBe(0)
+  })
+
+  it('medidasExtra en un tipo que no tiene ninguna se rechaza', async () => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa()
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, medidasExtra: { anchoAla: 40 } })
+
+    expect(r.isError).toBe(true)
+    expect(r.texto).toMatch(/«sofá» no tiene medidas extra/)
+    expect(puts(sim)).toBe(0)
   })
 
   it('con un tipo que no existe responde con parecidos sin llamar a la API', async () => {
@@ -301,27 +421,58 @@ describe('editar_elemento', () => {
     expect(delaHerramienta(sim)).toEqual([])
   })
 
-  it('con producto, lo hace de esa tienda con sus medidas, la dirección limpia y el precio con la fecha de hoy', async () => {
+  it('con producto, lo hace de esa tienda con sus medidas, la dirección limpia y el precio con la fecha de hoy en España', async () => {
     const { sim, mcp, disenoId, sofaId } = await conSofa()
 
-    const r = await mcp.llamar('editar_elemento', {
+    // Las 23:30 en UTC del 1 de diciembre ya son las 00:30 del 2 en Madrid.
+    const r = await aLas('2026-12-01T23:30:00Z', () => mcp.llamar('editar_elemento', {
       disenoId, elementoId: sofaId, medidas: { ancho: 228 },
       producto: { proveedor: 'IKEA', nombre: 'KIVIK', referencia: '494.405.71', url: 'ikea.com/es/es/p/kivik?utm_source=x', precio: 599 },
-    })
+    }))
 
     expect(r.isError).toBe(false)
     expect(elementoGuardado(sim, disenoId, sofaId)).toMatchObject({
       medidas: { ancho: 228 },
       origen: {
         tipo: 'tienda', proveedor: 'IKEA', nombre: 'KIVIK', referencia: '494.405.71', url: 'https://ikea.com/es/es/p/kivik',
-        precio: 599, fechaPrecio: new Date().toISOString().slice(0, 10),
+        precio: 599, fechaPrecio: '2026-12-02',
       },
     })
     expect(r.json<Respuesta>().elemento).toMatchObject({ nombre: 'KIVIK', producto: { proveedor: 'IKEA' } })
   })
 
+  it('en verano, la fecha del precio también es la de Madrid', async () => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa()
+
+    await aLas('2026-07-15T22:30:00Z', () => mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, producto: { proveedor: 'IKEA', nombre: 'KIVIK', precio: 599 } }))
+
+    expect(elementoGuardado(sim, disenoId, sofaId)!.origen).toMatchObject({ fechaPrecio: '2026-07-16' })
+  })
+
   const deTienda = (d: DocumentoDiseno, id: string) =>
     vincularTienda(d, catalogoBase, id, { tipo: 'tienda', proveedor: 'IKEA', nombre: 'KIVIK' }, { ancho: 228, fondo: 95, alto: 83 })
+
+  it('al sustituir el producto, `antes` trae el que tenía, para poder volver a él', async () => {
+    const { mcp, disenoId, sofaId } = await conSofa(deTienda)
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, producto: { proveedor: 'Kave Home', nombre: 'Gala' } })
+
+    const { elemento, antes } = r.json<Respuesta>()
+    expect(elemento).toMatchObject({ nombre: 'Gala', producto: { proveedor: 'Kave Home', nombre: 'Gala' } })
+    expect(antes).toMatchObject({ nombre: 'KIVIK', producto: { proveedor: 'IKEA', nombre: 'KIVIK' }, medidas: { ancho: 228, fondo: 95, alto: 83 } })
+  })
+
+  it('las medidas extra de un mueble de tienda sin producto se rechazan sin guardar, como las demás', async () => {
+    const { doc, id } = esquinero()
+    const vinculado = vincularTienda(doc, catalogoBase, id, { tipo: 'tienda', proveedor: 'IKEA', nombre: 'PAX' }, { ancho: 110, fondo: 110, alto: 201 })
+    const { sim, mcp, disenoId } = await preparar(vinculado)
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: id, medidasExtra: { anchoAla: 40 } })
+
+    expect(r.isError).toBe(true)
+    expect(r.texto).toMatch(/producto/)
+    expect(puts(sim)).toBe(0)
+  })
 
   it('las medidas de un mueble de tienda sin producto se rechazan sin guardar: son las del producto', async () => {
     const { sim, mcp, disenoId, sofaId } = await conSofa(deTienda)
@@ -417,6 +568,34 @@ describe('voltear_elemento', () => {
     expect(r.json<Respuesta>()).toMatchObject({ cambiado: false, nota: expect.stringMatching(/lado/) })
     expect(puts(sim)).toBe(0)
   })
+
+  const dormitorioConCama = (variantes: Record<string, string>) => {
+    const { doc, id } = con(documentoNuevo('dormitorio', 400, 300, 250), 'cama')
+    return { doc: editarElemento(doc, catalogoBase, id, { variantes }), id }
+  }
+
+  it('una cama con base de patas, cuyo lado no se ve, no se voltea: lo dice y no guarda', async () => {
+    const { doc, id } = dormitorioConCama({ base: 'patas' })
+    const { sim, mcp, disenoId } = await preparar(doc)
+
+    for (let vez = 0; vez < 2; vez++) {
+      const r = await mcp.llamar('voltear_elemento', { disenoId, elementoId: id })
+
+      expect(r.isError).toBe(true)
+      expect(r.texto).toMatch(/no se puede voltear tal como está/)
+    }
+    expect(puts(sim)).toBe(0)
+  })
+
+  it('una cama nido sí: el lado pasa de izquierda a derecha', async () => {
+    const { doc, id } = dormitorioConCama({ base: 'nido', lado: 'izquierda' })
+    const { sim, mcp, disenoId } = await preparar(doc)
+
+    const r = await mcp.llamar('voltear_elemento', { disenoId, elementoId: id })
+
+    expect(r.isError).toBe(false)
+    expect(elementoGuardado(sim, disenoId, id)!.variantes.lado).toBe('derecha')
+  })
 })
 
 describe('quitar_elementos', () => {
@@ -447,5 +626,16 @@ describe('quitar_elementos', () => {
     expect(r.texto).not.toMatch(sofaId)
     expect(guardado(sim, disenoId).elementos).toHaveLength(1)
     expect(puts(sim)).toBe(0)
+  })
+
+  it('un id repetido cuenta una vez', async () => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa()
+
+    const r = await mcp.llamar('quitar_elementos', { disenoId, elementoIds: [sofaId, sofaId] })
+
+    expect(r.isError).toBe(false)
+    expect(r.json()).toEqual({ cambiado: true, quitados: [{ id: sofaId, tipo: 'sofa', nombre: 'Sofá' }], conflictos: [] })
+    expect(guardado(sim, disenoId).elementos).toEqual([])
+    expect(puts(sim)).toBe(1)
   })
 })

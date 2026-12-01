@@ -94,11 +94,11 @@ describe('resumenDeDiseno', () => {
     expect(c).not.toHaveProperty('producto')
   })
 
-  it('trae los conflictos con su gravedad, su mensaje y los ids implicados', () => {
+  it('trae los conflictos con su tipo, su gravedad, su mensaje y los ids implicados', () => {
     const doc = { ...documentoNuevo('salon', 400, 300, 250), elementos: [sofa({ x: 50, y: 150 })] }
 
     expect(resumenDeDiseno(abierto(doc), WEB).conflictos).toEqual([
-      { gravedad: 'error', mensaje: 'El sofá atraviesa la pared: sobran 50 cm', ids: ['e1'] },
+      { tipo: 'fueraDeEstancia', gravedad: 'error', mensaje: 'El sofá atraviesa la pared: sobran 50 cm', ids: ['e1'] },
     ])
   })
 })

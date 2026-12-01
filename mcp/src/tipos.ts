@@ -1,13 +1,13 @@
 import {
-  capitalizar, catalogoBase, sePuedeVoltear, valoresVariante,
-  type DefinicionTipo, type DefinicionVariante, type Elemento, type MaterialDeZona, type Medidas, type Rango, type TipoEstancia,
+  capitalizar, catalogoBase, rangoMedidaExtra, sePuedeVoltear, valoresVariante,
+  type DefinicionMedidaExtra, type DefinicionTipo, type DefinicionVariante, type Elemento, type MaterialDeZona, type Medidas, type Rango, type TipoEstancia,
 } from '../../web/src/nucleo/index'
 import { ErrorDeHerramienta } from './api'
 
 /*
  * El catálogo del editor tal como lo ve el agente, y lo que el núcleo aceptaría en silencio aunque deje un mueble raro:
  * un tipo que no existe, una variante, un valor, una zona de color o un material que el tipo no ofrece, o una medida
- * fuera de su rango. Se comprueba antes de editar y se rechaza diciendo qué sí vale.
+ * (también una medida extra) fuera de su rango. Se comprueba antes de editar y se rechaza diciendo qué sí vale.
  */
 
 export type ValorVariante = string | number | boolean
@@ -31,12 +31,22 @@ export interface FichaDeZona {
   materiales?: MaterialDeZona[]
 }
 
+/** Una medida propia del tipo además de ancho, fondo y alto (las del armario esquinero), en cm. */
+export interface FichaDeMedidaExtra extends Rango {
+  clave: string
+  etiqueta: string
+  /** El rango de cada mueble depende de sus otras medidas (el hueco del rincón, del ancho del ala). */
+  dependeDelMueble?: true
+}
+
 export interface FichaDeTipo {
   id: string
   nombre: string
   categoria: DefinicionTipo['categoria']
   estancias: TipoEstancia[]
   medidas: Record<keyof Medidas, Rango>
+  /** Solo en los tipos que las tienen. */
+  medidasExtra?: FichaDeMedidaExtra[]
   alturaSuelo: { defecto: number; editable: boolean }
   sePuedeVoltear: boolean
   variantes: FichaDeVariante[]
@@ -46,6 +56,7 @@ export interface FichaDeTipo {
 /** Lo que se pide cambiar de un mueble, para comprobarlo contra su tipo. */
 export interface CambiosDeTipo {
   medidas?: Partial<Medidas>
+  medidasExtra?: Record<string, number>
   alturaSuelo?: number
   variantes?: Record<string, ValorVariante>
   colores?: Record<string, string>
@@ -105,6 +116,9 @@ export function fichaDeTipo(def: DefinicionTipo): FichaDeTipo {
     categoria: def.categoria,
     estancias: def.estancias,
     medidas: def.medidas,
+    ...(def.medidasExtra?.length && {
+      medidasExtra: def.medidasExtra.map((m) => ({ clave: m.clave, etiqueta: m.etiqueta, ...m.rango, ...(m.rangoPara && { dependeDelMueble: true as const }) })),
+    }),
     alturaSuelo: { defecto: def.alturaSuelo, editable: def.alturaSueloEditable },
     sePuedeVoltear: sePuedeVoltear(def),
     variantes: def.variantes.map((v) => ({
@@ -145,6 +159,18 @@ export function comprobarCambios(def: DefinicionTipo, cambios: CambiosDeTipo): v
     }
   }
 
+  const extra = Object.entries(cambios.medidasExtra ?? {})
+  if (extra.length > 0 && !def.medidasExtra?.length) {
+    throw new ErrorDeHerramienta(`${nombreDe(def)} no tiene medidas extra: solo ancho, fondo y alto (\`medidas\`).`)
+  }
+  for (const [claveMedida, valor] of extra) {
+    const m = def.medidasExtra!.find((x) => x.clave === claveMedida)
+    if (!m) {
+      throw new ErrorDeHerramienta(`${nombreDe(def)} no tiene la medida «${claveMedida}». Sus medidas extra son: ${def.medidasExtra!.map((x) => x.clave).join(', ')}.`)
+    }
+    fueraDeRango(def, m, m.rango, valor, '')
+  }
+
   if (cambios.alturaSuelo !== undefined && !def.alturaSueloEditable) {
     throw new ErrorDeHerramienta(`${nombreDe(def)} no deja cambiar su altura desde el suelo: va siempre a ${def.alturaSuelo} cm.`)
   }
@@ -173,16 +199,38 @@ export function comprobarCambios(def: DefinicionTipo, cambios: CambiosDeTipo): v
   }
 }
 
+/** Una medida extra pedida fuera del rango (el del tipo o el que deja el mueble): lanza diciendo cuál vale. */
+function fueraDeRango(def: DefinicionTipo, m: DefinicionMedidaExtra, { min, max }: Rango, valor: number, segun: string): void {
+  const redondeado = Math.round(valor)
+  if (redondeado < min || redondeado > max) {
+    const frase = `la medida «${m.clave}» (${m.etiqueta}) de ${nombreDe(def)} va de ${min} a ${max} cm; has pedido ${valor}.`
+    throw new ErrorDeHerramienta(segun ? `${segun}${frase}` : capitalizar(frase))
+  }
+}
+
 /**
- * Lanza si el mueble, tal como queda, no admite alguno de los valores pedidos: los que dependen de sus medidas o de
- * otras variantes (la base de una cama de menos de 40 cm de alto solo puede ser de patas). El núcleo los guardaría y
- * pintaría otro, sin decir nada.
+ * Lanza si el mueble, tal como queda, no admite algo de lo pedido que depende de él: un valor de variante que dependa
+ * de sus medidas o de otras variantes (la base de una cama de menos de 40 cm de alto solo puede ser de patas) o una
+ * medida extra fuera del rango que dejan sus otras medidas (el hueco del rincón, del ancho del ala). El núcleo
+ * guardaría la variante y pintaría otra, y recortaría la medida, sin decir nada.
  */
-export function comprobarVariantesDelElemento(def: DefinicionTipo, e: Elemento, variantes: Record<string, ValorVariante>): void {
-  for (const [claveVariante, valor] of Object.entries(variantes)) {
+export function comprobarDependientes(def: DefinicionTipo, e: Elemento, cambios: Pick<CambiosDeTipo, 'variantes' | 'medidasExtra'>): void {
+  for (const [claveVariante, valor] of Object.entries(cambios.variantes ?? {})) {
     const admitidos = valoresVariante(def, e, claveVariante)
     if (!admitidos.includes(valor)) {
       throw new ErrorDeHerramienta(`Con sus medidas y sus otras variantes, ${nombreDe(def)} solo admite en «${claveVariante}» ${enumerar(admitidos)}; has pedido ${JSON.stringify(valor)}.`)
     }
   }
+  for (const [claveMedida, valor] of Object.entries(cambios.medidasExtra ?? {})) {
+    const m = def.medidasExtra?.find((x) => x.clave === claveMedida)
+    if (m) fueraDeRango(def, m, rangoMedidaExtra(def, e, claveMedida), valor, 'Con sus otras medidas, ')
+  }
+}
+
+/** Si alguna variante de lado admite ahora, con sus medidas y sus otras variantes, a la vez izquierda y derecha. */
+export function tieneLadoQueVoltear(def: DefinicionTipo, e: Elemento): boolean {
+  return def.variantes.some((v) => {
+    const admitidos = valoresVariante(def, e, v.clave)
+    return admitidos.includes('izquierda') && admitidos.includes('derecha')
+  })
 }
