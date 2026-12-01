@@ -29,7 +29,7 @@ Lo que no encaja del todo: la especificación de MCP solo describe la autorizaci
 
 ### Modelo
 
-Tabla `tokens_personales`: `id`, `usuario_id` (FK con borrado en cascada), `nombre` (1 a 60 caracteres, sin caracteres de control), `hash_del_token` (único), `fecha_de_creacion`, `fecha_de_caducidad` (nula = no caduca) y `fecha_de_ultimo_uso` (nula = sin usar).
+Tabla `tokens_personales`: `id`, `usuario_id` (FK con borrado en cascada), `nombre` (1 a 60 caracteres, sin caracteres de control), `hash_del_token` (único), `fecha_de_creacion`, `fecha_de_caducidad` (nula = no caduca), `fecha_de_ultimo_uso` (nula = sin usar) y `version_de_credenciales` (la de la cuenta al crearlo; ver «Cuándo se borran»).
 
 - **Valor:** `dcz_` + 43 caracteres Base64url (los 32 bytes aleatorios de `IGeneradorDeTokens.GenerarToken`). El prefijo distingue un token personal de un JWT sin consultar nada y permite reconocerlo si aparece en un log o en un repositorio.
 - **Se guarda solo el hash** (`IGeneradorDeTokens.Hashear`: SHA-256, como las solicitudes de contraseña). El valor se devuelve una única vez, al crearlo.
@@ -41,9 +41,9 @@ Tabla `tokens_personales`: `id`, `usuario_id` (FK con borrado en cascada), `nomb
 ### Cuándo se borran
 
 - Al revocarlos el usuario.
-- Al cambiar la contraseña o restablecerla por olvido: todos los de la cuenta, en el mismo guardado que el usuario. Quien cambia la contraseña porque sospecha de un acceso ajeno no tiene que acordarse de los tokens.
+- Al cambiar la contraseña o restablecerla por olvido: todos los de la cuenta **dejan de valer en el mismo guardado que el usuario** y se borran a continuación. Cada token guarda la versión de credenciales de la cuenta al crearlo (la misma que lleva el JWT en `ver_cred`); el cambio la sube, y un token cuya versión ya no es la de su cuenta ni autentica ni se lista. Así vale también para uno que se esté creando a la vez que el cambio y llegue a la tabla después del borrado. Quien cambia la contraseña porque sospecha de un acceso ajeno no tiene que acordarse de los tokens.
 - Al borrar la cuenta (`BorradoDeCuentasEf`, que borra en orden y no se apoya en las cascadas).
-- Los caducados, en la limpieza periódica (`LimpiezaDeCaducadosEf`).
+- En la limpieza periódica (`LimpiezaDeCaducadosEf`): los caducados y los que hayan quedado sueltos con una versión de credenciales que ya no es la de su cuenta.
 
 ### Autenticación
 
