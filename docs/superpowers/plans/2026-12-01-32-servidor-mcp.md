@@ -62,6 +62,25 @@ Antes de la tarea 1, o dentro de la que toque:
 
 ---
 
+### Task 0: API — el 403 de un token dice por qué
+
+Viene de «Entradas que deja el plan 31». El MCP es el primer programa que recibirá ese 403.
+
+**Files:**
+- Modify: `src/Decorazon.Api/Autenticacion/AutenticacionConTokenPersonal.cs`, `src/Decorazon.Api/Endpoints/TokensEndpoints.cs`, `src/Decorazon.Api/Endpoints/ContrasenasEndpoints.cs`, `src/Decorazon.Api/Endpoints/CuentasEndpoints.cs`, `src/Decorazon.Api/Endpoints/AdministracionEndpoints.cs` (solo si su 403 declarado no lleva ya `RespuestaDeMensaje`), `src/Decorazon.Api/TransformadoresDeOpenApi.cs` (o donde viva el esquema `Bearer`)
+- Test: `tests/Decorazon.Api.Tests/AlcanceDeTokensTests.cs`, `tests/Decorazon.Api.Tests/OpenApiTests.cs`
+- Generated: `web/src/api/openapi.json`, `web/src/api/esquema.d.ts`
+
+**Interfaces:**
+- Produces: con un token personal fuera de su alcance, **403 con cuerpo** `RespuestaDeMensaje` y el texto exacto «Este token no puede hacer esta operación: solo sirve para tus diseños, compartirlos, leer tu cuenta y enviar sugerencias.». El 403 de una sesión sin permiso de administración no cambia.
+
+- [ ] Tests en rojo en `AlcanceDeTokensTests`: los cinco endpoints que hoy dan 403 a un token (`POST /cuentas/contrasena`, `DELETE /cuentas/yo`, `GET`, `POST` y `DELETE` de `/cuentas/tokens`) y `GET /administracion/usuarios` con el token de una cuenta administradora responden 403 con `Content-Type` JSON y ese `mensaje`; `GET /administracion/usuarios` con la **sesión** de una cuenta que no administra sigue respondiendo como hoy.
+- [ ] `OpenApiTests`: esos cinco endpoints declaran el 403 con `RespuestaDeMensaje`; el esquema `Bearer` deja de decir que el formato es solo JWT (descripción: sesión JWT o token personal `dcz_…`).
+- [ ] Implementar: sobrescribir `HandleForbiddenAsync` en el manejador del esquema `TokenPersonal` (solo afecta a principales de token: el selector reenvía ahí las peticiones con `Bearer dcz_`), declarar los 403 y ajustar el esquema de seguridad.
+- [ ] Comprobar en ejecución (un test de API con un token inválido y otro fuera de alcance, mirando el log capturado, o `dotnet run` en local) con qué nivel registra el manejador cada 401 y 403. Si escribe líneas `Information` por petición, bajarlas a `Debug` con un filtro de categoría en `appsettings.json`, como el que ya calla a `Microsoft.AspNetCore`; si no, dejarlo y decirlo en el informe.
+- [ ] `dotnet build Decorazon.slnx -warnaserror`, `cd web && npm run api:tipos`, `dotnet test Decorazon.slnx` y `cd web && npm test` en verde.
+- [ ] Commit: `feat(api): el 403 de un token personal explica su alcance`.
+
 ### Task 1: Paquete, servidor HTTP y autenticación
 
 **Files:**
