@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, type DocumentoDiseno } from '../../web/src/nucleo/index'
+import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import { abrirDiseno, editar, type Cambio } from './diseno'
 import { apiSimulada, disenoSimulado, mensaje } from './pruebas/apiSimulada'
@@ -77,7 +77,7 @@ describe('editar', () => {
     const put = sim.peticiones[1]
     expect(put.headers.get('If-Match')).toBe('"7"')
     expect(await cuerpoDe(put)).toEqual({ nombre: 'Salón de casa', tipoEstancia: 'salon', contenido: subirTecho(documentoNuevo('salon', 400, 300, 250)) })
-    expect(guardado).toMatchObject({ id, nombre: 'Salón de casa', tipoEstancia: 'salon', version: '8' })
+    expect(guardado).toMatchObject({ id, nombre: 'Salón de casa', tipoEstancia: 'salon', version: '8', cambiado: true })
     expect(guardado.documento.estancia.alto).toBe(260)
     expect(sim.disenos.get(id)).toMatchObject({ version: 8, contenido: { estancia: { alto: 260 } } })
   })
@@ -101,13 +101,60 @@ describe('editar', () => {
     expect(sim.disenos.get(id)).toMatchObject({ contenido: { aberturas: [{ tipo: 'puerta', pared: 0 }] } })
   })
 
-  it('con nombre, guarda el nombre nuevo', async () => {
+  it('con nombre, guarda el nombre nuevo aunque el documento no cambie', async () => {
     const { api, id, sim } = preparar()
 
     const guardado = await editar(api, id, (doc) => doc, { nombre: 'Salón grande' })
 
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
     expect((await cuerpoDe(sim.peticiones[1])).nombre).toBe('Salón grande')
-    expect(guardado.nombre).toBe('Salón grande')
+    expect(guardado).toMatchObject({ nombre: 'Salón grande', version: '8', cambiado: true })
+  })
+
+  it('un cambio que devuelve el mismo documento no guarda y lo dice con cambiado: false', async () => {
+    const { api, id, sim } = preparar()
+
+    const leido = await editar(api, id, (doc) => doc)
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido).toMatchObject({ id, nombre: 'Salón de casa', version: '7', cambiado: false })
+    expect(sim.disenos.get(id)!.version).toBe(7)
+  })
+
+  it('el mismo nombre que ya tiene y el mismo documento tampoco guardan', async () => {
+    const { api, id, sim } = preparar()
+
+    const leido = await editar(api, id, (doc) => doc, { nombre: 'Salón de casa' })
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido.cambiado).toBe(false)
+  })
+
+  it('un documento distinto que guarda lo mismo (otra copia, otro orden de claves, decimales que se redondean) no guarda', async () => {
+    const { api, id, sim } = preparar({ contenido: conSofa(documentoNuevo('salon', 400, 300, 250)) })
+    const mismoConOtraForma: Cambio = (doc) => {
+      const copia = structuredClone(doc)
+      // jsonb no conserva el orden de las claves: lo que se lee y lo que rehace el núcleo pueden ir en otro orden.
+      copia.elementos = copia.elementos.map(({ medidas: { ancho, fondo, alto }, ...e }) => ({ ...e, medidas: { alto, fondo, ancho: ancho + 0.001 } }))
+      return copia
+    }
+
+    const leido = await editar(api, id, mismoConOtraForma)
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido.cambiado).toBe(false)
+  })
+
+  it('mover un mueble bloqueado (el núcleo devuelve el mismo documento) no guarda', async () => {
+    const base = conSofa(documentoNuevo('salon', 400, 300, 250))
+    const sofa = { ...base.elementos[0], bloqueado: true as const }
+    const { api, id, sim } = preparar({ contenido: { ...base, elementos: [sofa] } })
+
+    const leido = await editar(api, id, (doc) => moverElemento(doc, catalogoBase, sofa.id, { x: 100, y: 100 }, 90, false))
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido.cambiado).toBe(false)
+    expect(leido.documento.elementos[0].posicion).toEqual(sofa.posicion)
   })
 
   it('si el cambio devuelve { ok: false, motivo }, lanza ese motivo y no guarda', async () => {
@@ -167,7 +214,11 @@ describe('editar', () => {
 
     const error = await errorDe(editar(api, id, cambio))
 
-    expect(error.message).toBe('El diseño ha cambiado mientras tanto y no se ha guardado tu cambio: puede que se esté editando en la web. Vuelve a leerlo y repite la operación.')
+    expect(error.message).toBe(
+      'El diseño ha cambiado mientras tanto y no se ha guardado tu cambio: puede que se esté editando en la web '
+      + 'o que haya otras operaciones a la vez sobre el mismo diseño. Vuelve a leerlo y repite la operación; '
+      + 'si lanzas varias sobre el mismo diseño, hazlas de una en una.',
+    )
     expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`, `GET /disenos/${id}`, `PUT /disenos/${id}`])
     expect(sim.disenos.get(id)!.contenido).toMatchObject({ elementos: [] })
   })
@@ -187,7 +238,7 @@ describe('editar', () => {
 
     const error = await errorDe(editar(api, id, (doc) => {
       sim.disenos.delete(id)
-      return doc
+      return subirTecho(doc)
     }))
 
     expect(error.message).toBe('No existe ese diseño.')
@@ -201,5 +252,39 @@ describe('editar', () => {
 
     expect(error.message).toBe('Demasiadas escrituras seguidas: espera un minuto.')
     expect(sim.disenos.get(id)!.version).toBe(7)
+  })
+
+  const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha respondido a tiempo o se ha cortado la conexión. '
+    + 'Lee el diseño antes de repetirlo, para no hacerlo dos veces.'
+
+  it('si el PUT no responde a tiempo, dice que no se sabe si se ha guardado y no lo repite', async () => {
+    const { id, sim } = preparar()
+    const api = crearCliente('https://api.prueba', TOKEN, sim.fetch, 20)
+    // La API recibe el PUT y no contesta: puede haberlo guardado o no.
+    sim.forzar('PUT', '/disenos/{id}', () => new Promise<Response>(() => {}))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe(NO_SE_SABE)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  it('si se corta la conexión en el PUT, dice lo mismo', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', () => { throw new TypeError('fetch failed') })
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe(NO_SE_SABE)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  it('si falla la lectura, no hay duda: el error de siempre', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('GET', '/disenos/{id}', () => { throw new TypeError('fetch failed') })
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe('No se ha podido conectar con la API de Decorazon.')
   })
 })

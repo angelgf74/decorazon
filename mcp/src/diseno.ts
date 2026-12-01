@@ -1,15 +1,23 @@
+import { isDeepStrictEqual } from 'node:util'
 import { serializarDocumento, validarDocumento, type DocumentoDiseno, type ResultadoEdicion, type TipoEstancia } from '../../web/src/nucleo/index'
 import { ErrorDeHerramienta, exigir, type ClienteDeApi } from './api'
 
 /** Un diseño leído de la API y validado. `version` es la que se manda en `If-Match` al guardar. */
 export interface DisenoAbierto { id: string; nombre: string; tipoEstancia: TipoEstancia; documento: DocumentoDiseno; version: string }
 
+/** Lo que devuelve `editar`: el diseño guardado o, si el cambio no cambiaba nada (`cambiado: false`), el leído, sin guardar. */
+export type DisenoEditado = DisenoAbierto & { cambiado: boolean }
+
 /** Una operación del núcleo sobre el documento: devuelve el documento nuevo, o un `ResultadoEdicion` si puede fallar. */
 export type Cambio = (doc: DocumentoDiseno) => DocumentoDiseno | ResultadoEdicion
 
 const NO_EXISTE = 'No existe ese diseño.'
 const GUARDADO_NO_VALIDO = 'El diseño guardado no tiene un formato válido y no se puede leer ni editar desde aquí.'
-const HA_CAMBIADO = 'El diseño ha cambiado mientras tanto y no se ha guardado tu cambio: puede que se esté editando en la web. Vuelve a leerlo y repite la operación.'
+const HA_CAMBIADO = 'El diseño ha cambiado mientras tanto y no se ha guardado tu cambio: puede que se esté editando en la web '
+  + 'o que haya otras operaciones a la vez sobre el mismo diseño. Vuelve a leerlo y repite la operación; '
+  + 'si lanzas varias sobre el mismo diseño, hazlas de una en una.'
+const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha respondido a tiempo o se ha cortado la conexión. '
+  + 'Lee el diseño antes de repetirlo, para no hacerlo dos veces.'
 
 /** Los ids de diseño que da la API. La ruta de la API solo admite GUID: con otra cosa no hace falta preguntarle. */
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -59,27 +67,53 @@ function aplicar(cambio: Cambio, doc: DocumentoDiseno): DocumentoDiseno {
   return v.documento
 }
 
+/**
+ * El núcleo dice «no puedo» devolviendo el mismo documento (mover un bloqueado); la web entonces no guarda, y aquí
+ * tampoco. Se compara lo que se guardaría, sin mirar el orden de las claves: jsonb no lo conserva, así que lo leído
+ * y lo que rehace el núcleo (unas medidas, una posición) pueden traer las mismas claves en otro orden.
+ */
+function mismoContenido(nuevo: DocumentoDiseno, leido: DocumentoDiseno): boolean {
+  return isDeepStrictEqual(nuevo, JSON.parse(serializarDocumento(leido)))
+}
+
+/**
+ * El PUT, sin más. Los errores HTTP vuelven en el resultado; lo que salta aquí es red o tiempo agotado, y entonces la
+ * API puede haber guardado igualmente: repetir a ciegas, en `anadir_elemento`, pondría dos muebles.
+ */
+async function guardar(api: ClienteDeApi, leido: DisenoAbierto, nombre: string, documento: DocumentoDiseno) {
+  try {
+    // PUT reemplaza el diseño entero: siempre con nombre, tipo de estancia y contenido. El contenido viaja como objeto.
+    return await api.PUT('/disenos/{id}', {
+      params: { path: { id: leido.id }, header: { 'If-Match': `"${leido.version}"` } },
+      body: { nombre, tipoEstancia: documento.estancia.tipo, contenido: documento as unknown as Record<string, never> },
+    })
+  } catch {
+    throw new ErrorDeHerramienta(NO_SE_SABE)
+  }
+}
+
 /** Lee, aplica y guarda con `If-Match`. Null si la versión ya no es la leída (412). */
-async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string }): Promise<DisenoAbierto | null> {
+async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string }): Promise<DisenoEditado | null> {
   const leido = await abrirDiseno(api, id)
   const documento = aplicar(cambio, leido.documento)
-  // PUT reemplaza el diseño entero: siempre con nombre, tipo de estancia y contenido. El contenido viaja como objeto.
-  const r = sinNoEncontrado(await api.PUT('/disenos/{id}', {
-    params: { path: { id: leido.id }, header: { 'If-Match': `"${leido.version}"` } },
-    body: { nombre: datos.nombre ?? leido.nombre, tipoEstancia: documento.estancia.tipo, contenido: documento as unknown as Record<string, never> },
-  }))
+  const nombre = datos.nombre ?? leido.nombre
+  if (nombre === leido.nombre && mismoContenido(documento, leido.documento)) return { ...leido, cambiado: false }
+
+  const r = sinNoEncontrado(await guardar(api, leido, nombre, documento))
   if (r.response.status === 412) return null
   // De la respuesta, versión y nombre; el contenido es el que se acaba de mandar.
   const guardado = exigir(r)
-  return { id: guardado.id, nombre: guardado.nombre, tipoEstancia: documento.estancia.tipo, documento, version: String(guardado.version) }
+  return { id: guardado.id, nombre: guardado.nombre, tipoEstancia: documento.estancia.tipo, documento, version: String(guardado.version), cambiado: true }
 }
 
 /**
  * Lo que hace cada herramienta que cambia un diseño: lee, aplica la operación, valida y guarda con `If-Match`. Ante un
  * 412 vuelve a leer y aplica el **mismo** cambio sobre lo nuevo, una vez; así no pisa lo que se guardó entretanto.
- * Si la operación falla o lo que deja no valida, no guarda nada. Devuelve el diseño guardado, con su versión nueva.
+ * Si la operación falla o lo que deja no valida, no guarda nada y lanza. Si no cambia nada (ni el documento ni el
+ * nombre), tampoco guarda, pero no es un error: devuelve lo leído con `cambiado: false` y la herramienta decide qué
+ * decir. Si no, devuelve el diseño guardado, con su versión nueva y `cambiado: true`.
  */
-export async function editar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string } = {}): Promise<DisenoAbierto> {
+export async function editar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string } = {}): Promise<DisenoEditado> {
   for (let i = 0; i < INTENTOS; i++) {
     const guardado = await leerCambiarYGuardar(api, id, cambio, datos)
     if (guardado) return guardado
