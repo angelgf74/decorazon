@@ -228,12 +228,46 @@ test('compartir: el enlace se abre sin sesión, enseña el diseño y deja copiar
   await invitado.close()
 })
 
+// Un programa que llama a la API con un token de Mi cuenta, no con la sesión de la web. Va después de la contraseña
+// olvidada (cambiarla o restablecerla borra los tokens) y antes de borrar la cuenta.
+test('tokens de acceso: el generado en Mi cuenta llama a la API, no sale de su alcance y al revocarlo deja de valer', async ({ page, request }) => {
+  await entrar(page, contrasenaNueva)
+  await expect(page).toHaveURL(/\/disenos$/)
+  await page.goto('/cuenta')
+  const seccion = page.getByRole('region', { name: 'Tokens de acceso' })
+  await expect(seccion.getByText('Aún no has generado ningún token.')).toBeVisible()
+  await seccion.getByLabel('Nombre del token').fill('Recorrido E2E')
+  await seccion.getByLabel('Caducidad').selectOption({ label: '30 días' })
+  await seccion.getByLabel('Tu contraseña actual').fill(contrasenaNueva)
+  await seccion.getByRole('button', { name: 'Generar token' }).click()
+  const token = await seccion.getByLabel('Tu token', { exact: true }).inputValue()
+  expect(token).toMatch(/^dcz_[A-Za-z0-9_-]{43}$/)
+  const headers = { Authorization: `Bearer ${token}` }
+
+  const disenos = await request.get('http://localhost:5320/disenos', { headers })
+  expect(disenos.status()).toBe(200)
+  expect(((await disenos.json()) as { nombre: string }[]).map((d) => d.nombre)).toContain('Mi primer diseño')
+  // Con la contraseña buena, con sesión sería un 204: el 403 es el alcance del token, no un error del cuerpo.
+  const cambio = await request.post('http://localhost:5320/cuentas/contrasena', {
+    headers,
+    data: { actual: contrasenaNueva, nueva: 'contraseña-de-prueba-3' },
+  })
+  expect(cambio.status()).toBe(403)
+
+  await seccion.getByRole('button', { name: 'Revocar el token Recorrido E2E' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Revocar', exact: true }).click()
+  await expect(seccion.getByRole('list', { name: 'Tus tokens' })).toHaveCount(0)
+  await expect(seccion.getByText('Aún no has generado ningún token.')).toBeVisible()
+  expect((await request.get('http://localhost:5320/disenos', { headers })).status()).toBe(401)
+})
+
 test('borrar la cuenta vuelve al inicio y ya no se puede entrar con ella', async ({ page }) => {
   await entrar(page, contrasenaNueva)
   await expect(page).toHaveURL(/\/disenos$/)
   await page.goto('/cuenta')
   await page.getByRole('button', { name: 'Borrar mi cuenta' }).click()
-  await page.getByLabel('Tu contraseña').fill(contrasenaNueva)
+  // En el diálogo: la sección de tokens tiene otro campo, «Tu contraseña actual».
+  await page.getByRole('dialog').getByLabel('Tu contraseña').fill(contrasenaNueva)
   await page.getByRole('button', { name: 'Borrar la cuenta' }).click()
   await expect(page).toHaveURL(/:5322\/$/)
   await expect(page.getByText('Tu cuenta se ha borrado.')).toBeVisible()
