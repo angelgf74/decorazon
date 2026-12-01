@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Decorazon.Api.Endpoints;
 using Decorazon.Contratos.Cuentas;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -67,7 +68,8 @@ public class AlcanceDeTokensTests(ApiConAdministradorFixture api) : IClassFixtur
 
 /// <summary>
 /// La lista blanca, sacada de los endpoints de verdad: un endpoint que se abra a los tokens sin
-/// tocar esta lista hace fallar el test. No toca la base de datos, así que no necesita Docker.
+/// tocar esta lista hace fallar el test, y también uno que nazca sin autorización sin apuntarlo
+/// en la de públicos. No toca la base de datos, así que no necesita Docker.
 /// </summary>
 public class ListaBlancaDeTokensTests(ApiSinBaseDeDatos api) : IClassFixture<ApiSinBaseDeDatos>
 {
@@ -117,5 +119,60 @@ public class ListaBlancaDeTokensTests(ApiSinBaseDeDatos api) : IClassFixture<Api
             Assert.True(
                 endpoint.Politicas.All(politica => politica is null || politica == Politicas.Administrador),
                 $"{endpoint.Nombre}: {string.Join(", ", endpoint.Politicas)}"));
+    }
+
+    /// <summary>
+    /// Los que no piden ninguna autorización. Un token personal (y cualquiera) puede llamarlos: los
+    /// que leen el usuario lo hacen con <c>TryObtenerId</c>, que con un token también da su id.
+    /// </summary>
+    private static readonly string[] SinAutorizacion =
+    [
+        // Salud y el documento OpenAPI.
+        "consultarSalud", "HEAD /salud", "GET /openapi/{documentName}.json",
+        // Antes de tener sesión: alta, inicio de sesión y contraseña olvidada.
+        "solicitarRegistro", "confirmarRegistro", "iniciarSesion",
+        "solicitarOlvidoDeContrasena", "restablecerContrasena",
+        // Lo que ve quien tiene un enlace compartido (y los lectores de tarjetas, que preguntan con HEAD).
+        "leerDisenoCompartido", "leerVistaPrevia", "leerTarjeta",
+        "HEAD /compartidos/{enlace}/imagen", "HEAD /compartidos/{enlace}/tarjeta",
+        // Con sesión, con token personal o sin nada: con usuario, responde a su correo.
+        "enviarSugerencia"
+    ];
+
+    /// <summary>
+    /// Un endpoint sin autorización también admite un token personal, y sin sesión parece protegido si
+    /// su manejador responde 401 al no ver usuario (como <c>/sugerencias</c>). Olvidar
+    /// <c>RequireAuthorization()</c> no puede pasar sin que nadie lo decida.
+    /// </summary>
+    [Fact]
+    public void LosQueNoPidenAutorizacion_EstanApuntados()
+    {
+        var sinAutorizacion = api.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .Where(endpoint => !endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any())
+            .Select(Identificador)
+            .ToList();
+
+        var sinApuntar = sinAutorizacion.Except(SinAutorizacion).Order().ToList();
+        var sobran = SinAutorizacion.Except(sinAutorizacion).Order().ToList();
+
+        Assert.True(sinApuntar.Count == 0,
+            $"Sin autorización y sin apuntar: {string.Join("; ", sinApuntar)}. Ponle RequireAuthorization() (sesión) "
+            + "o la política que toque; o, si de verdad es público, apúntalo en SinAutorizacion sabiendo que un "
+            + "token personal también podrá llamarlo.");
+        Assert.True(sobran.Count == 0,
+            $"Apuntados en SinAutorizacion que ya no existen o ya piden autorización: {string.Join("; ", sobran)}. Quítalos.");
+    }
+
+    /// <summary>El nombre de la operación si lo tiene; si no, los métodos y el patrón de la ruta.</summary>
+    private static string Identificador(Endpoint endpoint)
+    {
+        if (endpoint.Metadata.GetMetadata<IEndpointNameMetadata>() is { } nombre)
+        {
+            return nombre.EndpointName;
+        }
+
+        var metodos = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["*"];
+        var ruta = (endpoint as RouteEndpoint)?.RoutePattern.RawText ?? endpoint.DisplayName;
+        return $"{string.Join(",", metodos)} {ruta}";
     }
 }
