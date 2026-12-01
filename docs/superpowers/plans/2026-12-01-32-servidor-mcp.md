@@ -24,6 +24,19 @@
 | Token | Se comprueba en cada petición con `GET /cuentas/yo` | Un token revocado falla al conectar | Una llamada más por petición |
 | 412 | Releer y repetir una vez | Dos herramientas seguidas no fallan por una carrera | Algo más de código y un test |
 
+### Entradas que deja el plan 31 (revisión de rama, 2026-12-01)
+
+Antes de la tarea 1, o dentro de la que toque:
+
+- **El 403 de un token fuera de su alcance va sin cuerpo** y sin declarar en OpenAPI. El MCP es el primer programa que lo recibirá, y un 403 de Cloudflare sería otro 403 distinto. Sobrescribir `HandleForbiddenAsync` en el manejador de `src/Decorazon.Api/Autenticacion/AutenticacionConTokenPersonal.cs` para responder con `RespuestaDeMensaje`, declararlo, y que `exigir` (tarea 1) lo traduzca.
+- **OpenAPI dice `bearerFormat: JWT`**, que ya no es toda la verdad.
+- **`ApuntarUsoAsync` hace un viaje a la base en cada petición con token**, aunque no escriba. Con el MCP cada herramienta son dos o tres peticiones: si pesa, traer la fecha de último uso en la búsqueda y saltarse la sentencia.
+- **Cada 401 y 403 con token escribe líneas `Information`** (la categoría del manejador es `Decorazon.Api…` y no la calla el filtro que sí calla al JWT). Deducido del código, sin ver en ejecución: comprobarlo y bajar el nivel si es ruido.
+- **El CSS de arranque está a 13 bytes de su tope de 48 000** (`web/pruebas-build/presupuesto.test.ts`): la sección «Cómo conectar un agente» de la tarea 7 tiene que reutilizar clases existentes o habrá que decidir si se sube el tope.
+- **`e2e:cuentas` ya tiene margen de inicios de sesión** (límite subido a 50 en `playwright.cuentas.config.ts`).
+- Los tokens van ligados a la versión de credenciales de la cuenta: cambiar o restablecer la contraseña los deja sin valer en el acto. Las instrucciones de la tarea 7 tienen que decir que tras cambiar la contraseña hay que generar un token nuevo y volver a configurar el agente.
+- Sin hacer, por si se quiere: `Cache-Control: no-store` en el 201 de `crearToken` (y en `/sesiones`), el contador de tokens en `ResultadoDeLimpieza`, y mirar si el gestor de contraseñas del navegador ofrece guardar el formulario de generar.
+
 **Architecture:** `mcp/` es un paquete aparte (no hay workspace). `servidor.ts` monta `node:http` con `/salud` y `/mcp`; antes del SDK valida `Host`, `Origin` y el token. Cada petición crea un `McpServer` con un `Contexto` (cliente de la API ligado al token). Las herramientas son funciones delgadas sobre `editar` (`diseno.ts`), que encapsula leer, aplicar, validar, guardar y reintentar.
 
 **Tech Stack:** Node ≥ 22, TypeScript 6, `@modelcontextprotocol/server` 2.4.0, `@modelcontextprotocol/node` 2.1.2, `zod` 4 (esquemas de entrada; ya es dependencia del SDK), `openapi-fetch` (misma versión que `web/`), rolldown y vitest. `@modelcontextprotocol/client` solo en los e2e de `web/`.
