@@ -67,6 +67,12 @@ describe('MiCuenta', () => {
     expect(screen.getByText('ana@x.es')).toBeInTheDocument()
   })
 
+  it('tiene la sección de tokens de acceso, con su lista', async () => {
+    montar()
+    expect(screen.getByRole('region', { name: 'Tokens de acceso' })).toBeInTheDocument()
+    expect(await screen.findByText('Aún no has generado ningún token.')).toBeInTheDocument()
+  })
+
   it('el enlace a la administración solo sale a quien administra', () => {
     montar()
     expect(screen.queryByRole('link', { name: 'Administración' })).not.toBeInTheDocument()

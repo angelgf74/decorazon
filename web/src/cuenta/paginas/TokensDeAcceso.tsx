@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { api, exigir } from '../../api/cliente'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { api, ErrorDeApi, exigir } from '../../api/cliente'
 import type { components } from '../../api/esquema'
 import Confirmar from '../../editor/comunes/Confirmar'
 import { textos } from '../../textos'
@@ -18,14 +18,27 @@ const VIGENCIAS = [
 
 const fecha = (iso: string) => new Intl.DateTimeFormat('es-ES').format(new Date(iso))
 
+/** Como la API: vale hasta el instante anterior a caducar. La limpieza conserva los caducados unos días. */
+const yaCaduco = (iso: string) => Date.now() >= Date.parse(iso)
+
 /** Los tokens con los que un programa llama a la API en nombre del usuario: generar, ver el valor una vez, listar y revocar. */
 export function TokensDeAcceso() {
-  const idCampo = useId()
+  const idTitulo = useId()
+  const titulo = useRef<HTMLHeadingElement>(null)
   const campo = useRef<HTMLInputElement>(null)
-  // Guard síncrono: dos envíos antes del re-render no crean dos tokens.
-  const enCurso = useRef(false)
+  // Un guard síncrono por operación: dos envíos antes del re-render no crean dos tokens, y generar
+  // y revocar no se bloquean entre sí.
+  const generandoAhora = useRef(false)
+  const revocandoAhora = useRef(false)
+  const montado = useRef(false)
+  // Solo vale la respuesta de la última carga: un reintento no lo pisa una respuesta anterior.
+  const ultimaCarga = useRef(0)
+  // Cuando desaparece el botón que tenía el foco (la fila revocada, «Reintentar»), el foco va al título.
+  const enfocarTitulo = useRef(false)
+  // null mientras no se ha cargado la lista (o si falló): no es lo mismo que no tener tokens.
   const [tokens, setTokens] = useState<Token[] | null>(null)
-  const [errorLista, setErrorLista] = useState<string | null>(null)
+  const [errorCarga, setErrorCarga] = useState<string | null>(null)
+  const [errorRevocar, setErrorRevocar] = useState<string | null>(null)
   const [nombre, setNombre] = useState('')
   const [vigencia, setVigencia] = useState('90')
   const [contrasena, setContrasena] = useState('')
@@ -37,25 +50,38 @@ export function TokensDeAcceso() {
   const [aRevocar, setARevocar] = useState<Token | null>(null)
   const [revocando, setRevocando] = useState(false)
 
-  useEffect(() => {
-    let vivo = true
-    void (async () => {
-      try {
-        const lista = exigir(await api.GET('/cuentas/tokens'))
-        if (vivo) setTokens(lista)
-      } catch (e) {
-        if (vivo) {
-          setTokens([])
-          setErrorLista(mensajeDeError(e))
-        }
-      }
-    })()
-    return () => { vivo = false }
+  const cargar = useCallback(async (enfocarAlCargar = false) => {
+    const esta = ++ultimaCarga.current
+    try {
+      const lista = exigir(await api.GET('/cuentas/tokens'))
+      if (!montado.current || esta !== ultimaCarga.current) return
+      if (enfocarAlCargar) enfocarTitulo.current = true
+      setTokens(lista)
+      setErrorCarga(null)
+    } catch (e) {
+      if (montado.current && esta === ultimaCarga.current) setErrorCarga(mensajeDeError(e))
+    }
   }, [])
+
+  useEffect(() => {
+    montado.current = true
+    // La lista viene del servidor: se pide al montar (el estado cambia después de la respuesta).
+    // oxlint-disable-next-line react/set-state-in-effect
+    void cargar()
+    return () => { montado.current = false }
+  }, [cargar])
+
+  // Después de pintar: con el diálogo ya cerrado (mientras está abierto, el título es inerte y no admite el foco).
+  useEffect(() => {
+    if (enfocarTitulo.current && aRevocar === null) {
+      enfocarTitulo.current = false
+      titulo.current?.focus()
+    }
+  })
 
   const generar = async (e: FormEvent) => {
     e.preventDefault()
-    if (enCurso.current) return
+    if (generandoAhora.current) return
     if (nombre.trim() === '') {
       setError(t.sinNombre)
       return
@@ -64,16 +90,19 @@ export function TokensDeAcceso() {
       setError(t.sinContrasena)
       return
     }
-    enCurso.current = true
+    generandoAhora.current = true
     setGenerando(true)
     setError(null)
     try {
       const dias = VIGENCIAS.find((v) => v.valor === vigencia)!.dias
       const nuevo = exigir(await api.POST('/cuentas/tokens', { body: { nombre, diasDeVigencia: dias, contrasena } }))
-      setTokens((actuales) => [
-        { id: nuevo.id, nombre: nuevo.nombre, fechaDeCreacion: new Date().toISOString(), fechaDeCaducidad: nuevo.fechaDeCaducidad, fechaDeUltimoUso: null },
-        ...(actuales ?? []),
-      ])
+      if (tokens === null) {
+        // Sin la lista no se fabrica una de uno: se pide entera, ya con el nuevo.
+        void cargar()
+      } else {
+        const fila: Token = { id: nuevo.id, nombre: nuevo.nombre, fechaDeCreacion: new Date().toISOString(), fechaDeCaducidad: nuevo.fechaDeCaducidad, fechaDeUltimoUso: null }
+        setTokens((actuales) => actuales && [fila, ...actuales])
+      }
       setCreado(nuevo.token)
       setCopiado(false)
       setNombre('')
@@ -81,7 +110,7 @@ export function TokensDeAcceso() {
     } catch (err) {
       setError(mensajeDeError(err))
     } finally {
-      enCurso.current = false
+      generandoAhora.current = false
       setGenerando(false)
     }
   }
@@ -98,29 +127,43 @@ export function TokensDeAcceso() {
   }
 
   const revocar = async () => {
-    if (aRevocar === null || enCurso.current) return
-    enCurso.current = true
+    if (aRevocar === null || revocandoAhora.current) return
+    const id = aRevocar.id
+    revocandoAhora.current = true
     setRevocando(true)
-    setErrorLista(null)
+    setErrorRevocar(null)
     try {
-      exigir(await api.DELETE('/cuentas/tokens/{id}', { params: { path: { id: aRevocar.id } } }))
-      const id = aRevocar.id
-      setTokens((actuales) => (actuales ?? []).filter((x) => x.id !== id))
+      try {
+        exigir(await api.DELETE('/cuentas/tokens/{id}', { params: { path: { id } } }))
+      } catch (err) {
+        // 404: ya no existe (revocado en otra pestaña, o la cuenta cambió de contraseña). Es lo que se quería.
+        if (!(err instanceof ErrorDeApi && err.estado === 404)) throw err
+      }
+      enfocarTitulo.current = true
+      setTokens((actuales) => actuales && actuales.filter((x) => x.id !== id))
     } catch (err) {
-      setErrorLista(mensajeDeError(err))
+      setErrorRevocar(mensajeDeError(err))
     } finally {
-      enCurso.current = false
+      revocandoAhora.current = false
       setRevocando(false)
       setARevocar(null)
     }
   }
 
   return (
-    <section className="cuenta__seccion tokens" aria-labelledby={`${idCampo}-titulo`}>
-      <h2 id={`${idCampo}-titulo`}>{t.titulo}</h2>
+    <section className="cuenta__seccion tokens" aria-labelledby={idTitulo}>
+      <h2 id={idTitulo} ref={titulo} tabIndex={-1}>{t.titulo}</h2>
       <p className="cuenta__ayuda">{t.explicacion}</p>
-      {errorLista && <p className="cuenta__error" role="alert">{errorLista}</p>}
-      {tokens !== null && tokens.length === 0 && !errorLista && <p className="cuenta__ayuda">{t.sinTokens}</p>}
+      {errorCarga && (
+        <>
+          <p className="cuenta__error" role="alert">{errorCarga}</p>
+          <div className="tokens__acciones">
+            <button type="button" onClick={() => void cargar(true)}>{t.reintentar}</button>
+          </div>
+        </>
+      )}
+      {errorRevocar && <p className="cuenta__error" role="alert">{errorRevocar}</p>}
+      {tokens !== null && tokens.length === 0 && <p className="cuenta__ayuda">{t.sinTokens}</p>}
       {tokens !== null && tokens.length > 0 && (
         <ul className="tokens__lista" aria-label={t.lista}>
           {tokens.map((token) => (
@@ -128,7 +171,9 @@ export function TokensDeAcceso() {
               <div className="tokens__datos">
                 <strong className="tokens__nombre">{token.nombre}</strong>
                 <span>{t.creado(fecha(token.fechaDeCreacion))}</span>
-                <span>{token.fechaDeCaducidad ? t.caduca(fecha(token.fechaDeCaducidad)) : t.noCaduca}</span>
+                <span>{token.fechaDeCaducidad
+                  ? (yaCaduco(token.fechaDeCaducidad) ? t.caduco : t.caduca)(fecha(token.fechaDeCaducidad))
+                  : t.noCaduca}</span>
                 <span>{token.fechaDeUltimoUso ? t.ultimoUso(fecha(token.fechaDeUltimoUso)) : t.sinUsar}</span>
               </div>
               <button type="button" aria-label={t.revocarNombre(token.nombre)} onClick={() => setARevocar(token)}>{t.revocar}</button>
@@ -183,5 +228,3 @@ export function TokensDeAcceso() {
     </section>
   )
 }
-
-export default TokensDeAcceso

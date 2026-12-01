@@ -478,11 +478,13 @@ export const textos = {
     },
     tokens: {
       titulo: 'Tokens de acceso',
-      explicacion: 'Un token deja que un programa tuyo llame a la API de Decorazon en tu nombre, sin tu contraseña. Puedes revocarlo cuando quieras.',
+      explicacion: 'Un token deja que un programa tuyo llame a la API de Decorazon en tu nombre, sin tu contraseña. Puedes revocarlo cuando quieras, y si cambias o restableces tu contraseña se revocan todos.',
       sinTokens: 'Aún no has generado ningún token.',
       lista: 'Tus tokens',
+      reintentar: 'Reintentar',
       creado: (fecha: string) => `Creado el ${fecha}`,
       caduca: (fecha: string) => `Caduca el ${fecha}`,
+      caduco: (fecha: string) => `Caducó el ${fecha}`,
       noCaduca: 'No caduca',
       ultimoUso: (fecha: string) => `Último uso el ${fecha}`,
       sinUsar: 'Sin usar',
@@ -530,7 +532,7 @@ export const textos = {
     sugerencias:
       'Si nos envías una sugerencia, su texto, de qué va y tu correo (el de tu cuenta o el que escribas) llegan a nuestro buzón de sugerencias, también en angelgf.com.es, solo para leerla y responderte. Decorazon no la guarda.',
     tokensTitulo: 'Tokens de acceso',
-    tokens: 'De cada token de acceso que generes guardamos su nombre y sus fechas (creación, caducidad y último uso), no su valor; se borran al revocarlo o al borrar tu cuenta.',
+    tokens: 'De cada token de acceso que generes guardamos su nombre y sus fechas (creación, caducidad y último uso), no su valor; se borran al revocarlo, al cambiar o restablecer tu contraseña o al borrar tu cuenta.',
     anonimoTitulo: 'Sin cuenta',
     anonimo: 'El diseño que haces sin cuenta vive solo en tu navegador: no se envía a ningún sitio.',
     medimosTitulo: 'Qué medimos',
