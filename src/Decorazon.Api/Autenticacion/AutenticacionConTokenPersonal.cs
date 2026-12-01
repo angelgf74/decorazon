@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Decorazon.Aplicacion.Tokens;
+using Decorazon.Contratos;
 using Decorazon.Dominio.Usuarios;
 using Decorazon.Infraestructura.Seguridad;
 using Microsoft.AspNetCore.Authentication;
@@ -57,6 +58,10 @@ public sealed class ManejadorDeTokenPersonal(
 {
     private const string Esquema = "Bearer ";
 
+    /// <summary>El cuerpo del 403 de un token personal: para qué sirve el token.</summary>
+    private const string MensajeFueraDeAlcance =
+        "Este token no puede hacer esta operación: solo sirve para tus diseños, compartirlos, leer tu cuenta y enviar sugerencias.";
+
     /// <summary>
     /// El valor que va detrás de <c>Bearer </c>, si empieza por el prefijo de los tokens personales.
     /// Sin recortar: con un espacio o un salto de línea al final ya no es el token, y no coincide con
@@ -108,5 +113,23 @@ public sealed class ManejadorDeTokenPersonal(
     {
         Response.Headers.WWWAuthenticate = "Bearer";
         return base.HandleChallengeAsync(properties);
+    }
+
+    /// <summary>
+    /// El 403 de un token personal dice para qué sirve: quien lo recibe es un programa, que no tiene otra
+    /// forma de saber que la operación es solo de la sesión. Aquí solo llegan las peticiones con un token
+    /// (el selector reenvía las demás al JWT), y a un token todo 403 le viene del alcance: su principal
+    /// nunca lleva el claim de administrador. El 403 de una sesión sigue sin cuerpo.
+    /// </summary>
+    protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        // Con la respuesta ya empezada no se puede cambiar el código ni añadir un cuerpo.
+        if (Response.HasStarted)
+        {
+            return;
+        }
+
+        await base.HandleForbiddenAsync(properties);
+        await Response.WriteAsJsonAsync(new RespuestaDeMensaje(MensajeFueraDeAlcance), Context.RequestAborted);
     }
 }

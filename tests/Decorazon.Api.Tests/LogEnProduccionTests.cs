@@ -1,3 +1,4 @@
+using Decorazon.Api.Autenticacion;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -17,6 +18,21 @@ public class LogEnProduccionTests
     {
         using var api = new ApiEnProduccion(("Correo:ClaveDeApi", "clave-de-prueba"));
         var registro = api.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ComandosSql);
+
+        Assert.False(registro.IsEnabled(LogLevel.Information));
+        Assert.True(registro.IsEnabled(LogLevel.Warning));
+    }
+
+    /// <summary>
+    /// El manejador de los tokens personales hereda de <c>AuthenticationHandler</c>, que apunta en Information
+    /// cada token que no vale, cada 401 y cada 403 con la categoría del manejador, que no es de Microsoft: una
+    /// línea o dos por petición. Las mismas del JWT ya las calla el filtro de Microsoft.AspNetCore.
+    /// </summary>
+    [Fact]
+    public void NoRegistraCada401Ni403DeLosTokensPersonales()
+    {
+        using var api = new ApiEnProduccion(("Correo:ClaveDeApi", "clave-de-prueba"));
+        var registro = api.Services.GetRequiredService<ILoggerFactory>().CreateLogger<ManejadorDeTokenPersonal>();
 
         Assert.False(registro.IsEnabled(LogLevel.Information));
         Assert.True(registro.IsEnabled(LogLevel.Warning));

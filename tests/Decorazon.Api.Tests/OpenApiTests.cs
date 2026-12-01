@@ -23,6 +23,12 @@ public class OpenApiTests(ApiSinBaseDeDatos api) : IClassFixture<ApiSinBaseDeDat
 
         Assert.Equal("http", bearer.GetProperty("type").GetString());
         Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
+
+        // Lo que va detrás de «Bearer» es la sesión (un JWT) o un token personal (dcz_…): sin un formato único.
+        Assert.False(bearer.TryGetProperty("bearerFormat", out _));
+        var descripcion = bearer.GetProperty("description").GetString();
+        Assert.Contains("JWT", descripcion);
+        Assert.Contains("dcz_", descripcion);
     }
 
     [Fact]
@@ -133,6 +139,29 @@ public class OpenApiTests(ApiSinBaseDeDatos api) : IClassFixture<ApiSinBaseDeDat
     {
         using var documento = await LeerDocumentoAsync();
 
+        ComprobarRespuestaConMensaje(documento, ruta, metodo, codigo);
+    }
+
+    /// <summary>
+    /// Lo que solo admite la sesión responde 403 con mensaje a un token personal: el programa que lo usa
+    /// tiene que saber por qué. Son los endpoints con autorización que no están en la lista blanca.
+    /// </summary>
+    [Theory]
+    [InlineData("/cuentas/contrasena", "post")]
+    [InlineData("/cuentas/yo", "delete")]
+    [InlineData("/cuentas/tokens", "get")]
+    [InlineData("/cuentas/tokens", "post")]
+    [InlineData("/cuentas/tokens/{id}", "delete")]
+    [InlineData("/administracion/usuarios", "get")]
+    public async Task Documento_DeclaraEl403ConMensaje_EnLoQueUnTokenNoPuedeHacer(string ruta, string metodo)
+    {
+        using var documento = await LeerDocumentoAsync();
+
+        ComprobarRespuestaConMensaje(documento, ruta, metodo, "403");
+    }
+
+    private static void ComprobarRespuestaConMensaje(JsonDocument documento, string ruta, string metodo, string codigo)
+    {
         var respuesta = documento.RootElement.GetProperty("paths").GetProperty(ruta).GetProperty(metodo)
             .GetProperty("responses").GetProperty(codigo);
 

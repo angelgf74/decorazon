@@ -54,6 +54,8 @@ public static class ContrasenasEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
+            // Con un token personal: solo la sesión cambia la contraseña.
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status403Forbidden)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status429TooManyRequests);
     }
 

@@ -1,4 +1,5 @@
 using Decorazon.Aplicacion.Administracion;
+using Decorazon.Contratos;
 using Decorazon.Contratos.Administracion;
 
 namespace Decorazon.Api.Endpoints;
@@ -21,11 +22,12 @@ public static class AdministracionEndpoints
             .RequireAuthorization(Politicas.Administrador)
             .WithTags("Administracion");
 
+        // El 403 lleva mensaje con un token personal; con una sesión que no administra, va sin cuerpo.
         grupo.MapGet("/usuarios", ListarUsuariosAsync)
             .WithName("listarUsuarios")
             .Produces<RespuestaDeListadoDeUsuarios>()
             .Produces(StatusCodes.Status401Unauthorized)
-            .Produces(StatusCodes.Status403Forbidden);
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> ListarUsuariosAsync(ListarUsuarios casoDeUso, CancellationToken cancelacion)
