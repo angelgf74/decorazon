@@ -48,7 +48,8 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
       // Build de producción: sin vaciar VITE_ANALITICA_SITIO leería el de .env.production y contaría visitas reales.
-      env: { VITE_API_URL: 'http://localhost:5320', VITE_ANALITICA_SITIO: '' },
+      // «Cómo conectar un agente» enseña el MCP de abajo, no el publicado.
+      env: { VITE_API_URL: 'http://localhost:5320', VITE_ANALITICA_SITIO: '', VITE_MCP_URL: 'http://localhost:5323' },
     },
     {
       // El servidor MCP de mcp/, recién instalado y compilado, contra la API y la web de arriba. `npm ci` tarda unos

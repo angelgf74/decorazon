@@ -29,12 +29,23 @@ curl -H "Authorization: Bearer dcz_TU_TOKEN" https://decorazon-api.angelgf.com.e
 
 Las operaciones y sus cuerpos están en [`web/src/api/openapi.json`](web/src/api/openapi.json).
 
+## Conectar un agente (MCP)
+
+Con ese mismo token, un agente como Claude puede manejar tus diseños por el servidor MCP de Decorazon (`https://decorazon-mcp.angelgf.com.es/mcp`): listarlos y crearlos, amueblarlos con el catálogo, cambiar la estancia, revisar los avisos y compartirlos. No guarda nada: cada petición trae el token y el servidor llama a la API con él. En Claude Code:
+
+```bash
+claude mcp add --transport http decorazon https://decorazon-mcp.angelgf.com.es/mcp --header "Authorization: Bearer dcz_TU_TOKEN"
+```
+
+En Claude Desktop y claude.ai, un conector personalizado con esa dirección y la cabecera `Authorization: Bearer dcz_TU_TOKEN` (aún sin comprobar a mano). Mi cuenta enseña las mismas instrucciones. Las herramientas, cómo se arranca en local y cómo se publica: [`mcp/README.md`](mcp/README.md).
+
 ## Stack
 
 | Parte | Tecnología |
 |---|---|
 | Web (`web/`) | React 19, TypeScript, Vite, Zustand, three.js con react-three-fiber; Vitest y Playwright |
 | API (`src/`) | .NET 10, endpoints mínimos, EF Core y PostgreSQL; xUnit y Testcontainers |
+| Servidor MCP (`mcp/`) | Node 22 o posterior, TypeScript, SDK de MCP; reutiliza `web/src/nucleo`; Vitest |
 
 La API sigue una arquitectura por capas (Dominio, Aplicación, Infraestructura, Contratos, Api) y `tests/Decorazon.Arquitectura.Tests` vigila que las dependencias solo vayan en el sentido permitido. El núcleo del editor (geometría, catálogo y reglas de los avisos) es TypeScript puro en `web/src/nucleo`, sin React.
 
@@ -60,7 +71,8 @@ dotnet test Decorazon.slnx                                  # con Docker (Testco
 dotnet test Decorazon.slnx --filter "Categoria!=Integracion" # sin Docker
 cd web && npm test                                          # unitarias de la web
 cd web && npm run e2e                                       # Playwright sobre el build de producción
-cd web && npm run e2e:cuentas                               # cuentas con la API real (necesita docker compose)
+cd web && npm run e2e:cuentas                               # cuentas con la API real y el servidor MCP (necesita docker compose)
+cd mcp && npm test                                          # el servidor MCP contra una API simulada
 ```
 
 Más detalle sobre la arquitectura, las decisiones y lo que no es obvio en [`CLAUDE.md`](CLAUDE.md) y en `docs/`.

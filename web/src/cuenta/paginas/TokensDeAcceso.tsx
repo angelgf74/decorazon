@@ -6,8 +6,15 @@ import { textos } from '../../textos'
 import { mensajeDeError } from '../errores'
 
 const t = textos.cuenta.tokens
+const c = t.conectar
 
 type Token = components['schemas']['RespuestaDeToken']
+
+/** La dirección del servidor MCP, sin barra al final; null sin `VITE_MCP_URL` (entonces no se enseña cómo conectar). */
+function direccionDelMcp(): string | null {
+  const url = (import.meta.env.VITE_MCP_URL as string | undefined)?.trim().replace(/\/+$/, '')
+  return url ? url : null
+}
 
 const VIGENCIAS = [
   { valor: '30', dias: 30, texto: t.dias30 },
@@ -26,6 +33,7 @@ export function TokensDeAcceso() {
   const idTitulo = useId()
   const titulo = useRef<HTMLHeadingElement>(null)
   const campo = useRef<HTMLInputElement>(null)
+  const comando = useRef<HTMLElement>(null)
   // Un guard síncrono por operación: dos envíos antes del re-render no crean dos tokens, y generar
   // y revocar no se bloquean entre sí.
   const generandoAhora = useRef(false)
@@ -46,7 +54,8 @@ export function TokensDeAcceso() {
   const [generando, setGenerando] = useState(false)
   // El valor recién creado: solo en memoria, nunca en el almacenamiento ni en la consola.
   const [creado, setCreado] = useState<string | null>(null)
-  const [copiado, setCopiado] = useState(false)
+  // Lo último que se copió, para decirlo en la región de estado.
+  const [copiado, setCopiado] = useState<'token' | 'comando' | null>(null)
   const [aRevocar, setARevocar] = useState<Token | null>(null)
   const [revocando, setRevocando] = useState(false)
 
@@ -104,7 +113,7 @@ export function TokensDeAcceso() {
         setTokens((actuales) => actuales && [fila, ...actuales])
       }
       setCreado(nuevo.token)
-      setCopiado(false)
+      setCopiado(null)
       setNombre('')
       setContrasena('')
     } catch (err) {
@@ -119,10 +128,20 @@ export function TokensDeAcceso() {
     if (creado === null) return
     try {
       await navigator.clipboard.writeText(creado)
-      setCopiado(true)
+      setCopiado('token')
     } catch {
       // Sin portapapeles (o sin permiso): queda seleccionado para copiarlo a mano.
       campo.current?.select()
+    }
+  }
+
+  const copiarComando = async (texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiado('comando')
+    } catch {
+      // Como con el token: seleccionado, para copiarlo a mano.
+      if (comando.current) window.getSelection()?.selectAllChildren(comando.current)
     }
   }
 
@@ -149,6 +168,8 @@ export function TokensDeAcceso() {
       setARevocar(null)
     }
   }
+
+  const direccion = direccionDelMcp()
 
   return (
     <section className="cuenta__seccion tokens" aria-labelledby={idTitulo}>
@@ -184,7 +205,7 @@ export function TokensDeAcceso() {
       {/* Siempre en la página (vacía, fuera del flujo por CSS pero en el árbol): una región viva que aparece de golpe no siempre se anuncia. */}
       <div role="status" className="tokens__estado">
         {creado !== null && <p className="cuenta__aviso">{t.valorAviso}</p>}
-        {copiado && <p>{t.copiado}</p>}
+        {copiado && <p>{copiado === 'token' ? t.copiado : c.copiado}</p>}
       </div>
       {creado !== null && (
         <div className="tokens__valor">
@@ -194,11 +215,11 @@ export function TokensDeAcceso() {
           </label>
           <div className="tokens__acciones">
             <button type="button" className="primario" onClick={() => void copiar()}>{t.copiar}</button>
-            <button type="button" onClick={() => { setCreado(null); setCopiado(false) }}>{t.cerrarValor}</button>
+            <button type="button" onClick={() => { setCreado(null); setCopiado(null) }}>{t.cerrarValor}</button>
           </div>
         </div>
       )}
-      <form className="tokens__formulario" method="post" noValidate onSubmit={(e) => void generar(e)}>
+      <form className="tokens__bloque" method="post" noValidate onSubmit={(e) => void generar(e)}>
         <h3>{t.generarTitulo}</h3>
         <label className="cuenta__campo">
           {t.nombre}
@@ -217,6 +238,28 @@ export function TokensDeAcceso() {
         {error && <p className="cuenta__error" role="alert">{error}</p>}
         <button type="submit" className="primario" disabled={generando} aria-busy={generando}>{generando ? textos.cuenta.enviando : t.generar}</button>
       </form>
+      {direccion !== null && (
+        <div className="tokens__bloque">
+          <h3>{c.titulo}</h3>
+          <p className="cuenta__ayuda">{c.explicacion}</p>
+          <div className="tokens__valor">
+            <p>{c.claudeCode}</p>
+            {/* Entero a la vista (con el hueco, también <token>): en un campo de una línea quedaría cortado. */}
+            <p style={{ overflowWrap: 'anywhere' }}><code ref={comando}>{c.comando(direccion, creado ?? c.hueco)}</code></p>
+            {creado !== null ? (
+              <div className="tokens__acciones">
+                <button type="button" onClick={() => void copiarComando(c.comando(direccion, creado))}>{c.copiar}</button>
+              </div>
+            ) : (
+              // Copiado con el hueco, daría de alta un servidor que no autentica: no se ofrece copiarlo.
+              <p className="cuenta__ayuda">{c.sustituirHueco}</p>
+            )}
+          </div>
+          <p style={{ overflowWrap: 'anywhere' }}>{c.claudeDesktop(direccion)}</p>
+          <p className="cuenta__ayuda">{c.avisoToken}</p>
+          <p className="cuenta__ayuda">{c.avisoContrasena}</p>
+        </div>
+      )}
       <Confirmar
         abierto={aRevocar !== null}
         mensaje={aRevocar ? t.confirmarRevocar(aRevocar.nombre) : ''}

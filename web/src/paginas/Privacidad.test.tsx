@@ -13,6 +13,14 @@ describe('Privacidad', () => {
   })
 })
 
+describe('Privacidad: el servidor MCP', () => {
+  it('dice que recibe el token y los diseños, no los guarda y solo apunta la operación, su resultado y lo que tardó', () => {
+    render(<Privacidad />, { wrapper: MemoryRouter })
+
+    expect(screen.getByText(/servidor MCP/)).toHaveTextContent('no los guarda, y de cada petición apunta solo la operación, su resultado y lo que tardó')
+  })
+})
+
 describe('Privacidad: lo que se mide', () => {
   it('dice que la medida de uso es anónima, sin cuenta ni diseño', () => {
     render(<Privacidad />, { wrapper: MemoryRouter })

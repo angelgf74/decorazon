@@ -291,6 +291,85 @@ describe('TokensDeAcceso', () => {
     expect(within(screen.getByRole('list', { name: 'Tus tokens' })).getByText('Portátil')).toBeInTheDocument()
   })
 
+  describe('«Cómo conectar un agente»', () => {
+    const MCP = 'https://mcp.ejemplo.test'
+    const comandoCon = (token: string) => `claude mcp add --transport http decorazon ${MCP}/mcp --header "Authorization: Bearer ${token}"`
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('con la dirección del MCP enseña el comando de Claude Code con el hueco <token>, sin botón de copiar', async () => {
+      vi.stubEnv('VITE_MCP_URL', MCP)
+      listado()
+      render(<TokensDeAcceso />)
+      await screen.findByText('Aún no has generado ningún token.')
+      expect(screen.getByRole('heading', { name: 'Cómo conectar un agente' })).toBeInTheDocument()
+      expect(screen.getByText(comandoCon('<token>'))).toBeInTheDocument()
+      // Copiado tal cual, el hueco daría de alta un servidor que no autentica: no se ofrece copiarlo.
+      expect(screen.queryByRole('button', { name: 'Copiar el comando' })).toBeNull()
+      expect(screen.getByText(/Claude Desktop y claude\.ai/)).toHaveTextContent(`${MCP}/mcp`)
+      expect(screen.getByText(/trátalo como una contraseña/)).toBeInTheDocument()
+      expect(screen.getByText(/genera uno nuevo y vuelve a configurar el agente/)).toBeInTheDocument()
+    })
+
+    it('una dirección acabada en / no duplica la barra', async () => {
+      vi.stubEnv('VITE_MCP_URL', `${MCP}/`)
+      listado()
+      render(<TokensDeAcceso />)
+      await screen.findByText('Aún no has generado ningún token.')
+      expect(screen.getByText(comandoCon('<token>'))).toBeInTheDocument()
+    })
+
+    it('recién creado un token, el comando lo lleva puesto y «Copiar el comando» lo copia entero', async () => {
+      vi.stubEnv('VITE_MCP_URL', MCP)
+      listado()
+      fetchSimulado.mockResolvedValueOnce(respuesta(201, { id: ID, nombre: 'Portátil', token: VALOR, fechaDeCaducidad: null }))
+      render(<TokensDeAcceso />)
+      await screen.findByText('Aún no has generado ningún token.')
+      await generar()
+      expect(await screen.findByText(comandoCon(VALOR))).toBeInTheDocument()
+      const escribir = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: escribir } })
+      await userEvent.click(screen.getByRole('button', { name: 'Copiar el comando' }))
+      expect(escribir).toHaveBeenCalledWith(comandoCon(VALOR))
+      expect(await screen.findByText('Comando copiado')).toBeInTheDocument()
+      expect(screen.queryByText('Token copiado')).toBeNull()
+
+      // Al ocultar el valor, el comando tampoco lo enseña.
+      await userEvent.click(screen.getByRole('button', { name: 'Ya lo he copiado' }))
+      expect(screen.getByText(comandoCon('<token>'))).toBeInTheDocument()
+      expect(screen.queryByText(comandoCon(VALOR))).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Copiar el comando' })).toBeNull()
+      expect(screen.queryByText('Comando copiado')).toBeNull()
+    })
+
+    it('si el portapapeles falla, el comando queda seleccionado para copiarlo a mano', async () => {
+      vi.stubEnv('VITE_MCP_URL', MCP)
+      listado()
+      fetchSimulado.mockResolvedValueOnce(respuesta(201, { id: ID, nombre: 'Portátil', token: VALOR, fechaDeCaducidad: null }))
+      render(<TokensDeAcceso />)
+      await screen.findByText('Aún no has generado ningún token.')
+      await generar()
+      await screen.findByText(comandoCon(VALOR))
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denegado')) } })
+      await userEvent.click(screen.getByRole('button', { name: 'Copiar el comando' }))
+      expect(window.getSelection()?.toString()).toBe(comandoCon(VALOR))
+      expect(screen.queryByText('Comando copiado')).toBeNull()
+    })
+
+    it('sin la dirección del MCP no se enseña', async () => {
+      vi.stubEnv('VITE_MCP_URL', '')
+      listado()
+      fetchSimulado.mockResolvedValueOnce(respuesta(201, { id: ID, nombre: 'Portátil', token: VALOR, fechaDeCaducidad: null }))
+      render(<TokensDeAcceso />)
+      await screen.findByText('Aún no has generado ningún token.')
+      expect(screen.queryByRole('heading', { name: 'Cómo conectar un agente' })).toBeNull()
+      await generar()
+      await screen.findByDisplayValue(VALOR)
+      expect(screen.queryByText(/claude mcp add/)).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Copiar el comando' })).toBeNull()
+    })
+  })
+
   it('cancelar la revocación no llama a la API', async () => {
     listado(conCaducidad)
     render(<TokensDeAcceso />)

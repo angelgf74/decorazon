@@ -507,6 +507,22 @@ export const textos = {
       copiar: 'Copiar',
       copiado: 'Token copiado',
       cerrarValor: 'Ya lo he copiado',
+      /** Las instrucciones del servidor MCP (plan 32). `direccion` es la del servidor, sin `/mcp`. */
+      conectar: {
+        titulo: 'Cómo conectar un agente',
+        explicacion: 'Con un token, un agente como Claude puede ver, crear y cambiar tus diseños a través del servidor MCP de Decorazon.',
+        claudeCode: 'En Claude Code, ejecuta este comando en una terminal:',
+        comando: (direccion: string, token: string) =>
+          `claude mcp add --transport http decorazon ${direccion}/mcp --header "Authorization: Bearer ${token}"`,
+        hueco: '<token>',
+        sustituirHueco: 'Cambia <token> por tu token. Si generas uno, el comando lo llevará ya puesto.',
+        copiar: 'Copiar el comando',
+        copiado: 'Comando copiado',
+        claudeDesktop: (direccion: string) =>
+          `En Claude Desktop y claude.ai, añade un conector personalizado con la dirección ${direccion}/mcp y la cabecera de petición «Authorization» con el valor «Bearer <token>».`,
+        avisoToken: 'Quien tenga el token puede ver y cambiar tus diseños: trátalo como una contraseña y, si se filtra, revócalo.',
+        avisoContrasena: 'Si cambias o restableces tu contraseña, los tokens dejan de valer: genera uno nuevo y vuelve a configurar el agente.',
+      },
     },
     confirmar: {
       titulo: 'Termina de crear tu cuenta',
@@ -532,7 +548,7 @@ export const textos = {
     sugerencias:
       'Si nos envías una sugerencia, su texto, de qué va y tu correo (el de tu cuenta o el que escribas) llegan a nuestro buzón de sugerencias, también en angelgf.com.es, solo para leerla y responderte. Decorazon no la guarda.',
     tokensTitulo: 'Tokens de acceso',
-    tokens: 'De cada token de acceso que generes guardamos su nombre y sus fechas (creación, caducidad y último uso), no su valor; se borran al revocarlo, al cambiar o restablecer tu contraseña o al borrar tu cuenta.',
+    tokens: 'De cada token de acceso que generes guardamos su nombre y sus fechas (creación, caducidad y último uso), no su valor; se borran al revocarlo, al cambiar o restablecer tu contraseña o al borrar tu cuenta. Si conectas un agente al servidor MCP de Decorazon, este recibe el token y tus diseños solo para hacer lo que el agente pide: no los guarda, y de cada petición apunta solo la operación, su resultado y lo que tardó.',
     anonimoTitulo: 'Sin cuenta',
     anonimo: 'El diseño que haces sin cuenta vive solo en tu navegador: no se envía a ningún sitio.',
     medimosTitulo: 'Qué medimos',

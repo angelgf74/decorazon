@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { enlaceDelUltimoCorreo } from './correo'
-import { conectarMcp } from './mcp'
+import { conectarMcp, URL_DEL_MCP } from './mcp'
 
 // Una cuenta por ejecución, que las pruebas recorren en orden hasta borrarla.
 const correo = `e2e-${Date.now()}@ejemplo.test`
@@ -247,6 +247,12 @@ test('tokens de acceso: el generado en Mi cuenta llama a la API y no sale de su 
   await seccion.getByRole('button', { name: 'Generar token' }).click()
   token = await seccion.getByLabel('Tu token', { exact: true }).inputValue()
   expect(token).toMatch(/^dcz_[A-Za-z0-9_-]{43}$/)
+  // «Cómo conectar un agente» da el comando de Claude Code con el token recién creado y el MCP de esta prueba.
+  await expect(seccion.getByRole('heading', { name: 'Cómo conectar un agente' })).toBeVisible()
+  await expect(seccion.getByText(/^claude mcp add /)).toHaveText(
+    `claude mcp add --transport http decorazon ${URL_DEL_MCP} --header "Authorization: Bearer ${token}"`,
+  )
+  await expect(seccion.getByRole('button', { name: 'Copiar el comando' })).toBeVisible()
   const headers = { Authorization: `Bearer ${token}` }
 
   const disenos = await request.get('http://localhost:5320/disenos', { headers })
