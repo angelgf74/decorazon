@@ -1,0 +1,27 @@
+{
+  "name": "decorazon-mcp",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "tipos": "tsc --noEmit",
+    "build": "node construir.mjs",
+    "start": "node dist/servidor.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "openapi-fetch": "^0.17.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "rolldown": "^1.2.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.5"
+  }
+}
