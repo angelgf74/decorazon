@@ -156,7 +156,7 @@ kbd {
   white-space: nowrap;
 }
 
-.confirmar { border: 1px solid var(--borde); border-radius: 0.75rem; max-width: 28rem; background: var(--superficie); color: var(--tinta); }
+.confirmar { border: 1px solid var(--borde); border-radius: 0.75rem; max-width: min(28rem, 92vw); background: var(--superficie); color: var(--tinta); }
 .confirmar::backdrop { background: rgb(43 38 34 / 0.4); }
 .confirmar__botones { display: flex; justify-content: flex-end; gap: 0.5rem; }
 

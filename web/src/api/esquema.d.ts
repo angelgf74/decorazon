@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cuentas/yo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["obtenerMiCuenta"];
+        put?: never;
+        post?: never;
+        delete: operations["borrarMiCuenta"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/compartidos/{enlace}/imagen": {
         parameters: {
             query?: never;
@@ -180,17 +196,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/cuentas/yo": {
+    "/cuentas/tokens": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["obtenerMiCuenta"];
+        get: operations["listarTokens"];
+        put?: never;
+        post: operations["crearToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cuentas/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         post?: never;
-        delete: operations["borrarMiCuenta"];
+        delete: operations["revocarToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -368,6 +400,12 @@ export interface components {
             tipo: string;
             correo?: null | string;
         };
+        PeticionDeToken: {
+            nombre: string;
+            /** Format: int32 */
+            diasDeVigencia: null | number;
+            contrasena: string;
+        };
         RespuestaDeDiseno: {
             /** Format: uuid */
             id: string;
@@ -430,6 +468,25 @@ export interface components {
         RespuestaDeSalud: {
             estado: string;
             baseDeDatos: boolean;
+        };
+        RespuestaDeToken: {
+            /** Format: uuid */
+            id: string;
+            nombre: string;
+            /** Format: date-time */
+            fechaDeCreacion: string;
+            /** Format: date-time */
+            fechaDeCaducidad: null | string;
+            /** Format: date-time */
+            fechaDeUltimoUso: null | string;
+        };
+        RespuestaDeTokenCreado: {
+            /** Format: uuid */
+            id: string;
+            nombre: string;
+            token: string;
+            /** Format: date-time */
+            fechaDeCaducidad: null | string;
         };
         RespuestaDeUsoDeUsuario: {
             /** Format: uuid */
@@ -534,6 +591,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RespuestaDeMensaje"];
                 };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                };
+            };
+        };
+    };
+    obtenerMiCuenta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMiCuenta"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    borrarMiCuenta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeticionDeBaja"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Too Many Requests */
             429: {
@@ -922,7 +1053,7 @@ export interface operations {
             };
         };
     };
-    obtenerMiCuenta: {
+    listarTokens: {
         parameters: {
             query?: never;
             header?: never;
@@ -937,19 +1068,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RespuestaDeMiCuenta"];
+                    "application/json": components["schemas"]["RespuestaDeToken"][];
                 };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
-    borrarMiCuenta: {
+    crearToken: {
         parameters: {
             query?: never;
             header?: never;
@@ -958,16 +1082,18 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PeticionDeBaja"];
+                "application/json": components["schemas"]["PeticionDeToken"];
             };
         };
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeTokenCreado"];
+                };
             };
             /** @description Bad Request */
             400: {
@@ -984,6 +1110,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                };
+            };
+        };
+    };
+    revocarToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                };
             };
             /** @description Too Many Requests */
             429: {

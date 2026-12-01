@@ -15,6 +15,20 @@ Planificador de habitaciones en el navegador: dibujas la estancia con sus medida
 - **Guardar y compartir**: sin cuenta, en el navegador; con cuenta, hasta 100 diseños en cualquier dispositivo. Enlace de solo lectura, hoja para imprimir o PDF, y descarga del plano, la imagen 3D o el diseño.
 - Funciona en el móvil (se instala como app), con teclado y lector de pantalla, y en modo oscuro.
 
+## Llamar a la API con un token
+
+Para que un programa tuyo maneje tus diseños sin tu contraseña, genera un token en **Mi cuenta → Tokens de acceso**: un nombre, la caducidad (30, 90 o 365 días, o sin caducidad) y tu contraseña actual. El token (`dcz_…`) se enseña una sola vez: cópialo entonces. Cada petición lo lleva en la cabecera `Authorization`:
+
+```bash
+curl -H "Authorization: Bearer dcz_TU_TOKEN" https://decorazon-api.angelgf.com.es/disenos
+```
+
+- **Puede** listar, crear, leer, guardar, duplicar y borrar tus diseños, recuperar su versión anterior, compartirlos o dejar de compartirlos, leer tu cuenta (`GET /cuentas/yo`) y enviar sugerencias.
+- **No puede** cambiar la contraseña, borrar la cuenta, administrar ni crear o revocar tokens: responde 403.
+- Revocado, caducado o mal copiado, responde 401. Se revoca en la misma página, y cambiar o restablecer la contraseña revoca todos los de la cuenta.
+
+Las operaciones y sus cuerpos están en [`web/src/api/openapi.json`](web/src/api/openapi.json).
+
 ## Stack
 
 | Parte | Tecnología |

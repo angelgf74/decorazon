@@ -1,6 +1,7 @@
 using Decorazon.Aplicacion.Contrasenas;
 using Decorazon.Aplicacion.Disenos;
 using Decorazon.Aplicacion.Registro;
+using Decorazon.Aplicacion.Tokens;
 using Decorazon.Dominio.Disenos;
 using Decorazon.Dominio.Registro;
 using Decorazon.Dominio.Usuarios;
@@ -165,9 +166,11 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
         new(
             new RepositorioDeUsuariosEf(contexto),
             new RepositorioDeSolicitudesDeContrasenaEf(contexto),
+            new RepositorioDeTokensPersonalesEf(contexto),
             Tokens,
             Hasheador,
-            new RelojDelSistema());
+            new RelojDelSistema(),
+            NullLogger<RestablecerContrasena>.Instance);
 
     /// <summary>Guarda solicitudes de alta vivas para ese correo y devuelve sus tokens.</summary>
     private static async Task<string[]> SolicitudesDeAltaAsync(string cadena, string correo, int cuantas)
@@ -316,6 +319,129 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
         Assert.Equal(2, final.VersionDeCredenciales);
     }
 
+    // ------------------------------------------------- Tokens personales y cambio de contraseña
+
+    private const string ContrasenaDeLaCuenta = "la contraseña de la cuenta";
+    private const string ContrasenaNueva = "la contraseña nueva y larga";
+
+    private static CambiarContrasena Cambiar(DecorazonDbContext contexto) =>
+        new(
+            new RepositorioDeUsuariosEf(contexto),
+            new RepositorioDeSolicitudesDeContrasenaEf(contexto),
+            new RepositorioDeTokensPersonalesEf(contexto),
+            Hasheador,
+            new EnviadorDeCorreoDeConsola(NullLogger<EnviadorDeCorreoDeConsola>.Instance),
+            new RelojDelSistema(),
+            NullLogger<CambiarContrasena>.Instance);
+
+    private static GestionDeTokens GestionDeTokensCon(DecorazonDbContext contexto) =>
+        new(
+            new RepositorioDeUsuariosEf(contexto),
+            new RepositorioDeTokensPersonalesEf(contexto),
+            Tokens,
+            Hasheador,
+            new RelojDelSistema());
+
+    /// <summary>Una cuenta con <see cref="ContrasenaDeLaCuenta"/> de verdad (PBKDF2): los casos de uso la comprueban.</summary>
+    private async Task<(string Cadena, Usuario Usuario)> BaseConCuentaAsync()
+    {
+        var cadena = await postgres.NuevaBaseAsync();
+        Assert.True(Contrasena.TryCrear(ContrasenaDeLaCuenta, out var contrasena));
+        var usuario = Usuario.Crear(
+            CorreoElectronico.Crear("ana@example.com"), NombreDeUsuario.Crear("Ana"), Hasheador.Hashear(contrasena), Ahora);
+
+        await using var contexto = PostgresFixture.Contexto(cadena);
+        contexto.Usuarios.Add(usuario);
+        await contexto.SaveChangesAsync();
+
+        return (cadena, usuario);
+    }
+
+    private static async Task TokensDeLaCuentaAsync(string cadena, Usuario usuario, int cuantos)
+    {
+        await using var contexto = PostgresFixture.Contexto(cadena);
+        for (var i = 0; i < cuantos; i++)
+        {
+            contexto.TokensPersonales.Add(TokenPersonal.Crear(
+                usuario.Id, NombreDeToken.Crear($"Token {i}"), Tokens.Hashear(Tokens.GenerarToken()),
+                DateTimeOffset.UtcNow, null, usuario.VersionDeCredenciales));
+        }
+
+        await contexto.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// La carrera de crear un token mientras se cambia la contraseña: el token toma la versión de
+    /// credenciales de la lectura con la que se comprobó la contraseña, el cambio se confirma (y borra
+    /// los tokens que había) antes de que el token se guarde, y el token llega a la tabla después. Lleva
+    /// la versión de antes del cambio: ni autentica ni se lista.
+    /// </summary>
+    [Fact]
+    public async Task Un_token_que_se_guarda_despues_de_cambiar_la_contrasena_no_vale_ni_se_lista()
+    {
+        var (cadena, usuario) = await BaseConCuentaAsync();
+        var carrera = new CarreraAntesDeGuardar(async () =>
+        {
+            await using var otro = PostgresFixture.Contexto(cadena);
+            Assert.Equal(
+                ResultadoDeCambioDeContrasena.Correcto,
+                await Cambiar(otro).EjecutarAsync(usuario.Id, ContrasenaDeLaCuenta, ContrasenaNueva));
+        });
+        await using var contexto = PostgresFixture.Contexto(cadena, carrera);
+
+        var creado = await GestionDeTokensCon(contexto).CrearAsync(usuario.Id, ContrasenaDeLaCuenta, "Tardío", null);
+
+        Assert.True(carrera.Ocurrio);
+        Assert.Equal(EstadoDeCrearToken.Creado, creado.Estado);
+        await using var lectura = PostgresFixture.Contexto(cadena);
+        var repositorio = new RepositorioDeTokensPersonalesEf(lectura);
+        // Está en la tabla (el borrado del cambio pasó antes de que llegara)...
+        Assert.Equal(1, await lectura.TokensPersonales.CountAsync());
+        // ...pero no vale para nada.
+        Assert.Null(await repositorio.BuscarVigentePorHashAsync(Tokens.Hashear(creado.Valor!), DateTimeOffset.UtcNow));
+        Assert.Empty(await repositorio.ListarPorUsuarioAsync(usuario.Id));
+    }
+
+    /// <summary>
+    /// Los tokens desaparecen entre leer la cuenta y guardar el cambio (revocados en otra pestaña o por la
+    /// limpieza): el cambio no depende de ellos y sale bien, en vez de responder «credenciales incorrectas».
+    /// </summary>
+    [Fact]
+    public async Task Cambiar_la_contrasena_sale_bien_aunque_los_tokens_desaparezcan_entre_medias()
+    {
+        var (cadena, usuario) = await BaseConCuentaAsync();
+        await TokensDeLaCuentaAsync(cadena, usuario, 2);
+        var carrera = new CarreraAntesDeGuardar(() => BorrarTokensAsync(cadena));
+        await using var contexto = PostgresFixture.Contexto(cadena, carrera);
+
+        var resultado = await Cambiar(contexto).EjecutarAsync(usuario.Id, ContrasenaDeLaCuenta, ContrasenaNueva);
+
+        Assert.True(carrera.Ocurrio);
+        Assert.Equal(ResultadoDeCambioDeContrasena.Correcto, resultado);
+        await using var lectura = PostgresFixture.Contexto(cadena);
+        Assert.True(Hasheador.Verificar(ContrasenaNueva, (await lectura.Usuarios.SingleAsync()).HashDeContrasena));
+        Assert.Equal(0, await lectura.TokensPersonales.CountAsync());
+    }
+
+    /// <summary>Lo mismo al restablecerla por olvido: sale bien, no «enlace no válido».</summary>
+    [Fact]
+    public async Task Restablecer_la_contrasena_sale_bien_aunque_los_tokens_desaparezcan_entre_medias()
+    {
+        var (cadena, usuario) = await BaseConCuentaAsync();
+        await TokensDeLaCuentaAsync(cadena, usuario, 2);
+        var enlace = await SolicitudDeContrasenaAsync(cadena, usuario.Id);
+        var carrera = new CarreraAntesDeGuardar(() => BorrarTokensAsync(cadena));
+        await using var contexto = PostgresFixture.Contexto(cadena, carrera);
+
+        var resultado = await Restablecer(contexto).EjecutarAsync(enlace, ContrasenaNueva);
+
+        Assert.True(carrera.Ocurrio);
+        Assert.Equal(ResultadoDeRestablecerContrasena.Restablecida, resultado);
+        await using var lectura = PostgresFixture.Contexto(cadena);
+        Assert.True(Hasheador.Verificar(ContrasenaNueva, (await lectura.Usuarios.SingleAsync()).HashDeContrasena));
+        Assert.Equal(0, await lectura.TokensPersonales.CountAsync());
+    }
+
     [Fact]
     public void La_version_de_credenciales_es_token_de_concurrencia()
     {
@@ -348,5 +474,11 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
     {
         await using var otro = PostgresFixture.Contexto(cadena);
         await otro.Usuarios.ExecuteDeleteAsync();
+    }
+
+    private static async Task BorrarTokensAsync(string cadena)
+    {
+        await using var otro = PostgresFixture.Contexto(cadena);
+        await otro.TokensPersonales.ExecuteDeleteAsync();
     }
 }

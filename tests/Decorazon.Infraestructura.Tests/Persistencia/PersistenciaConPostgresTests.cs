@@ -390,8 +390,11 @@ public sealed class PersistenciaConPostgresTests(PostgresFixture postgres)
         Assert.Equal(3, await repositorio.ContarCreadasDesdeAsync(correo, Ahora.AddHours(-2)));
     }
 
+    private static TokenPersonal Token(Guid usuarioId, string hash, DateTimeOffset creado, int? dias, int version = 1) =>
+        TokenPersonal.Crear(usuarioId, NombreDeToken.Crear("Mi script"), hash, creado, dias, version);
+
     [Fact]
-    public async Task Borrar_una_cuenta_borra_en_una_transaccion_sus_disenos_y_el_usuario()
+    public async Task Borrar_una_cuenta_borra_en_una_transaccion_sus_disenos_sus_tokens_y_el_usuario()
     {
         var (cadena, usuario) = await BaseConUsuarioAsync();
         var otro = NuevoUsuario("otro@example.com");
@@ -401,15 +404,21 @@ public sealed class PersistenciaConPostgresTests(PostgresFixture postgres)
         contexto.Disenos.Add(Diseno.Crear(usuario.Id, Nombre("Dos"), TipoDeEstancia.Cocina, Contenido(), Ahora));
         contexto.Disenos.Add(Diseno.Crear(otro.Id, Nombre("Ajeno"), TipoDeEstancia.Salon, Contenido(), Ahora));
         contexto.SolicitudesDeRegistro.Add(SolicitudDeRegistro.Crear(usuario.Correo, "h1", null, Ahora));
+        contexto.TokensPersonales.AddRange(
+            Token(usuario.Id, "t1", Ahora, 90),
+            Token(usuario.Id, "t2", Ahora, null),
+            Token(otro.Id, "t3", Ahora, 90));
         await contexto.SaveChangesAsync();
 
         await new BorradoDeCuentasEf(contexto).BorrarAsync(usuario.Id, usuario.Correo);
 
         await using var lectura = PostgresFixture.Contexto(cadena);
         Assert.Equal(0, await lectura.Disenos.CountAsync(d => d.UsuarioId == usuario.Id));
+        Assert.Equal(0, await lectura.TokensPersonales.CountAsync(t => t.UsuarioId == usuario.Id));
         Assert.Equal(0, await lectura.Usuarios.CountAsync(u => u.Id == usuario.Id));
         Assert.Equal(0, await lectura.SolicitudesDeRegistro.CountAsync());
         Assert.Equal(1, await lectura.Disenos.CountAsync(d => d.UsuarioId == otro.Id));
+        Assert.Equal(1, await lectura.TokensPersonales.CountAsync(t => t.UsuarioId == otro.Id));
         Assert.Equal(1, await lectura.Usuarios.CountAsync(u => u.Id == otro.Id));
     }
 
@@ -464,6 +473,60 @@ public sealed class PersistenciaConPostgresTests(PostgresFixture postgres)
 
         Assert.Equal(1, resultado.SolicitudesDeAlta);
         Assert.Equal(1, await contexto.SolicitudesDeRegistro.CountAsync());
+    }
+
+    /// <summary>
+    /// Los tokens caducados se conservan hasta el límite, como las solicitudes: en Mi cuenta
+    /// se siguen viendo como caducados unos días. Los vigentes y los que no caducan, nunca.
+    /// </summary>
+    [Fact]
+    public async Task Borrar_terminadas_borra_los_tokens_caducados_antes_del_limite_y_conserva_el_resto()
+    {
+        var (cadena, usuario) = await BaseConUsuarioAsync();
+        var limite = Ahora.AddDays(-7);
+        await using var contexto = PostgresFixture.Contexto(cadena);
+        contexto.TokensPersonales.AddRange(
+            Token(usuario.Id, "caducado-antes-del-limite", Ahora.AddDays(-40), 30),
+            Token(usuario.Id, "caducado-despues-del-limite", Ahora.AddDays(-33), 30),
+            Token(usuario.Id, "vigente", Ahora.AddDays(-1), 30),
+            Token(usuario.Id, "sin-caducidad", Ahora.AddYears(-5), null));
+        await contexto.SaveChangesAsync();
+
+        await new LimpiezaDeCaducadosEf(contexto).BorrarTerminadasAntesDeAsync(limite);
+
+        await using var lectura = PostgresFixture.Contexto(cadena);
+        Assert.Equal(
+            ["caducado-despues-del-limite", "sin-caducidad", "vigente"],
+            (await lectura.TokensPersonales.Select(t => t.HashDelToken).ToListAsync()).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Un token de otra versión de credenciales ya no vale (se cambió la contraseña y se escapó del
+    /// borrado de ese momento): la limpieza lo borra aunque no haya caducado. Los de la versión de su
+    /// cuenta se quedan, también los de otra cuenta con esa misma versión.
+    /// </summary>
+    [Fact]
+    public async Task Borrar_terminadas_borra_los_tokens_de_otra_version_de_credenciales_y_conserva_los_que_coinciden()
+    {
+        var (cadena, usuario) = await BaseConUsuarioAsync();
+        var otro = NuevoUsuario("otro@example.com");
+        await using var contexto = PostgresFixture.Contexto(cadena);
+        await new RepositorioDeUsuariosEf(contexto).AnadirAsync(otro);
+        var cuenta = await contexto.Usuarios.SingleAsync(u => u.Id == usuario.Id);
+        cuenta.InvalidarSesiones();
+        await contexto.SaveChangesAsync();
+        contexto.TokensPersonales.AddRange(
+            Token(usuario.Id, "de-la-version-1", Ahora, null, version: 1),
+            Token(usuario.Id, "de-la-version-2", Ahora, null, version: 2),
+            Token(otro.Id, "del-otro-version-1", Ahora, 90, version: 1));
+        await contexto.SaveChangesAsync();
+
+        await new LimpiezaDeCaducadosEf(contexto).BorrarTerminadasAntesDeAsync(Ahora.AddDays(-7));
+
+        await using var lectura = PostgresFixture.Contexto(cadena);
+        Assert.Equal(
+            ["de-la-version-2", "del-otro-version-1"],
+            (await lectura.TokensPersonales.Select(t => t.HashDelToken).ToListAsync()).Order(StringComparer.Ordinal));
     }
 
     [Fact]

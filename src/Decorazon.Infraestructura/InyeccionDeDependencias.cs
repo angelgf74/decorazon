@@ -38,6 +38,7 @@ public static class InyeccionDeDependencias
         servicios.AddScoped<IRepositorioDeUsuarios, RepositorioDeUsuariosEf>();
         servicios.AddScoped<IRepositorioDeSolicitudesDeRegistro, RepositorioDeSolicitudesDeRegistroEf>();
         servicios.AddScoped<IRepositorioDeSolicitudesDeContrasena, RepositorioDeSolicitudesDeContrasenaEf>();
+        servicios.AddScoped<IRepositorioDeTokensPersonales, RepositorioDeTokensPersonalesEf>();
         servicios.AddScoped<IRepositorioDeDisenos, RepositorioDeDisenosEf>();
         servicios.AddScoped<IBorradoDeCuentas, BorradoDeCuentasEf>();
         servicios.AddScoped<ILimpiezaDeCaducados, LimpiezaDeCaducadosEf>();

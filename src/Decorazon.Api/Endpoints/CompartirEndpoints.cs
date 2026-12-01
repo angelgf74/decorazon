@@ -25,8 +25,9 @@ public static class CompartirEndpoints
 
     public static void MapearEndpointsDeCompartir(this IEndpointRouteBuilder rutas)
     {
+        // En la lista blanca de los tokens personales, como el resto de /disenos.
         var dueno = rutas.MapGroup("/disenos")
-            .RequireAuthorization()
+            .RequireAuthorization(Politicas.SesionOToken)
             .WithTags("Disenos");
 
         dueno.MapPut("/{id:guid}/enlace", CompartirAsync)

@@ -38,6 +38,8 @@ export default defineConfig({
         Correo__CarpetaDeSimulados: CARPETA_DE_CORREOS,
         Correo__BaseDeLaWeb: 'http://localhost:5322',
         Cors__Origenes__0: 'http://localhost:5322',
+        // El recorrido hace 9 de los 10 inicios de sesión por IP cada 5 minutos que deja el límite: holgura para crecer.
+        Limites__IniciosDeSesionPorVentana: '50',
       },
     },
     {

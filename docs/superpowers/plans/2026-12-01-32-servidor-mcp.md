@@ -1,0 +1,211 @@
+# Plan 32: Servidor MCP (M-48)
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Un agente (Claude Code, Claude Desktop, claude.ai) maneja Decorazon con un token personal: diseños, edición con las reglas del editor, conflictos, compartir y sugerencias.
+
+**Índice:** fila M-48 de [`docs/mejoras.md`](../../mejoras.md). Depende del [plan 31](2026-12-01-31-tokens-personales.md): no se empieza hasta que esté en verde.
+
+**Spec:** [`docs/superpowers/specs/2026-12-01-tokens-personales-y-mcp-design.md`](../specs/2026-12-01-tokens-personales-y-mcp-design.md), sección «Servidor MCP». Quien ejecute lee las dos.
+
+## Diagnóstico (2026-12-01)
+
+- La edición vive solo en el navegador. `web/src/nucleo` son funciones puras sin React ni DOM; su única salida de la carpeta es `web/src/textos.ts`. Empaquetado con rolldown desde fuera de `web/` (219 kB) se ejecuta en Node: comprobado con crear estancia, añadir mueble y puerta, conflictos, serializar y validar.
+- El servidor valida solo el envoltorio del contenido, y `validarDocumento` no mira el catálogo: comprobar que el tipo existe y que las medidas caben es trabajo de las herramientas.
+- `srv` publica una API Node (`api.node` + `api.inicio`; la unidad pone `PORT`, `HOST=127.0.0.1`), pero una app lleva una sola `api`: hace falta una segunda app, con `srv.json` en `mcp/`. De una API Node `srv` copia solo lo que git tiene y el servidor ejecuta `npm ci --omit=dev`; un paso propio puede sustituir `$SRV_PAQUETE/api` por lo compilado, como hace `deploy/construir-web.mjs` con la web. El servidor tiene Node v22.22.2.
+- SDK, leído en sus tipos: `createMcpHandler(fabrica, opciones)` de `@modelcontextprotocol/server` 2.4.0 crea un servidor por petición (`McpRequestContext` trae `authInfo` y `requestInfo`), con `responseMode: 'json'`; `toNodeHandler`, `hostHeaderValidation` y `originValidation` vienen de `@modelcontextprotocol/node` 2.1.2.
+- Claude Code admite cabecera propia (documentado). Claude Desktop y claude.ai, según su página de soporte, también; no está probado a mano y se prueba con el servidor publicado (tarea 7).
+
+| Decisión | Opción elegida | A favor | En contra |
+|---|---|---|---|
+| SDK | v2 (`@modelcontextprotocol/server` 2.4.0) | Un servidor por petición sin sesiones es su modo natural; atiende también a clientes de 2025 | Más reciente que la v1; si diera guerra, la v1 1.32.2 sigue publicada |
+| Empaquetado | Todo en un fichero (`servidor.mjs`) y un `package.json` sin dependencias en el paquete | El servidor no descarga nada de npm al publicar | El paso de build tiene que dejar un `package-lock.json` mínimo coherente |
+| Llamadas a la API | Por el dominio público | Sin acoplarse al puerto interno | Una vuelta por Cloudflare en cada llamada |
+| Token | Se comprueba en cada petición con `GET /cuentas/yo` | Un token revocado falla al conectar | Una llamada más por petición |
+| 412 | Releer y repetir una vez | Dos herramientas seguidas no fallan por una carrera | Algo más de código y un test |
+
+### Entradas que deja el plan 31 (revisión de rama, 2026-12-01)
+
+Antes de la tarea 1, o dentro de la que toque:
+
+- **El 403 de un token fuera de su alcance va sin cuerpo** y sin declarar en OpenAPI. El MCP es el primer programa que lo recibirá, y un 403 de Cloudflare sería otro 403 distinto. Sobrescribir `HandleForbiddenAsync` en el manejador de `src/Decorazon.Api/Autenticacion/AutenticacionConTokenPersonal.cs` para responder con `RespuestaDeMensaje`, declararlo, y que `exigir` (tarea 1) lo traduzca.
+- **OpenAPI dice `bearerFormat: JWT`**, que ya no es toda la verdad.
+- **`ApuntarUsoAsync` hace un viaje a la base en cada petición con token**, aunque no escriba. Con el MCP cada herramienta son dos o tres peticiones: si pesa, traer la fecha de último uso en la búsqueda y saltarse la sentencia.
+- **Cada 401 y 403 con token escribe líneas `Information`** (la categoría del manejador es `Decorazon.Api…` y no la calla el filtro que sí calla al JWT). Deducido del código, sin ver en ejecución: comprobarlo y bajar el nivel si es ruido.
+- **El CSS de arranque está a 13 bytes de su tope de 48 000** (`web/pruebas-build/presupuesto.test.ts`): la sección «Cómo conectar un agente» de la tarea 7 tiene que reutilizar clases existentes o habrá que decidir si se sube el tope.
+- **`e2e:cuentas` ya tiene margen de inicios de sesión** (límite subido a 50 en `playwright.cuentas.config.ts`).
+- Los tokens van ligados a la versión de credenciales de la cuenta: cambiar o restablecer la contraseña los deja sin valer en el acto. Las instrucciones de la tarea 7 tienen que decir que tras cambiar la contraseña hay que generar un token nuevo y volver a configurar el agente.
+- Sin hacer, por si se quiere: `Cache-Control: no-store` en el 201 de `crearToken` (y en `/sesiones`), el contador de tokens en `ResultadoDeLimpieza`, y mirar si el gestor de contraseñas del navegador ofrece guardar el formulario de generar.
+
+**Architecture:** `mcp/` es un paquete aparte (no hay workspace). `servidor.ts` monta `node:http` con `/salud` y `/mcp`; antes del SDK valida `Host`, `Origin` y el token. Cada petición crea un `McpServer` con un `Contexto` (cliente de la API ligado al token). Las herramientas son funciones delgadas sobre `editar` (`diseno.ts`), que encapsula leer, aplicar, validar, guardar y reintentar.
+
+**Tech Stack:** Node ≥ 22, TypeScript 6, `@modelcontextprotocol/server` 2.4.0, `@modelcontextprotocol/node` 2.1.2, `zod` 4 (esquemas de entrada; ya es dependencia del SDK), `openapi-fetch` (misma versión que `web/`), rolldown y vitest. `@modelcontextprotocol/client` solo en los e2e de `web/`.
+
+## Global Constraints
+
+- El MCP **no guarda** tokens ni diseños y **no escribe el token** en ningún log ni mensaje de error.
+- Nada de `web/src/nucleo` ni de `web/src/api/esquema.d.ts` se copia: se importa por ruta relativa. `web/src/nucleo` no se modifica en este plan.
+- Unidades en cm, x a la derecha e y hacia abajo, giro en grados: lo dice la descripción de cada herramienta que lleve coordenadas.
+- Una herramienta que no puede aplicar su cambio **no guarda** y responde con `isError` y un texto que el agente pueda usar para corregirse.
+- Nombres de herramientas en minúsculas con guiones bajos y en español, los de la spec. Textos en español de España.
+- Puerto local 5323. Variables: `PORT`, `HOST`, `DECORAZON_API_URL` (por defecto `https://decorazon-api.angelgf.com.es`), `DECORAZON_WEB_URL` (por defecto `https://decorazon.angelgf.com.es`), `DECORAZON_MCP_HOSTS` (hosts admitidos, por comas; por defecto `decorazon-mcp.angelgf.com.es,localhost,127.0.0.1`).
+- Rama `feat/servidor-mcp`. Un commit por tarea, **solo con el sí de Angel**. `srv` solo en ensayo; `srv configurar --publicar` y `srv subir --publicar` no forman parte del plan.
+
+## Review Focus
+
+- **Tipo que no existe o medida fuera de rango:** error con los tipos parecidos o el rango admitido, sin guardar. Tests en la tarea 4.
+- **Dos herramientas a la vez sobre el mismo diseño:** la segunda recibe 412, relee y aplica sobre lo nuevo. Test en la tarea 2.
+- **Id de diseño que no es un GUID, o de otra cuenta:** «no existe ese diseño», sin distinguir. Test en la tarea 3.
+- **Mueble colocado fuera de la estancia o sobre otro:** se guarda, como en el editor, y la respuesta trae el conflicto. Test en la tarea 4.
+- **Token revocado a mitad de uso:** 401 HTTP en la siguiente petición, no un error de herramienta. Test en la tarea 1.
+- **Límites de la API (100 diseños, 1 MB, 429):** el mensaje de la API llega tal cual al agente. Test en la tarea 3.
+
+---
+
+### Task 1: Paquete, servidor HTTP y autenticación
+
+**Files:**
+- Create: `mcp/package.json`, `mcp/package-lock.json`, `mcp/tsconfig.json`, `mcp/vitest.config.ts`, `mcp/construir.mjs`, `mcp/.gitignore` (`dist/`, `node_modules/`), `mcp/src/servidor.ts`, `mcp/src/arranque.ts`, `mcp/src/api.ts`, `mcp/src/contexto.ts`, `mcp/src/herramientas/cuenta.ts`
+- Test: `mcp/src/servidor.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `api.ts`: `type ClienteDeApi` (el de `openapi-fetch` sobre `paths` de `../../web/src/api/esquema`), `crearCliente(urlDeApi: string, token: string, fetchPropio?: typeof fetch): ClienteDeApi`, `class ErrorDeHerramienta extends Error`, `exigir<T>(respuesta): T` (lanza `ErrorDeHerramienta` con el `mensaje` de la API o uno por estado: 404 «No existe ese diseño.», 429, 5xx, red).
+  - `contexto.ts`: `interface Contexto { api: ClienteDeApi; urlDeWeb: string }`.
+  - `servidor.ts`: `interface Opciones { urlDeApi: string; urlDeWeb: string; hosts: string[]; fetchPropio?: typeof fetch }`, `crearServidorHttp(opciones: Opciones): http.Server`, `const FORMA_DEL_TOKEN = /^dcz_[A-Za-z0-9_-]{43}$/`.
+  - `herramientas/cuenta.ts`: `registrarCuenta(servidor: McpServer, contexto: Contexto): void` con `mi_cuenta`.
+  - Scripts: `npm test`, `npm run tipos` (`tsc --noEmit`), `npm run build` (deja `dist/servidor.mjs`), `npm start`.
+
+- [ ] `package.json` (`"type": "module"`, `"private": true`, `engines.node >= 22`) y `tsconfig.json` con las opciones de `web/tsconfig.app.json` que el núcleo necesita (`moduleResolution: bundler`, `allowImportingTsExtensions`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `strict`, `noEmit`), `types: ["node"]`, `lib: ["ES2023"]` e `include: ["src"]`. `npm run tipos` tiene que pasar importando `../../web/src/nucleo/index`.
+- [ ] Tests en rojo (`servidor.test.ts`, servidor en un puerto libre y la API simulada con `fetchPropio`):
+  - `GET /salud` responde 200;
+  - `POST /mcp` sin `Authorization`, con `Bearer abc` y con un JWT responde 401 con `WWW-Authenticate: Bearer` **sin llamar a la API**;
+  - con forma válida y la API respondiendo 401 a `/cuentas/yo`, 401;
+  - con token válido, `initialize` y `tools/list` responden por JSON y la lista trae `mi_cuenta`; `tools/call mi_cuenta` devuelve nombre y correo;
+  - `Host` que no está en la lista, 403; cabecera `Origin` de un navegador, 403;
+  - `GET /mcp`, 405; otra ruta, 404;
+  - ninguna línea escrita en el log contiene el token (se captura `console`).
+- [ ] Implementar. `createMcpHandler(fabrica, { responseMode: 'json' })` envuelto con `toNodeHandler`; la fábrica saca el token de `ctx.authInfo` (que pone `servidor.ts` tras comprobarlo) y registra las herramientas. `arranque.ts` lee el entorno y escucha.
+- [ ] `construir.mjs`: rolldown con `platform: 'node'`, entrada `src/arranque.ts`, salida `dist/servidor.mjs`, todo incluido. Comprobar con `node dist/servidor.mjs` y `curl http://localhost:5323/salud`.
+- [ ] `npm test`, `npm run tipos` y `npm run build` en verde.
+- [ ] Commit: `feat(mcp): servidor HTTP con token personal`.
+
+### Task 2: Leer, editar y guardar un diseño
+
+**Files:**
+- Create: `mcp/src/diseno.ts`, `mcp/src/resumen.ts`
+- Test: `mcp/src/diseno.test.ts`, `mcp/src/resumen.test.ts`, `mcp/src/pruebas/apiSimulada.ts`
+
+**Interfaces:**
+- Consumes: `ClienteDeApi`, `exigir`, `ErrorDeHerramienta`; del núcleo, `validarDocumento`, `serializarDocumento`, `detectarConflictos`, `catalogoBase`, `nombreDeElemento`, `longitudPared`, `ResultadoEdicion`, `DocumentoDiseno`.
+- Produces:
+  - `interface DisenoAbierto { id: string; nombre: string; tipoEstancia: TipoEstancia; documento: DocumentoDiseno; version: string }`.
+  - `abrirDiseno(api: ClienteDeApi, id: string): Promise<DisenoAbierto>`: valida lo leído con `validarDocumento`; un id que no es un GUID lanza «No existe ese diseño.» sin llamar a la API.
+  - `type Cambio = (doc: DocumentoDiseno) => DocumentoDiseno | ResultadoEdicion`.
+  - `editar(api: ClienteDeApi, id: string, cambio: Cambio, datos?: { nombre?: string }): Promise<DisenoAbierto>`: los seis pasos de la spec.
+  - `resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): ResumenDeDiseno` y `resumenDeConflictos(doc): { gravedad; mensaje; ids }[]`.
+  - `apiSimulada(disenos?): { fetch: typeof fetch; peticiones: Request[]; disenos: Map<…> }`: una API en memoria con `ETag`, `If-Match` y 412, para todas las tareas siguientes.
+
+- [ ] Tests en rojo de `editar`: guarda con el `If-Match` leído y con `nombre`, `tipoEstancia` y `contenido`; un cambio que devuelve `{ ok: false, motivo }` lanza ese motivo y **no hace PUT**; un documento que no valida tampoco; ante un 412 relee, aplica el cambio sobre el documento nuevo y guarda; ante dos 412 seguidos lanza «El diseño ha cambiado mientras tanto…»; un 404 lanza «No existe ese diseño.».
+- [ ] Tests en rojo de `resumenDeDiseno`: paredes numeradas desde 0 con longitud y extremos; aberturas y estructura con su pared; elementos con id, tipo, nombre (`nombreDeElemento`), posición, giro, medidas, variantes, colores y `bloqueado`; conflictos con su mensaje; `abrirEnLaWeb` = `<urlDeWeb>/disenos/<id>`.
+- [ ] Implementar.
+- [ ] `npm test` y `npm run tipos` en verde.
+- [ ] Commit: `feat(mcp): leer y editar diseños con If-Match`.
+
+### Task 3: Diseños, compartir y sugerencias
+
+**Files:**
+- Create: `mcp/src/herramientas/disenos.ts`, `mcp/src/herramientas/compartir.ts`, `mcp/src/herramientas/sugerencias.ts`, `mcp/src/herramientas/indice.ts`
+- Modify: `mcp/src/servidor.ts` (la fábrica llama a `registrarTodas`)
+- Test: un `.test.ts` junto a cada fichero
+
+**Interfaces:**
+- Consumes: Task 2; del núcleo, `documentoNuevo`, `plantaDeForma`, `validarDocumento`, `serializarDocumento`.
+- Produces: `registrarDisenos`, `registrarCompartir`, `registrarSugerencias` (misma firma que `registrarCuenta`) y `registrarTodas(servidor, contexto)`. Herramientas: `listar_disenos`, `leer_diseno`, `crear_diseno` (`nombre`, `tipoEstancia`, `ancho`, `largo`, `alto`, y para una L, `entranteAncho` y `entranteLargo`), `renombrar_diseno`, `duplicar_diseno`, `borrar_diseno`, `exportar_diseno` (el JSON de «Descargar diseño»), `importar_diseno` (`nombre`, `documento`), `recuperar_version_anterior`, `compartir_diseno` (devuelve `<urlDeWeb>/compartido/<enlace>`), `dejar_de_compartir`, `enviar_sugerencia` (`tipo`, `texto`).
+
+- [ ] Leer cómo arma la web estas llamadas (`web/src/disenos/servidor.ts`, y el cuerpo de `POST /sugerencias` en `esquema.d.ts`) y usar los mismos cuerpos.
+- [ ] Tests en rojo, con `apiSimulada` y llamando a la herramienta por el servidor MCP en memoria: cada herramienta hace la petición esperada y devuelve lo esperado; `crear_diseno` guarda lo que da `documentoNuevo`; `importar_diseno` rechaza sin guardar un documento que no valida y uno con un `tipo` que no está en `catalogoBase`; `borrar_diseno` y `leer_diseno` con un id que no es GUID responden «No existe ese diseño.»; un 409 por el tope de 100 y un 429 devuelven el mensaje de la API; `recuperar_version_anterior` manda `If-Match`; `enviar_sugerencia` manda el tipo por nombre.
+- [ ] Implementar. `borrar_diseno` lleva la anotación `destructiveHint`; las de solo lectura, `readOnlyHint`.
+- [ ] `npm test` y `npm run tipos` en verde.
+- [ ] Commit: `feat(mcp): herramientas de diseños, compartir y sugerencias`.
+
+### Task 4: Catálogo y elementos
+
+**Files:**
+- Create: `mcp/src/herramientas/catalogo.ts`, `mcp/src/herramientas/elementos.ts`, `mcp/src/tipos.ts`
+- Modify: `mcp/src/herramientas/indice.ts`
+- Test: un `.test.ts` junto a cada fichero
+
+**Interfaces:**
+- Consumes: Task 2; del núcleo, `catalogoBase`, `catalogoDeEstancia`, `ajustarMedidas`, `sePuedeVoltear`, `anadirElemento`, `moverElemento`, `editarElemento`, `cambiarTipo`, `duplicarElemento`, `voltearElemento`, `quitarElemento`, `bloquearElemento`, `renombrarElemento`, `vincularTienda`, `desvincularTienda`.
+- Produces:
+  - `tipos.ts`: `tipoDelCatalogo(id: string): DefinicionTipo` (lanza `ErrorDeHerramienta` con hasta cinco ids parecidos), `fichaDeTipo(def): FichaDeTipo` (id, nombre, categoría, estancias, rangos de medidas, variantes con sus valores y etiquetas, zonas de color con sus materiales), `comprobarCambios(def, cambios): void` (variante, valor, zona de color o material que el tipo no ofrece; medida fuera de rango).
+  - Herramientas: `buscar_en_catalogo` (`texto?`, `tipoEstancia?`; sin tildes ni mayúsculas), `ver_tipo` (`tipo`), `anadir_elemento` (`disenoId`, `tipo`, `x`, `y`, `rotacion?`, `medidas?`, `variantes?`, `colores?`, `nombre?`), `mover_elemento` (`disenoId`, `elementoId`, `x?`, `y?`, `rotacion?`, `conIman?` verdadero por defecto), `editar_elemento` (`medidas?`, `alturaSuelo?`, `variantes?`, `colores?`, `materiales?`, `nombre?`, `bloqueado?`, `tipo?`, `producto?` o `sinProducto?`), `duplicar_elemento`, `voltear_elemento`, `quitar_elementos` (`elementoIds`).
+
+- [ ] Leer las firmas exactas de las operaciones en `web/src/nucleo/edicion/elementos.ts` antes de escribir los tests: lo que el núcleo ya rechaza o ajusta no se duplica.
+- [ ] Tests en rojo:
+  - `buscar_en_catalogo` encuentra «sofa» sin tilde, filtra por estancia y sin texto devuelve los de la estancia primero;
+  - `anadir_elemento` con un tipo inexistente responde con parecidos y **no guarda**; con una medida fuera de rango, el rango admitido; correcto, devuelve el id nuevo y los conflictos;
+  - un mueble añadido fuera de la estancia **se guarda** y la respuesta trae el conflicto `fueraDeEstancia`;
+  - `mover_elemento` sobre un bloqueado responde que está bloqueado y no guarda; `rotacion` sola gira sin mover;
+  - `editar_elemento` rechaza una variante, un valor, una zona de color o un material que el tipo no ofrece; `bloqueado: false` libera; `nombre: ""` quita el nombre;
+  - `voltear_elemento` sobre un tipo que no se puede voltear lo dice;
+  - `quitar_elementos` con un id que no existe no guarda y dice cuál;
+  - varias propiedades en una sola llamada a `editar_elemento` son **un** `PUT`.
+- [ ] Implementar. Cada herramienta compone su `Cambio` y llama a `editar`; la respuesta es el elemento afectado (como en `resumenDeDiseno`) más `resumenDeConflictos`.
+- [ ] `npm test` y `npm run tipos` en verde.
+- [ ] Commit: `feat(mcp): catálogo y edición de elementos`.
+
+### Task 5: Estancia, aberturas, estructura y conflictos
+
+**Files:**
+- Create: `mcp/src/herramientas/estancia.ts`, `mcp/src/herramientas/conflictos.ts`
+- Modify: `mcp/src/herramientas/indice.ts`
+- Test: un `.test.ts` junto a cada fichero
+
+**Interfaces:**
+- Consumes: Task 2; del núcleo, `editarEstancia`, `redimensionarRectangulo`, `cambiarLongitudPared`, `moverVertice`, `partirPared`, `quitarVertice`, `esRectangular`, `anadirAbertura`, `editarAbertura`, `anadirEstructura`, `editarEstructura`, `quitarDeEstancia`, `detectarConflictos`.
+- Produces: herramientas `editar_estancia` (`alto?`, `grosorPared?`, `colorParedes?`, `colorSuelo?`, `ancho?` y `largo?` solo si la planta es rectangular), `editar_planta` (`operacion`: `cambiar_longitud` | `mover_vertice` | `partir_pared` | `quitar_vertice`, con sus parámetros), `anadir_abertura` (`tipo`: `puerta` | `ventana`, `pared`, y los campos editables opcionales), `editar_abertura`, `anadir_estructura` (`tipo`: `columna` | `viga` | `radiador`, `pared`), `editar_estructura`, `quitar_de_estancia` (`id`), `detectar_conflictos` (`disenoId`).
+
+- [ ] Leer las firmas en `web/src/nucleo/edicion/estancia.ts` y `planta.ts`. Los colores de paredes y suelo: ver cómo los cambia el editor (`web/src/editor/estado/`) y usar la misma operación.
+- [ ] Tests en rojo: cada herramienta guarda lo que devuelve la operación del núcleo; `{ ok: false, motivo }` llega como error con ese motivo y sin `PUT` (una puerta en una pared donde no cabe, un vértice que cruza la planta); `ancho` con una planta en L responde que no es rectangular; pared fuera de rango dice cuántas paredes hay; `anadir_abertura` con campos opcionales es **un** `PUT`; `detectar_conflictos` no guarda y devuelve los mismos mensajes que el editor.
+- [ ] Implementar.
+- [ ] `npm test` y `npm run tipos` en verde.
+- [ ] Commit: `feat(mcp): estancia, aberturas, estructura y conflictos`.
+
+### Task 6: Extremo a extremo con la API real y CI
+
+**Files:**
+- Create: `web/e2e/cuentas/mcp.ts` (cliente MCP de prueba)
+- Modify: `web/e2e/cuentas/cuentas.spec.ts`, `web/playwright.cuentas.config.ts`, `web/package.json` (`@modelcontextprotocol/client` en `devDependencies`), `.github/workflows/verificar.yml`, `CLAUDE.md` (puerto 5323 libre para `e2e:cuentas`)
+
+**Interfaces:**
+- Consumes: el token que el paso del plan 31 genera en Mi cuenta.
+- Produces: `conectarMcp(token: string): Promise<{ llamar(nombre: string, argumentos: object): Promise<unknown>; cerrar(): Promise<void> }>`.
+
+- [ ] Tercer `webServer` en `playwright.cuentas.config.ts`: `npm --prefix ../mcp ci && npm --prefix ../mcp run build && node ../mcp/dist/servidor.mjs`, con `PORT=5323`, `DECORAZON_API_URL=http://localhost:5320`, `DECORAZON_WEB_URL=http://localhost:5322`, salud en `/salud`, `reuseExistingServer: false`.
+- [ ] Paso nuevo en `cuentas.spec.ts`, tras generar el token y antes de revocarlo: por MCP, `crear_diseno` (salón de 400 × 300), `anadir_elemento` (un sofá), `anadir_abertura` (una puerta) y `compartir_diseno`; después, en el navegador, Mis diseños enseña el diseño, al abrirlo el plano tiene el sofá y la puerta, y la dirección compartida carga la vista compartida. Tras revocar el token, `conectarMcp` falla con 401.
+- [ ] CI: job `mcp` (Node 24: `npm ci`, `npm run tipos`, `npm test`, `npm run build`) y `npm ci` de `mcp/` en el job `e2e-cuentas`.
+- [ ] `docker compose up -d` y `cd web && npm run e2e:cuentas` en verde; `npm run e2e` sigue en verde.
+- [ ] Commit: `test(e2e): recorrido por MCP con la API real`.
+
+### Task 7: Despliegue, instrucciones y documentación
+
+**Files:**
+- Create: `mcp/srv.json`, `mcp/desplegar/construir.mjs`, `mcp/README.md`
+- Modify: `web/src/cuenta/paginas/TokensDeAcceso.tsx` y su test, `web/src/textos.ts`, `web/.env.production` (`VITE_MCP_URL`), `README.md`, `CLAUDE.md`, `docs/mejoras.md`, y un test en `tests/Decorazon.Arquitectura.Tests/DespliegueTests.cs`
+
+**Interfaces:**
+- Produces:
+  - `mcp/srv.json`: `{ "app": "decorazon-mcp", "api": { "node": ".", "inicio": "servidor.mjs", "dominio": "decorazon-mcp.angelgf.com.es", "salud": "/salud", "tamanoMaximo": "2m" }, "pasos": [{ "programa": "node", "argumentos": ["desplegar/construir.mjs"] }] }`.
+  - `desplegar/construir.mjs`: como `deploy/construir-web.mjs`. En un temporal, `git archive HEAD mcp web/src/nucleo web/src/textos.ts web/src/api/esquema.d.ts`, `npm ci` y `npm run build` en `mcp/`, y sustituye `$SRV_PAQUETE/api` por `servidor.mjs`, un `package.json` sin dependencias y su `package-lock.json`; comprueba con `npm ci --omit=dev` en esa carpeta que el par es coherente.
+
+- [ ] Test en rojo en `DespliegueTests`: el dominio de `mcp/srv.json` es el de `VITE_MCP_URL` en `web/.env.production` y el primero de los hosts por defecto del servidor.
+- [ ] Tests en rojo en `TokensDeAcceso.test.tsx`: «Cómo conectar un agente» enseña el comando de Claude Code con la dirección de `VITE_MCP_URL` y, recién creado un token, con ese valor ya puesto y su botón de copiar; sin token recién creado, con el hueco `<token>`; sin `VITE_MCP_URL`, la sección no se enseña.
+- [ ] Implementar la sección y sus textos (`textos.cuenta.tokens.conectar`): Claude Code con `claude mcp add --transport http decorazon <url>/mcp --header "Authorization: Bearer <token>"`; Claude Desktop y claude.ai con los pasos del conector personalizado.
+- [ ] Ensayos, desde `mcp/` y con todo en un commit: `srv configurar` y `srv subir`. Enseñar a Angel los dos resúmenes (puerto asignado, sitio de nginx, unidad, ficheros del paquete). **No se publica.**
+- [ ] **Lo hace Angel:** `srv configurar --publicar` y, con su sí, `srv subir --publicar` de `decorazon-mcp`; después, publicar `decorazon` (API con la migración y web). Comprobar `https://decorazon-mcp.angelgf.com.es/salud`.
+- [ ] **Prueba a mano con Angel**, con un token real suyo que no pasa por Claude: Claude Code (`claude mcp add …` y `/mcp`), y Claude Desktop con el conector personalizado y la cabecera `Authorization`. Apuntar los pasos exactos que funcionan y corregir las instrucciones de la web. Si Claude Desktop no admite la cabecera o Cloudflare rechaza la conexión, documentar el puente `mcp-remote` y decírselo a Angel antes de seguir.
+- [ ] `CLAUDE.md`: `mcp/` en «Estructura», sus comandos, el despliegue como segunda app y un punto en «Lecciones que no son obvias» (servidor por petición, token nunca en logs, `editar` y el reintento del 412, por qué las herramientas miran el catálogo, límites conocidos de la spec). `README.md` y `mcp/README.md`: qué es, cómo se arranca en local y cómo se conecta. `docs/mejoras.md`: fila M-48.
+- [ ] `dotnet test Decorazon.slnx --filter "Categoria!=Integracion"`, `cd web && npm test && npm run build`, `cd mcp && npm test` en verde.
+- [ ] Commit: `feat(mcp): despliegue con srv e instrucciones de conexión`.

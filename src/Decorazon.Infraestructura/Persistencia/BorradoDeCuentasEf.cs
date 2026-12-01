@@ -26,6 +26,10 @@ public sealed class BorradoDeCuentasEf(DecorazonDbContext contexto) : IBorradoDe
             .Where(solicitud => solicitud.UsuarioId == usuarioId)
             .ExecuteDeleteAsync(cancelacion);
 
+        await contexto.TokensPersonales
+            .Where(token => token.UsuarioId == usuarioId)
+            .ExecuteDeleteAsync(cancelacion);
+
         // Incluye el diseño pendiente que guardaran: no debe sobrevivir a la cuenta.
         await contexto.SolicitudesDeRegistro
             .Where(solicitud => solicitud.Correo == correo)

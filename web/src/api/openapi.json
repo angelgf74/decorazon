@@ -95,6 +95,83 @@
         }
       }
     },
+    "/cuentas/yo": {
+      "get": {
+        "tags": [
+          "Cuentas"
+        ],
+        "operationId": "obtenerMiCuenta",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMiCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Cuentas"
+        ],
+        "operationId": "borrarMiCuenta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionDeBaja"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/compartidos/{enlace}/imagen": {
       "get": {
         "tags": [
@@ -521,25 +598,25 @@
         ]
       }
     },
-    "/cuentas/yo": {
+    "/cuentas/tokens": {
       "get": {
         "tags": [
-          "Cuentas"
+          "Tokens"
         ],
-        "operationId": "obtenerMiCuenta",
+        "operationId": "listarTokens",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespuestaDeMiCuenta"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RespuestaDeToken"
+                  }
                 }
               }
             }
-          },
-          "401": {
-            "description": "Unauthorized"
           }
         },
         "security": [
@@ -548,24 +625,31 @@
           }
         ]
       },
-      "delete": {
+      "post": {
         "tags": [
-          "Cuentas"
+          "Tokens"
         ],
-        "operationId": "borrarMiCuenta",
+        "operationId": "crearToken",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PeticionDeBaja"
+                "$ref": "#/components/schemas/PeticionDeToken"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeTokenCreado"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -579,6 +663,65 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/cuentas/tokens/{id}": {
+      "delete": {
+        "tags": [
+          "Tokens"
+        ],
+        "operationId": "revocarToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                }
+              }
+            }
           },
           "429": {
             "description": "Too Many Requests",
@@ -1604,6 +1747,29 @@
           }
         }
       },
+      "PeticionDeToken": {
+        "required": [
+          "nombre",
+          "diasDeVigencia",
+          "contrasena"
+        ],
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "diasDeVigencia": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "contrasena": {
+            "type": "string"
+          }
+        }
+      },
       "RespuestaDeDiseno": {
         "required": [
           "id",
@@ -1820,6 +1986,71 @@
           }
         }
       },
+      "RespuestaDeToken": {
+        "required": [
+          "id",
+          "nombre",
+          "fechaDeCreacion",
+          "fechaDeCaducidad",
+          "fechaDeUltimoUso"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "fechaDeCreacion": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fechaDeCaducidad": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "fechaDeUltimoUso": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RespuestaDeTokenCreado": {
+        "required": [
+          "id",
+          "nombre",
+          "token",
+          "fechaDeCaducidad"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "fechaDeCaducidad": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "RespuestaDeUsoDeUsuario": {
         "required": [
           "id",
@@ -1917,6 +2148,9 @@
       "name": "Sesiones"
     },
     {
+      "name": "Cuentas"
+    },
+    {
       "name": "Compartidos"
     },
     {
@@ -1929,7 +2163,7 @@
       "name": "Contrasena"
     },
     {
-      "name": "Cuentas"
+      "name": "Tokens"
     },
     {
       "name": "Disenos"

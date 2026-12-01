@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
+using Decorazon.Api.Autenticacion;
 using Decorazon.Api.Endpoints;
 using Decorazon.Api.OpenApi;
 using Decorazon.Api.Tareas;
@@ -97,8 +98,12 @@ var opcionesDeJwt = new OpcionesDeJwt();
 constructor.Configuration.GetSection(OpcionesDeJwt.Seccion).Bind(opcionesDeJwt);
 opcionesDeJwt.Validar();
 
+// Dos formas de llamar con «Bearer»: el JWT de la sesión y el token personal (dcz_…). El esquema
+// por defecto es el selector, que reparte por el prefijo; lo que puede hacer cada uno lo dicen las
+// políticas (Politicas.Anadir), no la autenticación.
 constructor.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddAuthentication(EsquemasDeAutenticacion.Selector)
+    .AnadirTokensPersonales()
     .AddJwtBearer(opciones =>
     {
         opciones.TokenValidationParameters = new TokenValidationParameters
@@ -236,8 +241,9 @@ aplicacion.UsarMensajeEnPeticionesNoValidas();
 aplicacion.UseAuthentication();
 aplicacion.UseAuthorization();
 // Tras la autenticación: el límite de escrituras se reparte por usuario. Coste asumido: una petición con token
-// que el limitador rechaza ya ha validado el JWT y consultado la versión de credenciales, como cualquier GET con
-// sesión (que no tiene límite). Si algún día pesa, cachear esa versión unos segundos.
+// que el limitador rechaza ya ha validado el JWT y consultado la versión de credenciales (o, con un token
+// personal, buscado su hash), como cualquier GET con sesión (que no tiene límite). Si algún día pesa, cachear
+// esa versión unos segundos.
 aplicacion.UseRateLimiter();
 
 aplicacion.MapOpenApi();
@@ -246,6 +252,7 @@ aplicacion.MapearEndpointsDeRegistro();
 aplicacion.MapearEndpointsDeSesiones();
 aplicacion.MapearEndpointsDeContrasenas();
 aplicacion.MapearEndpointsDeCuentas();
+aplicacion.MapearEndpointsDeTokens();
 aplicacion.MapearEndpointsDeDisenos();
 aplicacion.MapearEndpointsDeCompartir();
 aplicacion.MapearEndpointsDeSugerencias();

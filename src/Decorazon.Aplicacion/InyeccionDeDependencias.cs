@@ -7,6 +7,7 @@ using Decorazon.Aplicacion.Registro;
 using Decorazon.Aplicacion.Salud;
 using Decorazon.Aplicacion.Sesiones;
 using Decorazon.Aplicacion.Sugerencias;
+using Decorazon.Aplicacion.Tokens;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Decorazon.Aplicacion;
@@ -24,6 +25,8 @@ public static class InyeccionDeDependencias
         servicios.AddScoped<RestablecerContrasena>();
         servicios.AddScoped<CambiarContrasena>();
         servicios.AddScoped<BorrarCuenta>();
+        servicios.AddScoped<GestionDeTokens>();
+        servicios.AddScoped<AccesoConTokenPersonal>();
         servicios.AddScoped<GestionDeDisenos>();
         servicios.AddScoped<CompartirDisenos>();
         servicios.AddScoped<LimpiarCaducados>();

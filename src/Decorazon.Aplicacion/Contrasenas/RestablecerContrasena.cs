@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Decorazon.Dominio.Puertos;
 using Decorazon.Dominio.Usuarios;
 
@@ -10,9 +11,11 @@ namespace Decorazon.Aplicacion.Contrasenas;
 public sealed class RestablecerContrasena(
     IRepositorioDeUsuarios usuarios,
     IRepositorioDeSolicitudesDeContrasena solicitudes,
+    IRepositorioDeTokensPersonales tokensPersonales,
     IGeneradorDeTokens generadorDeTokens,
     IHasheadorDeContrasenas hasheador,
-    IReloj reloj)
+    IReloj reloj,
+    ILogger<RestablecerContrasena> registro)
 {
     public async Task<ResultadoDeRestablecerContrasena> EjecutarAsync(
         string token,
@@ -73,7 +76,27 @@ public sealed class RestablecerContrasena(
 
         await solicitudes.GuardarCambiosAsync(cancelacion);
 
+        await BorrarTokensPersonalesAsync(usuario.Id, cancelacion);
+
         return ResultadoDeRestablecerContrasena.Restablecida;
+    }
+
+    /// <summary>
+    /// Los tokens personales dejaron de valer con el guardado del usuario (su versión de
+    /// credenciales ya no es la de la cuenta); esto solo los quita de la tabla. Va al final y su
+    /// fallo no deshace nada: la contraseña ya está cambiada y el enlace gastado, y responder con
+    /// un error lo ocultaría. Lo que quede lo borra la limpieza periódica.
+    /// </summary>
+    private async Task BorrarTokensPersonalesAsync(Guid usuarioId, CancellationToken cancelacion)
+    {
+        try
+        {
+            await tokensPersonales.BorrarTodosDeUsuarioAsync(usuarioId, cancelacion);
+        }
+        catch (Exception excepcion) when (excepcion is not OperationCanceledException)
+        {
+            registro.LogError(excepcion, "No se pudieron borrar los tokens personales tras un restablecimiento de contraseña ya hecho.");
+        }
     }
 }
 

@@ -29,6 +29,17 @@ public sealed class LimpiezaDeCaducadosEf(DecorazonDbContext contexto) : ILimpie
             .Where(solicitud => solicitud.FechaDeCaducidad < limite || solicitud.FechaDeConsumo < limite)
             .ExecuteDeleteAsync(cancelacion);
 
+        // Revocar un token personal ya borra la fila; aquí terminan los caducados, que se conservan
+        // hasta el mismo límite para que Mi cuenta los enseñe caducados unos días (uno sin
+        // caducidad tiene la fecha nula, y la comparación con nulo nunca lo selecciona), y los de
+        // otra versión de credenciales que la de su cuenta, que ya no valen (se cambió la
+        // contraseña y se escaparon del borrado de ese momento): esos, sin esperar al límite.
+        await contexto.TokensPersonales
+            .Where(token => token.FechaDeCaducidad < limite
+                || contexto.Usuarios.Any(usuario =>
+                    usuario.Id == token.UsuarioId && usuario.VersionDeCredenciales != token.VersionDeCredenciales))
+            .ExecuteDeleteAsync(cancelacion);
+
         await transaccion.CommitAsync(cancelacion);
 
         return new ResultadoDeLimpieza(altas, contrasenas);
