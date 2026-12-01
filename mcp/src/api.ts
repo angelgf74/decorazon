@@ -5,8 +5,8 @@ export type ClienteDeApi = Client<paths>
 
 // Un fallo que la herramienta devuelve al agente como texto (`isError`): el mensaje tiene que servirle para corregirse.
 export class ErrorDeHerramienta extends Error {
-  constructor(mensaje: string) {
-    super(mensaje)
+  constructor(mensaje: string, opciones?: ErrorOptions) {
+    super(mensaje, opciones)
     this.name = 'ErrorDeHerramienta'
   }
 }

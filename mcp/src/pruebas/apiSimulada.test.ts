@@ -316,3 +316,156 @@ describe('API simulada: POST /disenos', () => {
     expect(await rechazo(post(cuerpo({ contenido: { ...doc(), formato: 2 } })))).toEqual([400, FORMATO])
   })
 })
+
+describe('API simulada: POST /disenos/{id}/duplicar', () => {
+  const duplicar = (sim: ReturnType<typeof apiSimulada>, id: string) => sim.fetch(`${API}/disenos/${id}/duplicar`, { method: 'POST' })
+
+  it('crea otro diseño con el mismo contenido, " (copia)" en el nombre y la versión 1, sin enlace', async () => {
+    const { sim, id } = preparar()
+    sim.disenos.get(id)!.enlace = 'abc'
+
+    const r = await duplicar(sim, id)
+
+    expect(r.status).toBe(201)
+    const copia = (await r.json()) as { id: string; nombre: string; version: number; enlace: string | null; contenido: unknown }
+    expect(copia).toMatchObject({ nombre: 'Salón (copia)', version: 1, enlace: null })
+    expect(copia.id).not.toBe(id)
+    expect(copia.contenido).toEqual(sim.disenos.get(id)!.contenido)
+    expect(r.headers.get('ETag')).toBe('"1"')
+    expect(sim.disenos.size).toBe(2)
+  })
+
+  it('un id que no es un GUID es 404 sin cuerpo, y uno que no existe, 404 con mensaje', async () => {
+    const { sim } = preparar()
+
+    expect(await rechazo(duplicar(sim, 'abc'))).toEqual([404, null])
+    expect(await rechazo(duplicar(sim, crypto.randomUUID()))).toEqual([404, 'Ese diseño no existe.'])
+  })
+
+  it('con cien diseños, 409', async () => {
+    const { sim, id } = preparar()
+    for (let i = 0; i < 99; i++) {
+      const d = disenoSimulado()
+      sim.disenos.set(d.id, d)
+    }
+
+    expect(await rechazo(duplicar(sim, id))).toEqual([409, 'Ya tienes 100 diseños, el máximo. Borra alguno para guardar otro.'])
+  })
+})
+
+describe('API simulada: versión anterior', () => {
+  const copia = () => ({ nombre: 'Antes', tipoEstancia: 'salon', contenido: documentoNuevo('salon', 300, 300, 250), version: 2, fecha: '2026-01-01T10:00:00.000Z' })
+  const ruta = (id: string, resto = '') => `${API}/disenos/${id}/version-anterior${resto}`
+  const recuperar = (sim: ReturnType<typeof apiSimulada>, id: string, ifMatch: string | null = '"3"') =>
+    sim.fetch(ruta(id, '/recuperar'), { method: 'POST', headers: ifMatch === null ? {} : { 'If-Match': ifMatch } })
+
+  it('GET da la copia: nombre, tipo, fecha, versión y contenido', async () => {
+    const { sim, id } = preparar()
+    sim.anteriores.set(id, copia())
+
+    const r = await sim.fetch(ruta(id))
+
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual(copia())
+  })
+
+  it('GET sin copia es 404 «Ese diseño no existe.», como la API', async () => {
+    const { sim, id } = preparar()
+
+    expect(await rechazo(sim.fetch(ruta(id)))).toEqual([404, 'Ese diseño no existe.'])
+    expect(await rechazo(sim.fetch(ruta('abc')))).toEqual([404, null])
+  })
+
+  it('recuperar intercambia la copia y lo actual, sube la versión y responde con el ETag nuevo', async () => {
+    const { sim, id } = preparar()
+    const anterior = copia()
+    sim.anteriores.set(id, anterior)
+    const actual = structuredClone(sim.disenos.get(id)!.contenido)
+
+    const r = await recuperar(sim, id)
+
+    expect(r.status).toBe(200)
+    expect(r.headers.get('ETag')).toBe('"4"')
+    expect(await r.json()).toMatchObject({ id, nombre: 'Antes', version: 4, contenido: anterior.contenido })
+    expect(sim.anteriores.get(id)).toMatchObject({ nombre: 'Salón', contenido: actual })
+  })
+
+  it('sin If-Match, 428; con otra versión, 412 con la actual; sin copia o sin diseño, 404', async () => {
+    const { sim, id } = preparar()
+    sim.anteriores.set(id, copia())
+
+    expect(await rechazo(recuperar(sim, id, null))).toEqual([428, 'Falta la cabecera If-Match con la versión del diseño que tienes abierto.'])
+    const r = await recuperar(sim, id, '"2"')
+    expect(r.status).toBe(412)
+    expect(await r.json()).toEqual({ mensaje: 'El diseño ha cambiado en otro sitio.', version: 3 })
+    sim.anteriores.delete(id)
+    expect(await rechazo(recuperar(sim, id))).toEqual([404, 'Ese diseño no existe.'])
+    expect(await rechazo(recuperar(sim, crypto.randomUUID()))).toEqual([404, 'Ese diseño no existe.'])
+    expect(await rechazo(recuperar(sim, 'abc'))).toEqual([404, null])
+  })
+})
+
+describe('API simulada: enlace para compartir', () => {
+  const enlace = (sim: ReturnType<typeof apiSimulada>, id: string, metodo: 'PUT' | 'DELETE') => sim.fetch(`${API}/disenos/${id}/enlace`, { method: metodo })
+
+  it('PUT da un enlace y repetirlo da el mismo', async () => {
+    const { sim, id } = preparar()
+
+    const primero = (await (await enlace(sim, id, 'PUT')).json()) as { enlace: string }
+    const segundo = (await (await enlace(sim, id, 'PUT')).json()) as { enlace: string }
+
+    expect(primero.enlace).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(segundo).toEqual(primero)
+    expect(sim.disenos.get(id)!.enlace).toBe(primero.enlace)
+  })
+
+  it('DELETE lo retira (204), también si no se compartía', async () => {
+    const { sim, id } = preparar()
+    await enlace(sim, id, 'PUT')
+
+    expect((await enlace(sim, id, 'DELETE')).status).toBe(204)
+    expect(sim.disenos.get(id)!.enlace).toBeNull()
+    expect((await enlace(sim, id, 'DELETE')).status).toBe(204)
+  })
+
+  it('un diseño que no existe es 404 con mensaje, y un id que no es GUID, 404 sin cuerpo', async () => {
+    const { sim } = preparar()
+
+    for (const metodo of ['PUT', 'DELETE'] as const) {
+      expect(await rechazo(enlace(sim, crypto.randomUUID(), metodo))).toEqual([404, 'Ese diseño no existe.'])
+      expect(await rechazo(enlace(sim, 'abc', metodo))).toEqual([404, null])
+    }
+  })
+})
+
+describe('API simulada: POST /sugerencias', () => {
+  const enviar = (sim: ReturnType<typeof apiSimulada>, cuerpo: unknown) =>
+    sim.fetch(`${API}/sugerencias`, { method: 'POST', body: JSON.stringify(cuerpo), headers: JSON_UTF8 })
+
+  it('204 y la guarda, con el texto recortado', async () => {
+    const { sim } = preparar()
+
+    const r = await enviar(sim, { texto: '  Más muebles  ', tipo: 'funcionalidad' })
+
+    expect(r.status).toBe(204)
+    expect(sim.sugerencias).toEqual([{ texto: 'Más muebles', tipo: 'funcionalidad' }])
+  })
+
+  it('el texto vacío o de más de 2000 es 400, antes que el tipo', async () => {
+    const { sim } = preparar()
+    const texto = 'Escribe tu sugerencia con texto normal, de 2000 caracteres como mucho.'
+
+    expect(await rechazo(enviar(sim, { texto: '   ', tipo: 'nada' }))).toEqual([400, texto])
+    expect(await rechazo(enviar(sim, { texto: 'a'.repeat(2001), tipo: 'mejora' }))).toEqual([400, texto])
+    expect((await enviar(sim, { texto: 'a'.repeat(2000), tipo: 'mejora' })).status).toBe(204)
+  })
+
+  it('un tipo que no es un nombre del contrato es 400', async () => {
+    const { sim } = preparar()
+
+    for (const tipo of ['Mejora', '0', 'otro', undefined]) {
+      expect(await rechazo(enviar(sim, { texto: 'Hola', tipo }))).toEqual([400, 'Elige de qué va tu sugerencia.'])
+    }
+    expect(sim.sugerencias).toEqual([])
+  })
+})

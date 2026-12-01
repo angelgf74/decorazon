@@ -8,7 +8,10 @@ export interface DisenoAbierto { id: string; nombre: string; tipoEstancia: TipoE
 /** Lo que devuelve `editar`: el diseño guardado o, si el cambio no cambiaba nada (`cambiado: false`), el leído, sin guardar. */
 export type DisenoEditado = DisenoAbierto & { cambiado: boolean }
 
-/** Una operación del núcleo sobre el documento: devuelve el documento nuevo, o un `ResultadoEdicion` si puede fallar. */
+/**
+ * Una operación del núcleo sobre el documento: devuelve el documento nuevo, o un `ResultadoEdicion` si puede fallar.
+ * No debe mutar el documento que recibe, pero si lo muta no se pierde: `editar` compara con lo guardado tomado antes.
+ */
 export type Cambio = (doc: DocumentoDiseno) => DocumentoDiseno | ResultadoEdicion
 
 const NO_EXISTE = 'No existe ese diseño.'
@@ -28,8 +31,13 @@ const INTENTOS = 2
 /** Errores de validación que se cuentan al agente; el resto se resume. */
 const ERRORES_A_LA_VISTA = 5
 
+/** Comprueba, sin llamar a la API, que es un id posible; si no, el diseño no existe. */
+export function exigirIdDeDiseno(id: string): void {
+  if (!GUID.test(id)) throw new ErrorDeHerramienta(NO_EXISTE)
+}
+
 /** Un 404 dice lo mismo sea el diseño ajeno o inexistente, y lo mismo que un id que no es un GUID. */
-function sinNoEncontrado<T extends { response: Response }>(r: T): T {
+export function sinNoEncontrado<T extends { response: Response }>(r: T): T {
   if (r.response.status === 404) throw new ErrorDeHerramienta(NO_EXISTE)
   return r
 }
@@ -39,7 +47,7 @@ function sinNoEncontrado<T extends { response: Response }>(r: T): T {
  * `ETag` (lo vuelva débil, `W/"3"`) haría que cada `If-Match` diera 412.
  */
 export async function abrirDiseno(api: ClienteDeApi, id: string): Promise<DisenoAbierto> {
-  if (!GUID.test(id)) throw new ErrorDeHerramienta(NO_EXISTE)
+  exigirIdDeDiseno(id)
   const r = exigir(sinNoEncontrado(await api.GET('/disenos/{id}', { params: { path: { id } } })))
   const v = validarDocumento(r.contenido)
   if (!v.valido) throw new ErrorDeHerramienta(GUARDADO_NO_VALIDO)
@@ -72,8 +80,8 @@ function aplicar(cambio: Cambio, doc: DocumentoDiseno): DocumentoDiseno {
  * tampoco. Se compara lo que se guardaría, sin mirar el orden de las claves: jsonb no lo conserva, así que lo leído
  * y lo que rehace el núcleo (unas medidas, una posición) pueden traer las mismas claves en otro orden.
  */
-function mismoContenido(nuevo: DocumentoDiseno, leido: DocumentoDiseno): boolean {
-  return isDeepStrictEqual(nuevo, JSON.parse(serializarDocumento(leido)))
+function mismoContenido(nuevo: DocumentoDiseno, guardado: unknown): boolean {
+  return isDeepStrictEqual(nuevo, guardado)
 }
 
 /**
@@ -87,17 +95,19 @@ async function guardar(api: ClienteDeApi, leido: DisenoAbierto, nombre: string, 
       params: { path: { id: leido.id }, header: { 'If-Match': `"${leido.version}"` } },
       body: { nombre, tipoEstancia: documento.estancia.tipo, contenido: documento as unknown as Record<string, never> },
     })
-  } catch {
-    throw new ErrorDeHerramienta(NO_SE_SABE)
+  } catch (cause) {
+    throw new ErrorDeHerramienta(NO_SE_SABE, { cause })
   }
 }
 
 /** Lee, aplica y guarda con `If-Match`. Null si la versión ya no es la leída (412). */
 async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string }): Promise<DisenoEditado | null> {
   const leido = await abrirDiseno(api, id)
+  // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
+  const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
   const documento = aplicar(cambio, leido.documento)
   const nombre = datos.nombre ?? leido.nombre
-  if (nombre === leido.nombre && mismoContenido(documento, leido.documento)) return { ...leido, cambiado: false }
+  if (nombre === leido.nombre && mismoContenido(documento, guardadoAntes)) return { ...leido, cambiado: false }
 
   const r = sinNoEncontrado(await guardar(api, leido, nombre, documento))
   if (r.response.status === 412) return null

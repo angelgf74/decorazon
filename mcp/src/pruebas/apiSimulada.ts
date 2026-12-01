@@ -18,8 +18,21 @@ export interface DisenoSimulado {
   fechaDeModificacion: string
 }
 
+/** La copia de antes de sobrescribir (M-21): una por diseño. */
+export interface CopiaSimulada {
+  nombre: string
+  tipoEstancia: string
+  contenido: unknown
+  version: number
+  fecha: string
+}
+
 export interface EstadoSimulado {
   disenos: Map<string, DisenoSimulado>
+  /** La versión anterior de cada diseño, por id; los que no tienen, no están. */
+  anteriores: Map<string, CopiaSimulada>
+  /** Lo que se ha mandado por `POST /sugerencias`, en orden. */
+  sugerencias: { texto: string; tipo: string }[]
   cuenta: { nombre: string; correo: string; esAdministrador: boolean }
 }
 
@@ -41,6 +54,8 @@ export interface ApiSimulada extends EstadoSimulado {
 export const CUENTA_SIMULADA = { nombre: 'Ana', correo: 'ana@ejemplo.com', esAdministrador: false }
 
 const MAXIMO_DE_DISENOS = 100
+const LIMITE_DE_SUGERENCIA = 2000
+const TIPOS_DE_SUGERENCIA = ['mejora', 'funcionalidad', 'error', 'pregunta', 'otra']
 const TAMANO_MAXIMO_EN_BYTES = 1_048_576
 const LONGITUD_MAXIMA_DEL_NOMBRE = 100
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -264,6 +279,88 @@ const RUTAS: { metodo: string; patron: string; manejador: Manejador }[] = [
       return new Response(null, { status: 204 })
     },
   },
+
+  {
+    metodo: 'POST', patron: '/disenos/{id}/duplicar',
+    // GestionDeDisenos.DuplicarAsync: existe, límite; Diseno.Duplicar pone " (copia)", versión 1 y sin enlace.
+    manejador(_p, { id }, estado) {
+      const d = buscar(estado, id)
+      if (d instanceof Response) return d
+      if (estado.disenos.size >= MAXIMO_DE_DISENOS) return mensaje('Ya tienes 100 diseños, el máximo. Borra alguno para guardar otro.', 409)
+      const copia = disenoSimulado({ nombre: `${d.nombre} (copia)`, tipoEstancia: d.tipoEstancia, contenido: structuredClone(d.contenido) })
+      estado.disenos.set(copia.id, copia)
+      return conETag(copia, 201, { Location: `/disenos/${copia.id}` })
+    },
+  },
+
+  {
+    metodo: 'GET', patron: '/disenos/{id}/version-anterior',
+    manejador(_p, { id }, estado) {
+      const d = buscar(estado, id)
+      if (d instanceof Response) return d
+      // Sin copia, la API responde lo mismo que con un diseño que no existe.
+      return estado.anteriores.has(d.id) ? Response.json(estado.anteriores.get(d.id)) : noExiste()
+    },
+  },
+
+  {
+    metodo: 'POST', patron: '/disenos/{id}/version-anterior/recuperar',
+    // Ruta, If-Match (428); GestionDeDisenos.RecuperarVersionAnteriorAsync: diseño y copia (404), versión (412), intercambio.
+    manejador(peticion, { id }, estado) {
+      if (!GUID.test(id)) return sinRuta()
+      const esperada = leerIfMatch(peticion)
+      if (esperada === null) return mensaje('Falta la cabecera If-Match con la versión del diseño que tienes abierto.', 428)
+      const d = estado.disenos.get(id.toLowerCase())
+      const copia = estado.anteriores.get(id.toLowerCase())
+      if (!d || !copia) return noExiste()
+      if (d.version !== esperada) {
+        return Response.json({ mensaje: 'El diseño ha cambiado en otro sitio.', version: d.version }, { status: 412, headers: { ETag: `"${d.version}"` } })
+      }
+      estado.anteriores.set(d.id, { nombre: d.nombre, tipoEstancia: d.tipoEstancia, contenido: d.contenido, version: d.version, fecha: ahora() })
+      Object.assign(d, { nombre: copia.nombre, tipoEstancia: copia.tipoEstancia, contenido: copia.contenido, version: d.version + 1, fechaDeModificacion: ahora() })
+      return conETag(d)
+    },
+  },
+
+  {
+    metodo: 'PUT', patron: '/disenos/{id}/enlace',
+    manejador(_p, { id }, estado) {
+      const d = buscar(estado, id)
+      if (d instanceof Response) return d
+      d.enlace ??= Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')
+      return Response.json({ enlace: d.enlace })
+    },
+  },
+
+  {
+    metodo: 'DELETE', patron: '/disenos/{id}/enlace',
+    manejador(_p, { id }, estado) {
+      const d = buscar(estado, id)
+      if (d instanceof Response) return d
+      d.enlace = null
+      return new Response(null, { status: 204 })
+    },
+  },
+
+  {
+    // La simulada no mira el token: con sesión, el correo se ignora. EnviarSugerencia comprueba texto y tipo, en ese orden.
+    metodo: 'POST', patron: '/sugerencias',
+    async manejador(peticion, _a, estado) {
+      let cuerpo: unknown
+      try {
+        cuerpo = JSON.parse(await peticion.text())
+      } catch {
+        return mensaje(PETICION_NO_VALIDA, 400)
+      }
+      if (!esObjeto(cuerpo)) return mensaje(PETICION_NO_VALIDA, 400)
+      const texto = typeof cuerpo.texto === 'string' ? cuerpo.texto.trim() : ''
+      if (texto === '' || texto.length > LIMITE_DE_SUGERENCIA) return mensaje('Escribe tu sugerencia con texto normal, de 2000 caracteres como mucho.', 400)
+      const tipo = cuerpo.tipo
+      if (typeof tipo !== 'string' || !TIPOS_DE_SUGERENCIA.includes(tipo)) return mensaje('Elige de qué va tu sugerencia.', 400)
+      estado.sugerencias.push({ texto, tipo })
+      return new Response(null, { status: 204 })
+    },
+  },
 ]
 
 /** Los parámetros si `ruta` encaja con `patron` (`/disenos/{id}`); null si no. */
@@ -280,7 +377,7 @@ function encajar(patron: string, ruta: string): Record<string, string> | null {
 }
 
 export function apiSimulada(disenos: DisenoSimulado[] = []): ApiSimulada {
-  const estado: EstadoSimulado = { disenos: new Map(disenos.map((d) => [d.id, d])), cuenta: { ...CUENTA_SIMULADA } }
+  const estado: EstadoSimulado = { disenos: new Map(disenos.map((d) => [d.id, d])), anteriores: new Map(), sugerencias: [], cuenta: { ...CUENTA_SIMULADA } }
   const peticiones: Request[] = []
   const forzadas: { metodo: string; ruta: string; respuesta: Respuesta }[] = []
 

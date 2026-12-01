@@ -121,6 +121,18 @@ describe('editar', () => {
     expect(sim.disenos.get(id)!.version).toBe(7)
   })
 
+  it('un cambio que muta su entrada y la devuelve se guarda igualmente (no se pierde la edición)', async () => {
+    const { api, id, sim } = preparar()
+
+    const guardado = await editar(api, id, (doc) => { doc.estancia.alto = 260; return doc })
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+    expect(await cuerpoDe(sim.peticiones[1])).toMatchObject({ contenido: { estancia: { alto: 260 } } })
+    expect(guardado).toMatchObject({ version: '8', cambiado: true })
+    expect(guardado.documento.estancia.alto).toBe(260)
+    expect(sim.disenos.get(id)).toMatchObject({ version: 8, contenido: { estancia: { alto: 260 } } })
+  })
+
   it('el mismo nombre que ya tiene y el mismo documento tampoco guardan', async () => {
     const { api, id, sim } = preparar()
 
@@ -266,6 +278,7 @@ describe('editar', () => {
     const error = await errorDe(editar(api, id, subirTecho))
 
     expect(error.message).toBe(NO_SE_SABE)
+    expect(error.cause).toBeInstanceOf(Error)
     expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
   })
 

@@ -11,7 +11,7 @@ import {
 } from '@modelcontextprotocol/server'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import type { Contexto } from './contexto'
-import { registrarCuenta } from './herramientas/cuenta'
+import { registrarTodas } from './herramientas/indice'
 
 export const FORMA_DEL_TOKEN = /^dcz_[A-Za-z0-9_-]{43}$/
 
@@ -125,7 +125,7 @@ function crearFabrica(opciones: Opciones): McpServerFactory {
         { name: 'decorazon', title: 'Decorazon', version: '1.0.0' },
         { capabilities: { tools: { listChanged: false } } },
       )
-      registrarCuenta(servidor, contexto)
+      registrarTodas(servidor, contexto)
       return servidor
     } catch (error) {
       // En la revisión 2026-07-28 el SDK atrapa este error y responde su 500 sin dejar rastro: aquí queda apuntado.
