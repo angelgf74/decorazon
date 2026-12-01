@@ -30,6 +30,20 @@ describe('tools/list', () => {
     }
   })
 
+  // Sin `destructiveHint`, MCP da por hecho que una herramienta que no es de solo lectura destruye: las que solo añaden lo dicen.
+  it('las que solo añaden o renombran se declaran no destructivas, y las que borran o pisan, destructivas, de forma explícita', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+    const anotaciones = (nombre: string) => herramientas.find((h) => h.name === nombre)!.annotations
+
+    for (const nombre of ['crear_diseno', 'importar_diseno', 'duplicar_diseno', 'compartir_diseno', 'enviar_sugerencia', 'renombrar_diseno']) {
+      expect(anotaciones(nombre), nombre).toMatchObject({ destructiveHint: false })
+    }
+    for (const nombre of ['borrar_diseno', 'dejar_de_compartir', 'recuperar_version_anterior']) {
+      expect(anotaciones(nombre), nombre).toMatchObject({ destructiveHint: true })
+    }
+  })
+
   it('las que llevan coordenadas explican unidades, ejes, que x e y son el centro, el sentido del giro y el imán', async () => {
     const mcp = await clienteMcp(apiSimulada())
     const herramientas = await mcp.herramientas()
@@ -56,6 +70,34 @@ describe('tools/list', () => {
 
     expect(mover.inputSchema.required).toEqual(['disenoId', 'elementoId'])
     expect(mover.inputSchema.properties?.conIman).toMatchObject({ type: 'boolean', default: true })
+  })
+
+  it('las que dan o piden un documento entero dicen las unidades, los ejes y los giros', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+
+    for (const nombre of ['importar_diseno', 'exportar_diseno', 'recuperar_version_anterior']) {
+      const descripcion = herramientas.find((h) => h.name === nombre)!.description!
+      for (const frase of [/cm/, /x a la derecha/, /y hacia abajo/, /giros en grados/, /leer_diseno/]) expect(descripcion, nombre).toMatch(frase)
+    }
+  })
+
+  it('recuperar_version_anterior dice cuándo se hace la copia, que no es deshacer lo último y que se confirme con la persona', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === 'recuperar_version_anterior')!.description!
+
+    for (const frase of [/30 minutos/, /Sobrescribir con la mía/, /una semana/, /NO es deshacer/, /confirmación a la persona/, /fecha de la copia/, /otra vez lo deshace/]) expect(descripcion).toMatch(frase)
+  })
+
+  it('dejar_de_compartir avisa de que volver a compartir da otro enlace, e importar_diseno dice qué comprueba', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+    const descripcion = (nombre: string) => herramientas.find((h) => h.name === nombre)!.description!
+
+    expect(descripcion('dejar_de_compartir')).toMatch(/enlace será otro/)
+    expect(descripcion('importar_diseno')).toMatch(/exista en el catálogo/)
+    expect(descripcion('importar_diseno')).not.toMatch(/entero/)
   })
 
   it('leer_diseno explica las unidades, la numeración de las paredes y la posición de las aberturas; crear_diseno, los tipos y el entrante', async () => {

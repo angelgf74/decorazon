@@ -9,9 +9,13 @@ import {
   type McpHandlerRequestOptions,
   type McpServerFactory,
 } from '@modelcontextprotocol/server'
+import { z } from 'zod'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import type { Contexto } from './contexto'
 import { registrarTodas } from './herramientas/indice'
+
+// Los errores de entrada de las herramientas los lee un agente que habla con una persona en español.
+z.config(z.locales.es())
 
 export const FORMA_DEL_TOKEN = /^dcz_[A-Za-z0-9_-]{43}$/
 

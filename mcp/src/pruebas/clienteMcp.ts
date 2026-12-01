@@ -67,8 +67,9 @@ async function pedir(url: string, cuerpo: unknown): Promise<{ result: Record<str
 }
 
 /** Arranca el servidor MCP con la API simulada y devuelve un cliente que llama a sus herramientas. */
-export async function clienteMcp(sim: ApiSimulada): Promise<ClienteMcp> {
-  const servidor = crearServidorHttp({ urlDeApi: URL_DE_API, urlDeWeb: URL_DE_WEB, hosts: ['localhost', '127.0.0.1'], fetchPropio: sim.fetch })
+/** `topeDeApiMs`: lo que espera cada llamada a la API; con uno corto, una API colgada se nota enseguida. */
+export async function clienteMcp(sim: ApiSimulada, opciones: { topeDeApiMs?: number } = {}): Promise<ClienteMcp> {
+  const servidor = crearServidorHttp({ urlDeApi: URL_DE_API, urlDeWeb: URL_DE_WEB, hosts: ['localhost', '127.0.0.1'], fetchPropio: sim.fetch, ...opciones })
   servidores.push(servidor)
   servidor.listen(0, '127.0.0.1')
   await once(servidor, 'listening')

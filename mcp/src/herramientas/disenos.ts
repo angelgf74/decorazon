@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import {
-  catalogoBase, documentoNuevo, ESQUINAS, MARGEN_ENTRANTE_CM, serializarDocumento, validarDocumento,
+  catalogoBase, documentoNuevo, ESQUINAS, MARGEN_ENTRANTE_CM, serializarDocumento, TIPOS_ESTANCIA, validarDocumento,
   type DocumentoDiseno, type FormaDePlanta,
 } from '../../../web/src/nucleo/index'
 import type { components } from '../../../web/src/api/esquema'
@@ -10,6 +10,7 @@ import type { Contexto } from '../contexto'
 import { abrirDiseno, editar, exigirIdDeDiseno, sinNoEncontrado, type DisenoAbierto } from '../diseno'
 import { resumenDeDiseno } from '../resumen'
 import { respuestaDeTexto, respuestaJson } from './respuesta'
+import { sinCerteza } from './sinCerteza'
 
 type DisenoDeLaApi = components['schemas']['RespuestaDeDiseno']
 
@@ -25,22 +26,19 @@ const NO_SE_SABE_SI_SE_CREO = 'No se sabe si se ha creado el diseño: Decorazon 
   + 'Mira con listar_disenos si existe antes de repetirlo, para no crearlo dos veces.'
 const NO_SE_SABE_SI_SE_RECUPERO = 'No se sabe si se ha recuperado la versión anterior: Decorazon no ha respondido a tiempo o se ha cortado la conexión. '
   + 'Lee el diseño antes de repetirlo: recuperar dos veces vuelve a la versión de antes.'
-const SIN_VERSION_ANTERIOR = 'Este diseño no tiene una versión anterior que recuperar.'
+const SIN_VERSION_ANTERIOR = 'Este diseño aún no tiene una versión anterior. Se guarda una cuando se vuelve a editar tras media hora sin cambios '
+  + '(la del principio de esa sesión) y al sobrescribirlo tras un conflicto (esa se conserva una semana).'
+const AVISO_DE_RECUPERADA = 'El diseño ha vuelto a la copia de esa fecha; lo que había antes es ahora la versión anterior. '
+  + 'Si no era lo que se quería, llamar otra vez a recuperar_version_anterior lo deshace.'
 const HA_CAMBIADO = 'El diseño ha cambiado mientras tanto y no se ha recuperado nada: puede que se esté editando en la web. '
   + 'Léelo de nuevo y repite la operación.'
 
 const id = z.string().describe('El id del diseño (el que da listar_disenos).')
 const nombre = z.string().trim().min(1).max(LONGITUD_MAXIMA_DEL_NOMBRE).describe(`El nombre del diseño, de 1 a ${LONGITUD_MAXIMA_DEL_NOMBRE} caracteres.`)
-const tipoEstancia = z.enum(['dormitorio', 'salon', 'cocina', 'despacho', 'bano'])
+const tipoEstancia = z.enum(TIPOS_ESTANCIA)
 
-/** Lo que cuesta no saber si una operación que crea o intercambia algo llegó a hacerse: no se puede repetir a ciegas. */
-async function sinCerteza<T>(operacion: Promise<T>, aviso: string): Promise<T> {
-  try {
-    return await operacion
-  } catch {
-    throw new ErrorDeHerramienta(aviso)
-  }
-}
+/** Lo que dicen sobre medidas las herramientas que dan o piden un documento entero. */
+const CONVENCIONES = 'Medidas en cm; x a la derecha, y hacia abajo; giros en grados: las mismas convenciones que leer_diseno.'
 
 /** Un diseño de la API, con su contenido validado. */
 function abiertoDe(r: DisenoDeLaApi): DisenoAbierto {
@@ -52,9 +50,15 @@ function abiertoDe(r: DisenoDeLaApi): DisenoAbierto {
 /** El contenido tal como viaja: el JSON de `serializarDocumento`, con los números redondeados, igual que manda la web. */
 const contenidoParaEnviar = (doc: DocumentoDiseno) => JSON.parse(serializarDocumento(doc)) as Record<string, never>
 
+/**
+ * El alta lleva un id propio: la API la hace idempotente con él (repetirla devuelve el diseño ya creado, sin tocarlo), así que
+ * ante un fallo de red o de tiempo se repite una vez con el mismo id. Si vuelve a fallar, el aviso dice el id para comprobarlo.
+ */
 async function crearEnLaApi(contexto: Contexto, nombreDelDiseno: string, doc: DocumentoDiseno) {
-  const body = { nombre: nombreDelDiseno, tipoEstancia: doc.estancia.tipo, contenido: contenidoParaEnviar(doc) }
-  const creado = exigir(await sinCerteza(contexto.api.POST('/disenos', { body }), NO_SE_SABE_SI_SE_CREO))
+  const idNuevo = crypto.randomUUID()
+  const body = { id: idNuevo, nombre: nombreDelDiseno, tipoEstancia: doc.estancia.tipo, contenido: contenidoParaEnviar(doc) }
+  const aviso = `${NO_SE_SABE_SI_SE_CREO} El id que se le dio es ${idNuevo}: compruébalo con leer_diseno.`
+  const creado = exigir(await sinCerteza(() => contexto.api.POST('/disenos', { body }), aviso, 1))
   return respuestaJson(resumenDeDiseno(abiertoDe(creado), contexto.urlDeWeb))
 }
 
@@ -145,7 +149,7 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
     {
       title: 'Crear un diseño',
       description: 'Crea un diseño nuevo con una estancia vacía (sin muebles, puertas ni ventanas) y devuelve su resumen, con el id. '
-        + 'Tipos de estancia: dormitorio, salon, cocina, despacho o bano. Medidas en cm: `ancho` y `largo` de 100 a 2000, `alto` de 200 a 400. '
+        + `Tipos de estancia: ${TIPOS_ESTANCIA.join(', ')}. Medidas en cm: \`ancho\` y \`largo\` de 100 a 2000, \`alto\` de 200 a 400. `
         + 'Por defecto la estancia es un rectángulo con la esquina superior izquierda en (0, 0), x a la derecha e y hacia abajo. '
         + 'Para una estancia en L indica `entranteAncho` y `entranteLargo` (de 50 cm a la medida menos 50): el tamaño del rectángulo que se le quita a una esquina; '
         + '`esquina` dice cuál (arriba-izquierda, arriba-derecha, abajo-izquierda o abajo-derecha; por defecto abajo-derecha). '
@@ -160,7 +164,7 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
         entranteLargo: z.int().optional().describe('Solo para una L: lo que mide a lo largo (y) el rectángulo que se quita de la esquina, en cm.'),
         esquina: z.enum(ESQUINAS).optional().describe('Solo para una L: la esquina de la que se quita el rectángulo.'),
       }),
-      annotations: { openWorldHint: false },
+      annotations: { destructiveHint: false, openWorldHint: false },
     },
     async (e) => crearEnLaApi(contexto, e.nombre, documentoNuevo(e.tipoEstancia, e.ancho, e.largo, e.alto, formaDe(e))),
   )
@@ -171,7 +175,7 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
       title: 'Renombrar un diseño',
       description: 'Cambia el nombre de un diseño sin tocar su contenido. Devuelve el diseño con su versión nueva; `cambiado: false` si ya se llamaba así.',
       inputSchema: z.object({ id, nombre }),
-      annotations: { idempotentHint: true, openWorldHint: false },
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ id, nombre }) => {
       const { documento: _documento, tipoEstancia, ...diseno } = await editar(api, id, (doc) => doc, { nombre })
@@ -185,11 +189,11 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
       title: 'Duplicar un diseño',
       description: 'Crea una copia del diseño con el nombre «<nombre> (copia)», sin enlace para compartir. Devuelve el id de la copia. Se admiten 100 diseños por cuenta.',
       inputSchema: z.object({ id }),
-      annotations: { openWorldHint: false },
+      annotations: { destructiveHint: false, openWorldHint: false },
     },
     async ({ id }) => {
       exigirIdDeDiseno(id)
-      const copia = exigir(sinNoEncontrado(await sinCerteza(api.POST('/disenos/{id}/duplicar', { params: { path: { id } } }), NO_SE_SABE_SI_SE_CREO)))
+      const copia = exigir(sinNoEncontrado(await sinCerteza(() => api.POST('/disenos/{id}/duplicar', { params: { path: { id } } }), NO_SE_SABE_SI_SE_CREO)))
       return respuestaJson({ id: copia.id, nombre: copia.nombre, tipoEstancia: copia.tipoEstancia, version: copia.version, abrirEnLaWeb: `${urlDeWeb}/disenos/${copia.id}` })
     },
   )
@@ -214,7 +218,8 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
     'exportar_diseno',
     {
       title: 'Exportar un diseño',
-      description: 'Devuelve el contenido del diseño como JSON: el mismo fichero que «Descargar diseño» en el editor (medidas en cm, giros en grados). '
+      description: 'Devuelve el contenido del diseño como JSON: el mismo fichero que «Descargar diseño» en el editor. '
+        + `${CONVENCIONES} `
         + 'Sirve de copia de seguridad y se puede volver a crear con importar_diseno. Para entender un diseño, mejor leer_diseno, que lo resume.',
       inputSchema: z.object({ id }),
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -227,13 +232,15 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
     {
       title: 'Importar un diseño',
       description: 'Crea un diseño nuevo a partir de un documento en el formato de exportar_diseno (el de los ficheros `.decorazon.json`). '
-        + '`documento` es el objeto JSON, o su texto. Se comprueba entero (formato, medidas y tipos de mueble del catálogo) y, si algo no vale, '
-        + 'no se guarda nada y el error dice qué corregir. Devuelve el resumen del diseño creado, con su id. Se admiten 100 diseños por cuenta.',
+        + `${CONVENCIONES} `
+        + '`documento` es el objeto JSON, o su texto. Se comprueba la estructura del documento (formato, estancia, aberturas, estructura y elementos, con sus medidas) '
+        + 'y que el tipo de cada mueble exista en el catálogo; no se comprueba que los muebles quepan ni choquen (eso lo dicen los conflictos de leer_diseno). '
+        + 'Si algo no vale, no se guarda nada y el error dice qué corregir. Devuelve el resumen del diseño creado, con su id. Se admiten 100 diseños por cuenta y 1 MB por diseño.',
       inputSchema: z.object({
         nombre,
         documento: z.union([z.record(z.string(), z.unknown()), z.string()]).describe('El documento del diseño, como objeto JSON o como texto JSON.'),
       }),
-      annotations: { openWorldHint: false },
+      annotations: { destructiveHint: false, openWorldHint: false },
     },
     async (e) => crearEnLaApi(contexto, e.nombre, documentoImportado(e.documento)),
   )
@@ -242,22 +249,33 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
     'recuperar_version_anterior',
     {
       title: 'Recuperar la versión anterior',
-      description: 'Vuelve a la copia que Decorazon guarda de antes de la última sobrescritura del diseño. Lo que hay ahora pasa a ser la copia, '
-        + 'así que repetirla deshace el cambio. Devuelve el resumen del diseño recuperado. Si el diseño no tiene versión anterior, no hace nada.',
+      description: 'Vuelve a la copia que Decorazon guarda por su cuenta: la del diseño tal como estaba al empezar la última sesión de edición '
+        + '(se hace al guardar tras 30 minutos sin cambios), o la de antes de «Sobrescribir con la mía» tras un conflicto (esa se conserva una semana). '
+        + 'NO es deshacer tu último cambio: la copia puede tener horas o días, y se pierde todo lo guardado desde entonces, también lo que la persona haya hecho en la web. '
+        + 'Pide siempre confirmación a la persona antes de usarla; la respuesta dice la fecha de la copia recuperada. '
+        + 'Lo que había hasta ahora pasa a ser la versión anterior, así que llamarla otra vez lo deshace. '
+        + `Devuelve el resumen del diseño recuperado, como leer_diseno. ${CONVENCIONES}`,
       inputSchema: z.object({ id }),
-      annotations: { openWorldHint: false },
+      annotations: { destructiveHint: true, openWorldHint: false },
     },
     async ({ id }) => {
-      // La versión que se tiene abierta viaja en If-Match: si el diseño cambia entretanto, no se pisa.
+      // La web lee la copia antes de ofrecerla para enseñar su fecha: aquí sirve para decírsela a quien llama, y para saber si hay.
       const abierto = await abrirDiseno(api, id)
+      const copia = await api.GET('/disenos/{id}/version-anterior', { params: { path: { id } } })
+      if (copia.response.status === 404) throw new ErrorDeHerramienta(SIN_VERSION_ANTERIOR)
+      const { fecha } = exigir(copia)
+      // La versión que se tiene abierta viaja en If-Match: si el diseño cambia entretanto, no se pisa.
       const r = await sinCerteza(
-        api.POST('/disenos/{id}/version-anterior/recuperar', { params: { path: { id }, header: { 'If-Match': `"${abierto.version}"` } } }),
+        () => api.POST('/disenos/{id}/version-anterior/recuperar', { params: { path: { id }, header: { 'If-Match': `"${abierto.version}"` } } }),
         NO_SE_SABE_SI_SE_RECUPERO,
       )
-      // El diseño existe (acaba de leerse): un 404 es que no hay copia.
-      if (r.response.status === 404) throw new ErrorDeHerramienta(SIN_VERSION_ANTERIOR)
+      // El diseño existe y tiene copia (acaba de leerse): un 404 es que se ha borrado entretanto.
+      if (r.response.status === 404) throw new ErrorDeHerramienta('No existe ese diseño.')
       if (r.response.status === 412) throw new ErrorDeHerramienta(HA_CAMBIADO)
-      return respuestaJson(resumenDeDiseno(abiertoDe(exigir(r)), urlDeWeb))
+      return respuestaJson({
+        ...resumenDeDiseno(abiertoDe(exigir(r)), urlDeWeb),
+        recuperada: { fechaDeLaCopia: fecha, aviso: AVISO_DE_RECUPERADA },
+      })
     },
   )
 }

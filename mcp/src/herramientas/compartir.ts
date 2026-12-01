@@ -16,7 +16,7 @@ export function registrarCompartir(servidor: McpServer, { api, urlDeWeb }: Conte
         + 'sin editarlo, tal como esté guardado en cada momento. Si el diseño ya se compartía, devuelve el mismo enlace. '
         + 'Compartir lo expone a cualquiera que reciba la dirección: hazlo solo si te lo han pedido.',
       inputSchema: z.object({ id }),
-      annotations: { idempotentHint: true, openWorldHint: false },
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
       exigirIdDeDiseno(id)
@@ -29,9 +29,10 @@ export function registrarCompartir(servidor: McpServer, { api, urlDeWeb }: Conte
     'dejar_de_compartir',
     {
       title: 'Dejar de compartir un diseño',
-      description: 'Retira el enlace público de un diseño: la dirección que se compartió deja de funcionar. Si el diseño no se compartía, no hace nada.',
+      description: 'Retira el enlace público de un diseño: la dirección que se compartió deja de funcionar, y si luego se vuelve a compartir el enlace será otro. '
+        + 'Si el diseño no se compartía, no hace nada.',
       inputSchema: z.object({ id }),
-      annotations: { idempotentHint: true, openWorldHint: false },
+      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
       exigirIdDeDiseno(id)

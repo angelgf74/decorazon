@@ -5,6 +5,7 @@ import { clienteMcp, URL_DE_WEB } from '../pruebas/clienteMcp'
 import { resumenDeDiseno } from '../resumen'
 
 const NO_EXISTE = 'No existe ese diseño.'
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const LIMITE = 'Ya tienes 100 diseños, el máximo. Borra alguno para guardar otro.'
 const sala = () => documentoNuevo('salon', 400, 300, 250)
 const conSofa = (doc: DocumentoDiseno) => anadirElemento(doc, catalogoBase, 'sofa', { x: 200, y: 245 }).documento
@@ -87,7 +88,7 @@ describe('crear_diseno', () => {
 
     expect(r.isError).toBe(false)
     const peticion = sim.peticiones.find((p) => p.method === 'POST' && p.url.endsWith('/disenos'))!
-    expect(await cuerpoDe(peticion)).toEqual({ nombre: 'Mi cocina', tipoEstancia: 'cocina', contenido: comoSeGuarda(documentoNuevo('cocina', 350, 280, 240)) })
+    expect(await cuerpoDe(peticion)).toEqual({ id: expect.stringMatching(GUID), nombre: 'Mi cocina', tipoEstancia: 'cocina', contenido: comoSeGuarda(documentoNuevo('cocina', 350, 280, 240)) })
     const creado = r.json<{ id: string; nombre: string; tipoEstancia: string; abrirEnLaWeb: string; paredes: unknown[] }>()
     expect(creado).toMatchObject({ nombre: 'Mi cocina', tipoEstancia: 'cocina', abrirEnLaWeb: `${URL_DE_WEB}/disenos/${creado.id}` })
     expect(creado.paredes).toHaveLength(4)
@@ -333,7 +334,11 @@ describe('recuperar_version_anterior', () => {
     const r = await mcp.llamar('recuperar_version_anterior', { id })
 
     expect(r.isError).toBe(false)
-    expect(r.json()).toMatchObject({ id, nombre: 'Antes' })
+    expect(r.json()).toMatchObject({
+      id, nombre: 'Antes',
+      recuperada: { fechaDeLaCopia: '2026-01-01T10:00:00.000Z', aviso: expect.stringMatching(/llamar otra vez a recuperar_version_anterior lo deshace/) },
+    })
+    expect(delaHerramienta(sim)).toEqual([`GET /disenos/${id}`, `GET /disenos/${id}/version-anterior`, `POST /disenos/${id}/version-anterior/recuperar`])
     const post = sim.peticiones.find((p) => p.method === 'POST')!
     expect(post.url).toBe(`https://api.prueba/disenos/${id}/version-anterior/recuperar`)
     expect(post.headers.get('If-Match')).toBe('"3"')
@@ -346,7 +351,8 @@ describe('recuperar_version_anterior', () => {
     const r = await mcp.llamar('recuperar_version_anterior', { id })
 
     expect(r.isError).toBe(true)
-    expect(r.texto).toMatch(/no tiene una versión anterior/)
+    expect(r.texto).toBe('Este diseño aún no tiene una versión anterior. Se guarda una cuando se vuelve a editar tras media hora sin cambios (la del principio de esa sesión) y al sobrescribirlo tras un conflicto (esa se conserva una semana).')
+    expect(delaHerramienta(sim)).toEqual([`GET /disenos/${id}`, `GET /disenos/${id}/version-anterior`])
     expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Salón de casa', version: 3 })
   })
 
@@ -358,7 +364,7 @@ describe('recuperar_version_anterior', () => {
     const r = await mcp.llamar('recuperar_version_anterior', { id })
 
     expect(r.isError).toBe(true)
-    expect(r.texto).toMatch(/ha cambiado/)
+    expect(r.texto).toBe('El diseño ha cambiado mientras tanto y no se ha recuperado nada: puede que se esté editando en la web. Léelo de nuevo y repite la operación.')
   })
 
   it('un id que no es un GUID responde «No existe ese diseño.» sin llamar a la API', async () => {
