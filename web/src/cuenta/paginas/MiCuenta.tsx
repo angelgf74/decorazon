@@ -7,6 +7,7 @@ import { hayCambiosSinSubir } from '../disenosLocales'
 import { mensajeDeError } from '../errores'
 import { longitudDeContrasenaValida } from '../reglas'
 import { sesion, useSesion } from '../sesion'
+import { TokensDeAcceso } from './TokensDeAcceso'
 import '../cuenta.css'
 
 const t = textos.cuenta
@@ -122,6 +123,7 @@ export default function MiCuenta() {
           {error && <p className="cuenta__error" role="alert">{error}</p>}
           <button type="submit" className="primario" disabled={enviando}>{enviando ? t.enviando : m.cambiar}</button>
         </form>
+        <TokensDeAcceso />
         <div className="cuenta__seccion">
           <button type="button" onClick={() => (hayCambiosSinSubir() ? setConfirmandoSalir(true) : salir())}>{m.cerrar}</button>
           <button type="button" onClick={() => setBorrando(true)}>{m.borrar}</button>

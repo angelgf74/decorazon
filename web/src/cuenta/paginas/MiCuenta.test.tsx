@@ -12,6 +12,11 @@ import { CLAVE_SESION, conectarSesionConApi, reiniciarSesion, sesion } from '../
 import MiCuenta from './MiCuenta'
 
 const fetchSimulado = vi.fn<(peticion: Request) => Promise<Response>>()
+// La sección de tokens pide su lista al montarse: se contesta aparte para no gastar las respuestas de cada test.
+const fetchGlobal = (peticion: Request) => {
+  const esLista = peticion.method === 'GET' && new URL(peticion.url).pathname === '/cuentas/tokens'
+  return esLista ? Promise.resolve(respuesta(200, [])) : fetchSimulado(peticion)
+}
 const MANANA = new Date(Date.now() + 86_400_000).toISOString()
 const ACTUAL = 'la contraseña de ahora'
 const NUEVA = 'una contraseña nueva larga'
@@ -47,7 +52,7 @@ beforeEach(() => {
   guardarCopiaLocal(localStorage, 'abc', { version: 1, nombre: 'x', documento: documentoNuevo('salon', 400, 330, 250), pendiente: false })
   localStorage.setItem(CLAVE_DUENO_COPIAS, 'ana@x.es')
   fetchSimulado.mockReset()
-  vi.stubGlobal('fetch', fetchSimulado)
+  vi.stubGlobal('fetch', fetchGlobal)
   reiniciarSesion()
   reiniciarAlmacen()
   conectarSesionConApi()
