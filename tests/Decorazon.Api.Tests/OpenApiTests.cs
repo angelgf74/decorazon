@@ -46,6 +46,9 @@ public class OpenApiTests(ApiSinBaseDeDatos api) : IClassFixture<ApiSinBaseDeDat
         Assert.False(PideBearer(rutas.GetProperty("/cuentas/contrasena/olvido").GetProperty("post")));
         // Con sesión o sin ella: el token viaja si lo hay, pero no se exige.
         Assert.False(PideBearer(rutas.GetProperty("/sugerencias").GetProperty("post")));
+        Assert.True(PideBearer(rutas.GetProperty("/cuentas/tokens").GetProperty("get")));
+        Assert.True(PideBearer(rutas.GetProperty("/cuentas/tokens").GetProperty("post")));
+        Assert.True(PideBearer(rutas.GetProperty("/cuentas/tokens/{id}").GetProperty("delete")));
     }
 
     [Fact]
@@ -100,7 +103,8 @@ public class OpenApiTests(ApiSinBaseDeDatos api) : IClassFixture<ApiSinBaseDeDat
                 "crearDiseno", "duplicarDiseno", "iniciarSesion", "listarDisenos", "obtenerDiseno",
                 "obtenerMiCuenta", "restablecerContrasena", "solicitarOlvidoDeContrasena", "solicitarRegistro",
                 "actualizarDiseno", "compartirDiseno", "dejarDeCompartirDiseno", "leerDisenoCompartido", "subirVistaPrevia", "leerVistaPrevia", "leerVistaPreviaDelDueno", "leerTarjeta", "leerVersionAnterior", "recuperarVersionAnterior",
-                "enviarSugerencia", "listarUsuarios"
+                "enviarSugerencia", "listarUsuarios",
+                "listarTokens", "crearToken", "revocarToken"
             }.Order(),
             ids.Order());
     }
@@ -122,6 +126,9 @@ public class OpenApiTests(ApiSinBaseDeDatos api) : IClassFixture<ApiSinBaseDeDat
     [InlineData("/sugerencias", "post", "400")]
     [InlineData("/sugerencias", "post", "429")]
     [InlineData("/sugerencias", "post", "502")]
+    [InlineData("/cuentas/tokens", "post", "400")]
+    [InlineData("/cuentas/tokens", "post", "429")]
+    [InlineData("/cuentas/tokens/{id}", "delete", "429")]
     public async Task Documento_DeclaraLos400YLos429QueDaLaApi(string ruta, string metodo, string codigo)
     {
         using var documento = await LeerDocumentoAsync();

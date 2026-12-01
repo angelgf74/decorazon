@@ -11,11 +11,14 @@ public static class CuentasEndpoints
 {
     public static void MapearEndpointsDeCuentas(this IEndpointRouteBuilder rutas)
     {
+        // La política va en cada endpoint y no en el grupo: las de grupo y endpoint se suman, y la de
+        // por defecto en el grupo cerraría a los tokens también la lectura.
         var grupo = rutas.MapGroup("/cuentas/yo")
-            .RequireAuthorization()
             .WithTags("Cuentas");
 
+        // En la lista blanca de los tokens personales: un programa puede saber de qué cuenta es.
         grupo.MapGet("", MiCuentaAsync)
+            .RequireAuthorization(Politicas.SesionOToken)
             .WithName("obtenerMiCuenta")
             .Produces<RespuestaDeMiCuenta>()
             .Produces(StatusCodes.Status401Unauthorized);
@@ -23,6 +26,7 @@ public static class CuentasEndpoints
         // Borrar la cuenta comprueba la contraseña: misma superficie que cambiarla,
         // y mismo cubo.
         grupo.MapDelete("", BorrarmeAsync)
+            .RequireAuthorization()
             .RequireRateLimiting(LimitesDePeticiones.CambioDeContrasena)
             .WithName("borrarMiCuenta")
             .Produces(StatusCodes.Status204NoContent)

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Decorazon.Contratos.Cuentas;
@@ -45,5 +46,23 @@ public static class CuentasDePrueba
             ?? throw new InvalidOperationException("No se pudo iniciar sesión con la cuenta de prueba.");
 
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", acceso.Token);
+    }
+
+    /// <summary>Crea un token personal con la sesión del cliente y devuelve su valor; falla el test si no responde 201.</summary>
+    public static async Task<string> CrearTokenAsync(HttpClient conSesion, int? dias = 90)
+    {
+        var respuesta = await conSesion.PostAsJsonAsync("/cuentas/tokens",
+            new PeticionDeToken { Nombre = "Token de prueba", DiasDeVigencia = dias, Contrasena = Contrasena });
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+
+        return (await respuesta.Content.ReadFromJsonAsync<RespuestaDeTokenCreado>())!.Token;
+    }
+
+    /// <summary>Un cliente que llama con el token personal en lugar de la sesión.</summary>
+    public static HttpClient ConToken(ApiConPostgresFixture api, string token)
+    {
+        var cliente = api.CreateClient();
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return cliente;
     }
 }

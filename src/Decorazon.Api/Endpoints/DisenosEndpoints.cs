@@ -35,8 +35,9 @@ public static class DisenosEndpoints
 
     public static void MapearEndpointsDeDisenos(this IEndpointRouteBuilder rutas)
     {
+        // En la lista blanca de los tokens personales: un programa puede gestionar los diseños.
         var grupo = rutas.MapGroup("/disenos")
-            .RequireAuthorization()
+            .RequireAuthorization(Politicas.SesionOToken)
             .WithTags("Disenos");
 
         grupo.MapGet("", ListarAsync)
