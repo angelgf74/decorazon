@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Decorazon.Aplicacion.Contrasenas;
 using Decorazon.Aplicacion.Tests.Dobles;
 using Decorazon.Dominio.Usuarios;
@@ -21,7 +22,7 @@ public class RestablecerContrasenaTests
     public RestablecerContrasenaTests() => _tokensPersonales = new RepositorioDeTokensPersonalesEnMemoria(_usuarios);
 
     private RestablecerContrasena CasoDeUso =>
-        new(_usuarios, _solicitudes, _tokensPersonales, _tokens, _hasheador, _reloj);
+        new(_usuarios, _solicitudes, _tokensPersonales, _tokens, _hasheador, _reloj, NullLogger<RestablecerContrasena>.Instance);
 
     private static string Enlace(string token) => $"https://decorazon.example/contrasena/nueva?token={token}";
 
@@ -196,20 +197,64 @@ public class RestablecerContrasenaTests
     }
 
     [Fact]
-    public async Task SiElGuardadoFalla_ConservaLosTokensPersonales()
+    public async Task SiElGuardadoFalla_LosTokensPersonalesSiguenAhiYSiguenValiendo()
     {
         var (usuario, token) = await PedirRestablecimiento();
-        await DarDeAltaToken(usuario);
+        var personal = await DarDeAltaToken(usuario);
         _usuarios.OtroSeAdelanta = true;
 
         await CasoDeUso.EjecutarAsync(token, ContrasenaNueva);
 
         Assert.Single(_tokensPersonales.Todos);
+        Assert.NotNull(await _tokensPersonales.BuscarVigentePorHashAsync(personal.HashDelToken, _reloj.Ahora));
+        Assert.Single(await _tokensPersonales.ListarPorUsuarioAsync(usuario.Id));
     }
 
-    private async Task DarDeAltaToken(Usuario usuario) =>
-        await _tokensPersonales.AnadirAsync(
-            TokenPersonal.Crear(usuario.Id, NombreDeToken.Crear("Mi script"), $"hash({Guid.NewGuid()})", _reloj.Ahora, 30));
+    /// <summary>
+    /// Quitar los tokens de la tabla es limpieza: si falla, la contraseña ya está restablecida y el enlace
+    /// gastado, así que se responde que salió bien (la de antes ya no vale).
+    /// </summary>
+    [Fact]
+    public async Task SiFallaElBorradoDeLosTokens_ElRestablecimientoSeMantiene()
+    {
+        var (usuario, token) = await PedirRestablecimiento();
+        var personal = await DarDeAltaToken(usuario);
+        _tokensPersonales.FallaAlBorrarTodos = true;
+
+        var resultado = await CasoDeUso.EjecutarAsync(token, ContrasenaNueva);
+
+        Assert.Equal(ResultadoDeRestablecerContrasena.Restablecida, resultado);
+        Assert.True(_hasheador.Verificar(ContrasenaNueva, usuario.HashDeContrasena));
+        Assert.True(_solicitudes.Todas.Single().EstaConsumida);
+        // Sigue en la tabla, pero ya no vale: lo borrará la limpieza.
+        Assert.Single(_tokensPersonales.Todos);
+        Assert.Null(await _tokensPersonales.BuscarVigentePorHashAsync(personal.HashDelToken, _reloj.Ahora));
+    }
+
+    /// <summary>Un token creado con la versión de credenciales de antes y guardado tras restablecer no vale.</summary>
+    [Fact]
+    public async Task UnTokenDeAntesDeRestablecerQueSeGuardaDespues_NoValeNiSeLista()
+    {
+        var (usuario, token) = await PedirRestablecimiento();
+        var tardio = TokenPersonal.Crear(
+            usuario.Id, NombreDeToken.Crear("Tardío"), "hash(tardio)", _reloj.Ahora, null, usuario.VersionDeCredenciales);
+
+        await CasoDeUso.EjecutarAsync(token, ContrasenaNueva);
+        Assert.True(await _tokensPersonales.AnadirAsync(tardio));
+
+        Assert.Null(await _tokensPersonales.BuscarVigentePorHashAsync(tardio.HashDelToken, _reloj.Ahora));
+        Assert.Empty(await _tokensPersonales.ListarPorUsuarioAsync(usuario.Id));
+    }
+
+    private async Task<TokenPersonal> DarDeAltaToken(Usuario usuario)
+    {
+        var personal = TokenPersonal.Crear(
+            usuario.Id, NombreDeToken.Crear("Mi script"), $"hash({Guid.NewGuid()})", _reloj.Ahora, 30,
+            usuario.VersionDeCredenciales);
+        await _tokensPersonales.AnadirAsync(personal);
+
+        return personal;
+    }
 
     private async Task<(Usuario Usuario, string Token)> PedirRestablecimiento(
         string correo = "alguien@ejemplo.com")

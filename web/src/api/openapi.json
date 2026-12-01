@@ -1750,6 +1750,7 @@
       "PeticionDeToken": {
         "required": [
           "nombre",
+          "diasDeVigencia",
           "contrasena"
         ],
         "type": "object",

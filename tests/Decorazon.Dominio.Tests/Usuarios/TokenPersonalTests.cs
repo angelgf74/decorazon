@@ -9,7 +9,7 @@ public class TokenPersonalTests
     private static readonly NombreDeToken Nombre = NombreDeToken.Crear("Mi script");
 
     private static TokenPersonal Crear(int? dias) =>
-        TokenPersonal.Crear(Guid.NewGuid(), Nombre, "hash-del-token", Momento, dias);
+        TokenPersonal.Crear(Guid.NewGuid(), Nombre, "hash-del-token", Momento, dias, versionDeCredenciales: 1);
 
     [Fact]
     public void Constantes()
@@ -50,7 +50,25 @@ public class TokenPersonalTests
     public void Crear_ConHashVacio_Lanza(string? hash)
     {
         Assert.ThrowsAny<ArgumentException>(() =>
-            TokenPersonal.Crear(Guid.NewGuid(), Nombre, hash!, Momento, 30));
+            TokenPersonal.Crear(Guid.NewGuid(), Nombre, hash!, Momento, 30, versionDeCredenciales: 1));
+    }
+
+    [Fact]
+    public void Crear_GuardaLaVersionDeCredencialesDelUsuario()
+    {
+        var token = TokenPersonal.Crear(Guid.NewGuid(), Nombre, "hash-del-token", Momento, 30, versionDeCredenciales: 3);
+
+        Assert.Equal(3, token.VersionDeCredenciales);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Crear_ConUnaVersionDeCredencialesMenorQueUno_Lanza(int version)
+    {
+        // Usuario.VersionDeCredenciales empieza en 1: un 0 no es de ninguna cuenta.
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            TokenPersonal.Crear(Guid.NewGuid(), Nombre, "hash-del-token", Momento, 30, versionDeCredenciales: version));
     }
 
     [Fact]

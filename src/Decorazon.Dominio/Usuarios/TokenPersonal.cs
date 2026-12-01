@@ -20,7 +20,8 @@ public sealed class TokenPersonal
         NombreDeToken nombre,
         string hashDelToken,
         DateTimeOffset fechaDeCreacion,
-        DateTimeOffset? fechaDeCaducidad)
+        DateTimeOffset? fechaDeCaducidad,
+        int versionDeCredenciales)
     {
         Id = id;
         UsuarioId = usuarioId;
@@ -28,6 +29,7 @@ public sealed class TokenPersonal
         HashDelToken = hashDelToken;
         FechaDeCreacion = fechaDeCreacion;
         FechaDeCaducidad = fechaDeCaducidad;
+        VersionDeCredenciales = versionDeCredenciales;
     }
 
     /// <summary>Constructor para EF Core.</summary>
@@ -54,6 +56,14 @@ public sealed class TokenPersonal
     /// <summary>Nula si nunca se ha usado. La actualiza la base con una sentencia directa.</summary>
     public DateTimeOffset? FechaDeUltimoUso { get; private set; }
 
+    /// <summary>
+    /// La <see cref="Usuario.VersionDeCredenciales"/> de la cuenta al crearlo. El token solo vale
+    /// mientras coincida con la del usuario: cambiar o restablecer la contraseña (o
+    /// <see cref="Usuario.InvalidarSesiones"/>) la sube y lo deja muerto en el mismo guardado,
+    /// igual que al JWT, aunque se cree a la vez que el cambio.
+    /// </summary>
+    public int VersionDeCredenciales { get; private set; }
+
     /// <summary>Vigencias admitidas: 30, 90 o 365 días, o sin caducidad (<c>null</c>).</summary>
     public static bool EsVigenciaAdmitida(int? dias) =>
         dias is null || VigenciasEnDias.Contains(dias.Value);
@@ -63,7 +73,8 @@ public sealed class TokenPersonal
         NombreDeToken nombre,
         string hashDelToken,
         DateTimeOffset ahora,
-        int? diasDeVigencia)
+        int? diasDeVigencia,
+        int versionDeCredenciales)
     {
         if (usuarioId == Guid.Empty)
         {
@@ -79,9 +90,13 @@ public sealed class TokenPersonal
                 $"Vigencia no admitida: {diasDeVigencia} días.", nameof(diasDeVigencia));
         }
 
+        // Usuario.VersionDeCredenciales empieza en 1: un 0 no coincidiría con ninguna cuenta.
+        ArgumentOutOfRangeException.ThrowIfLessThan(versionDeCredenciales, 1);
+
         DateTimeOffset? caducidad = diasDeVigencia is { } dias ? ahora.AddDays(dias) : null;
 
-        return new TokenPersonal(Guid.NewGuid(), usuarioId, nombre, hashDelToken, ahora, caducidad);
+        return new TokenPersonal(
+            Guid.NewGuid(), usuarioId, nombre, hashDelToken, ahora, caducidad, versionDeCredenciales);
     }
 
     public bool EstaVigente(DateTimeOffset ahora) =>

@@ -96,6 +96,25 @@ public class ListaBlancaDeTokensTests(ApiSinBaseDeDatos api) : IClassFixture<Api
             Assert.Empty(endpoint.Metadata.GetOrderedMetadata<IAuthorizationRequirementData>());
         });
 
+        Assert.All(endpoints, endpoint =>
+        {
+            var nombre = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName ?? endpoint.DisplayName;
+            var datos = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
+
+            // AllowAnonymous gana a cualquier política: dentro de un grupo cerrado, el endpoint
+            // figuraría abajo como cerrado y estaría abierto a todos, token incluido.
+            Assert.False(
+                datos.Any() && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null,
+                $"{nombre}: pide autorización y a la vez lleva AllowAnonymous.");
+
+            // Con Roles ya no se aplica la política por defecto (la que deja fuera los tokens), y con
+            // AuthenticationSchemes se autenticaría con otro esquema que el selector: este test solo
+            // sabe leer políticas con nombre.
+            Assert.All(datos, dato => Assert.True(
+                string.IsNullOrEmpty(dato.Roles) && string.IsNullOrEmpty(dato.AuthenticationSchemes),
+                $"{nombre}: Roles «{dato.Roles}», AuthenticationSchemes «{dato.AuthenticationSchemes}»."));
+        });
+
         var conAutorizacion = endpoints
             .Select(endpoint => new
             {

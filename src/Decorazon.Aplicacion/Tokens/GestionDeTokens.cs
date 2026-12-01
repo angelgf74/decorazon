@@ -67,7 +67,13 @@ public sealed class GestionDeTokens(
         }
 
         var valor = TokenPersonal.Prefijo + generador.GenerarToken();
-        var token = TokenPersonal.Crear(usuarioId, nombreValido, generador.Hashear(valor), reloj.Ahora, diasDeVigencia);
+
+        // La versión de credenciales es la del usuario con el que se ha comprobado la contraseña. Si
+        // la contraseña cambia entre esa lectura y el guardado, el token nace con la versión vieja y
+        // no vale nunca: no hace falta volver a leer la cuenta.
+        var token = TokenPersonal.Crear(
+            usuarioId, nombreValido, generador.Hashear(valor), reloj.Ahora, diasDeVigencia,
+            usuario.VersionDeCredenciales);
 
         // false: la cuenta se borró entretanto (o, con 256 bits, un hash repetido). No se guardó nada.
         if (!await tokens.AnadirAsync(token, cancelacion))

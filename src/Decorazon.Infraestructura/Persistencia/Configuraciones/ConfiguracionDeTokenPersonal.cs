@@ -58,5 +58,11 @@ public sealed class ConfiguracionDeTokenPersonal : IEntityTypeConfiguration<Toke
         // Nula si nunca se ha usado. Solo la escribe ApuntarUsoAsync, con un UPDATE directo.
         constructor.Property(token => token.FechaDeUltimoUso)
             .HasColumnName("fecha_de_ultimo_uso");
+
+        // La de usuarios.version_de_credenciales al crearlo: si ya no coincide, el token no vale.
+        // Sin valor por defecto en el modelo: siempre la pone TokenPersonal.Crear.
+        constructor.Property(token => token.VersionDeCredenciales)
+            .HasColumnName("version_de_credenciales")
+            .IsRequired();
     }
 }

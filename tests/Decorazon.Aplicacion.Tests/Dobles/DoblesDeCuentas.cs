@@ -15,8 +15,19 @@ public sealed class RelojFalso(DateTimeOffset inicio) : IReloj
 public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
 {
     private readonly List<Usuario> _usuarios = [];
+    private readonly Dictionary<Guid, int> _versionesGuardadas = [];
 
     public IReadOnlyList<Usuario> Todos => _usuarios;
+
+    /// <summary>
+    /// La versión de credenciales del último guardado que salió bien, o <c>null</c> si la cuenta no
+    /// existe. No es la del objeto: un caso de uso puede subirla y luego no poder guardar, y entonces
+    /// en la base sigue la de antes.
+    /// </summary>
+    public int? VersionGuardadaDe(Guid id) =>
+        _usuarios.Any(usuario => usuario.Id == id) && _versionesGuardadas.TryGetValue(id, out var version)
+            ? version
+            : null;
 
     public Task<Usuario?> BuscarPorCorreoAsync(CorreoElectronico correo, CancellationToken cancelacion = default) =>
         Task.FromResult(_usuarios.FirstOrDefault(usuario => usuario.Correo.Equals(correo)));
@@ -44,13 +55,14 @@ public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
         }
 
         _usuarios.Add(usuario);
+        _versionesGuardadas[usuario.Id] = usuario.VersionDeCredenciales;
         return Task.FromResult(true);
     }
 
-    /// <summary>Se dispara cuando un guardado de usuario sale bien: lo que iba en la misma transacción se confirma.</summary>
-    public event Action<Usuario>? Confirmado;
-
-    /// <summary>Los objetos son los mismos que guarda la lista: mutarlos ya los "persiste".</summary>
+    /// <summary>
+    /// Los objetos son los mismos que guarda la lista: mutarlos ya los "persiste", salvo la versión
+    /// de credenciales, que solo cuenta al guardar (<see cref="VersionGuardadaDe"/>).
+    /// </summary>
     public Task<bool> ActualizarAsync(Usuario usuario, CancellationToken cancelacion = default)
     {
         if (Adelantado())
@@ -58,7 +70,7 @@ public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
             return Task.FromResult(false);
         }
 
-        Confirmado?.Invoke(usuario);
+        _versionesGuardadas[usuario.Id] = usuario.VersionDeCredenciales;
         return Task.FromResult(true);
     }
 

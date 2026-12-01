@@ -70,19 +70,36 @@ public sealed class CambiarContrasena(
             viva.Invalidar(ahora);
         }
 
-        // Los tokens personales son accesos permanentes con la contraseña de llave: si se cambia
-        // porque otro la tenía, no pueden seguir sirviendo. Solo se marcan; los borra este mismo guardado.
-        await tokensPersonales.QuitarTodosDeUsuarioAsync(usuario.Id, cancelacion);
-
         // false: la cuenta se borró entre leerla y guardarla. Igual que si no existiera.
         if (!await usuarios.ActualizarAsync(usuario, cancelacion))
         {
             return ResultadoDeCambioDeContrasena.CredencialesIncorrectas;
         }
 
+        await BorrarTokensPersonalesAsync(usuario.Id, cancelacion);
+
         await AvisarAsync(usuario.Correo, cancelacion);
 
         return ResultadoDeCambioDeContrasena.Correcto;
+    }
+
+    /// <summary>
+    /// Los tokens personales son accesos permanentes con la contraseña de llave: si se cambia
+    /// porque otro la tenía, no pueden seguir sirviendo. Dejaron de valer en el guardado del
+    /// usuario (la versión de credenciales subió y ya no coincide con la suya); esto solo los
+    /// quita de la tabla. Por eso va después y su fallo no deshace nada: responder con un error
+    /// haría creer que la contraseña no cambió. Lo que quede lo borra la limpieza periódica.
+    /// </summary>
+    private async Task BorrarTokensPersonalesAsync(Guid usuarioId, CancellationToken cancelacion)
+    {
+        try
+        {
+            await tokensPersonales.BorrarTodosDeUsuarioAsync(usuarioId, cancelacion);
+        }
+        catch (Exception excepcion) when (excepcion is not OperationCanceledException)
+        {
+            registro.LogError(excepcion, "No se pudieron borrar los tokens personales tras un cambio de contraseña ya hecho.");
+        }
     }
 
     /// <summary>

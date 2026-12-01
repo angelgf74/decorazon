@@ -19,8 +19,19 @@ public sealed class RepositorioDeTokensPersonalesEfTests(PostgresFixture postgre
         string hash,
         DateTimeOffset? creado = null,
         int? dias = 90,
-        string nombre = "Mi script") =>
-        TokenPersonal.Crear(usuarioId, NombreDeToken.Crear(nombre), hash, creado ?? Ahora, dias);
+        string nombre = "Mi script",
+        int version = 1) =>
+        TokenPersonal.Crear(usuarioId, NombreDeToken.Crear(nombre), hash, creado ?? Ahora, dias, version);
+
+    /// <summary>Sube la versión de credenciales de la cuenta, como cambiar la contraseña, y la guarda.</summary>
+    private static async Task InvalidarSesionesAsync(string cadena, Guid usuarioId)
+    {
+        await using var contexto = PostgresFixture.Contexto(cadena);
+        var usuarios = new RepositorioDeUsuariosEf(contexto);
+        var usuario = (await usuarios.BuscarPorIdAsync(usuarioId))!;
+        usuario.InvalidarSesiones();
+        Assert.True(await usuarios.ActualizarAsync(usuario));
+    }
 
     private async Task<(string Cadena, Usuario Ana, Usuario Luis)> BaseConDosCuentasAsync()
     {
@@ -85,7 +96,32 @@ public sealed class RepositorioDeTokensPersonalesEfTests(PostgresFixture postgre
         Assert.Equal(Ahora, leido.FechaDeCreacion);
         Assert.Null(leido.FechaDeCaducidad);
         Assert.Null(leido.FechaDeUltimoUso);
+        Assert.Equal(1, leido.VersionDeCredenciales);
         Assert.Equal(Ahora.AddDays(88), listado[2].FechaDeCaducidad);
+    }
+
+    /// <summary>
+    /// Un token de credenciales anteriores ya no vale: no se lista (Mi cuenta y el tope de 10 no lo
+    /// ven) ni autentica, aunque siga en la tabla hasta que alguien lo borre.
+    /// </summary>
+    [Fact]
+    public async Task Ni_listar_ni_buscar_por_hash_devuelven_un_token_de_otra_version_de_credenciales()
+    {
+        var (cadena, ana, _) = await BaseConDosCuentasAsync();
+        await AnadirAsync(cadena, NuevoToken(ana.Id, "de-la-version-1", dias: null, nombre: "Viejo"));
+        await InvalidarSesionesAsync(cadena, ana.Id);
+        var actual = NuevoToken(ana.Id, "de-la-version-2", nombre: "Actual", version: 2);
+        await AnadirAsync(cadena, actual);
+
+        await using var lectura = PostgresFixture.Contexto(cadena);
+        var repositorio = new RepositorioDeTokensPersonalesEf(lectura);
+
+        Assert.Null(await repositorio.BuscarVigentePorHashAsync("de-la-version-1", Ahora));
+        Assert.Equal(
+            new AccesoConToken(actual.Id, ana.Id, "ana@example.com"),
+            await repositorio.BuscarVigentePorHashAsync("de-la-version-2", Ahora));
+        Assert.Equal(["Actual"], (await repositorio.ListarPorUsuarioAsync(ana.Id)).Select(token => token.Nombre.Valor));
+        Assert.Equal(2, await ContarAsync(cadena, ana.Id));
     }
 
     [Fact]
@@ -201,52 +237,31 @@ public sealed class RepositorioDeTokensPersonalesEfTests(PostgresFixture postgre
         Assert.Empty(contexto.ChangeTracker.Entries());
     }
 
-    // ------------------------------------------------------------ Quitar todos
+    // ------------------------------------------------------------ Borrar todos
 
     [Fact]
-    public async Task Quitar_todos_no_borra_nada_hasta_que_se_guarda_el_usuario_y_solo_borra_los_de_la_cuenta()
+    public async Task Borrar_todos_borra_al_momento_solo_los_de_la_cuenta_sin_rastrear_nada()
     {
         var (cadena, ana, luis) = await BaseConDosCuentasAsync();
         await AnadirAsync(cadena, NuevoToken(ana.Id, "h1"), NuevoToken(ana.Id, "h2"), NuevoToken(luis.Id, "h3"));
         await using var contexto = PostgresFixture.Contexto(cadena);
-        var usuarios = new RepositorioDeUsuariosEf(contexto);
-        var usuario = (await usuarios.BuscarPorIdAsync(ana.Id))!;
-        usuario.CambiarContrasena("hash nuevo", Ahora);
 
-        await new RepositorioDeTokensPersonalesEf(contexto).QuitarTodosDeUsuarioAsync(ana.Id);
-
-        Assert.Equal(2, await ContarAsync(cadena, ana.Id));
-
-        Assert.True(await usuarios.ActualizarAsync(usuario));
+        await new RepositorioDeTokensPersonalesEf(contexto).BorrarTodosDeUsuarioAsync(ana.Id);
 
         Assert.Equal(0, await ContarAsync(cadena, ana.Id));
         Assert.Equal(1, await ContarAsync(cadena, luis.Id));
+        Assert.Empty(contexto.ChangeTracker.Entries());
     }
 
     [Fact]
-    public async Task Si_el_guardado_del_usuario_falla_los_tokens_quitados_siguen_ahi()
+    public async Task Borrar_todos_de_una_cuenta_sin_tokens_no_falla()
     {
-        var (cadena, ana, _) = await BaseConDosCuentasAsync();
-        await AnadirAsync(cadena, NuevoToken(ana.Id, "h1"), NuevoToken(ana.Id, "h2"));
+        var (cadena, ana, luis) = await BaseConDosCuentasAsync();
+        await AnadirAsync(cadena, NuevoToken(luis.Id, "h1"));
+        await using var contexto = PostgresFixture.Contexto(cadena);
 
-        // Otro cambio de credenciales gana la carrera: el UPDATE del usuario no encuentra su
-        // versión y con él se deshace el borrado de los tokens, que va en la misma transacción.
-        var carrera = new CarreraAntesDeGuardar(async () =>
-        {
-            await using var otro = PostgresFixture.Contexto(cadena);
-            var delOtro = await otro.Usuarios.SingleAsync(usuario => usuario.Id == ana.Id);
-            delOtro.CambiarContrasena("hash del otro", Ahora);
-            await otro.SaveChangesAsync();
-        });
-        await using var contexto = PostgresFixture.Contexto(cadena, carrera);
-        var usuarios = new RepositorioDeUsuariosEf(contexto);
-        var usuario = (await usuarios.BuscarPorIdAsync(ana.Id))!;
-        usuario.CambiarContrasena("hash mío", Ahora);
-        await new RepositorioDeTokensPersonalesEf(contexto).QuitarTodosDeUsuarioAsync(ana.Id);
+        await new RepositorioDeTokensPersonalesEf(contexto).BorrarTodosDeUsuarioAsync(ana.Id);
 
-        Assert.False(await usuarios.ActualizarAsync(usuario));
-
-        Assert.True(carrera.Ocurrio);
-        Assert.Equal(2, await ContarAsync(cadena, ana.Id));
+        Assert.Equal(1, await ContarAsync(cadena, luis.Id));
     }
 }

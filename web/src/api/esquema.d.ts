@@ -403,7 +403,7 @@ export interface components {
         PeticionDeToken: {
             nombre: string;
             /** Format: int32 */
-            diasDeVigencia?: null | number;
+            diasDeVigencia: null | number;
             contrasena: string;
         };
         RespuestaDeDiseno: {

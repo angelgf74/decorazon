@@ -264,6 +264,27 @@ public class TokensPersonalesTests(ApiConRelojAjustable api) : IClassFixture<Api
         Assert.Empty(await ListarAsync(sesion));
     }
 
+    /// <summary>
+    /// Sin <c>diasDeVigencia</c> no se crea un token que no caduca: lo menos seguro tiene que pedirse a
+    /// propósito, con <c>null</c>. Es un 400 con mensaje, como el resto de peticiones que no valen.
+    /// </summary>
+    [Fact]
+    public async Task CrearSinDiasDeVigencia_Responde400ConMensaje_YNoCreaNada()
+    {
+        var sesion = await CuentasDePrueba.ConSesionAsync(api);
+        var json = JsonSerializer.Serialize(new { nombre = "Script", contrasena = CuentasDePrueba.Contrasena });
+
+        var respuesta = await sesion.PostAsync("/cuentas/tokens",
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        // Lo rechaza el JSON ([JsonRequired]) antes del endpoint: el mensaje es el genérico de PeticionesNoValidas.
+        Assert.Equal(
+            Endpoints.PeticionesNoValidas.MensajePorDefecto,
+            await AssertMensajeAsync(HttpStatusCode.BadRequest, respuesta));
+        Assert.Empty(await ListarAsync(sesion));
+        Assert.Equal(HttpStatusCode.OK, (await sesion.GetAsync("/cuentas/yo")).StatusCode);
+    }
+
     [Fact]
     public async Task ElUndecimo_Responde409()
     {
@@ -294,6 +315,27 @@ public class TokensPersonalesTests(ApiConRelojAjustable api) : IClassFixture<Api
             Nueva = "otra-contrasena-larga-y-distinta"
         });
         Assert.Equal(HttpStatusCode.NoContent, cambio.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/disenos")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RestablecerLaContrasenaPorOlvido_DejaElTokenSinValer()
+    {
+        var correo = $"token-{Guid.NewGuid():N}@ejemplo.com";
+        var sesion = await CuentasDePrueba.ConSesionAsync(api, correo, "Ana");
+        var cliente = CuentasDePrueba.ConToken(api, await CuentasDePrueba.CrearTokenAsync(sesion, dias: null));
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("/disenos")).StatusCode);
+
+        var anonimo = api.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await anonimo.PostAsJsonAsync("/cuentas/contrasena/olvido",
+            new PeticionDeOlvidoDeContrasena { Correo = correo })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anonimo.PostAsJsonAsync("/cuentas/contrasena/restablecer",
+            new PeticionDeRestablecerContrasena
+            {
+                Token = api.Correo.TokenDeContrasenaEnviadoA(correo),
+                Contrasena = "otra-contrasena-larga-y-distinta"
+            })).StatusCode);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/disenos")).StatusCode);
     }

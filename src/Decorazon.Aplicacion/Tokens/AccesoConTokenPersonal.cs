@@ -10,13 +10,14 @@ public sealed class AccesoConTokenPersonal(
     IReloj reloj)
 {
     /// <returns>
-    /// El acceso, o <c>null</c> si el valor no es un token personal o es desconocido,
-    /// caducado o de una cuenta borrada: los cuatro casos son un 401 y no se distinguen.
+    /// El acceso, o <c>null</c> si el valor no es un token personal o es desconocido, caducado,
+    /// de una cuenta borrada o de credenciales anteriores (se cambió la contraseña después de
+    /// crearlo): todos son un 401 y no se distinguen.
     /// </returns>
     public async Task<AccesoConToken?> AutenticarAsync(string valor, CancellationToken cancelacion = default)
     {
-        // Un JWT de sesión pasa por aquí antes de llegar a su validación: sin el prefijo
-        // no se gasta una consulta.
+        // En la API solo llega aquí lo que empieza por el prefijo (el selector manda el JWT a su
+        // propio esquema); se comprueba igual para no gastar una consulta en un valor que no lo es.
         if (valor is null || !valor.StartsWith(TokenPersonal.Prefijo, StringComparison.Ordinal))
         {
             return null;

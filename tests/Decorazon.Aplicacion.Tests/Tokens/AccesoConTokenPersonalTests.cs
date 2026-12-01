@@ -75,6 +75,18 @@ public class AccesoConTokenPersonalTests
         Assert.NotNull(await CasoDeUso.AutenticarAsync(valor));
     }
 
+    /// <summary>Como el JWT: si la cuenta cambió de credenciales después de crearlo, el token ya no vale.</summary>
+    [Fact]
+    public async Task TokenDeUnaVersionDeCredencialesAnterior_Null()
+    {
+        var (usuario, valor) = await DarDeAltaTokenAsync(null);
+        usuario.InvalidarSesiones();
+        await _usuarios.ActualizarAsync(usuario);
+
+        Assert.Null(await CasoDeUso.AutenticarAsync(valor));
+        Assert.Equal(0, _tokens.EscriturasDeUso);
+    }
+
     [Fact]
     public async Task DosUsosSeguidos_EscribenUnaSolaVez()
     {
@@ -107,7 +119,9 @@ public class AccesoConTokenPersonalTests
 
         var valor = TokenPersonal.Prefijo + _generador.GenerarToken();
         await _tokens.AnadirAsync(
-            TokenPersonal.Crear(usuario.Id, NombreDeToken.Crear("Mi script"), _generador.Hashear(valor), _reloj.Ahora, dias));
+            TokenPersonal.Crear(
+                usuario.Id, NombreDeToken.Crear("Mi script"), _generador.Hashear(valor), _reloj.Ahora, dias,
+                usuario.VersionDeCredenciales));
 
         return (usuario, valor);
     }

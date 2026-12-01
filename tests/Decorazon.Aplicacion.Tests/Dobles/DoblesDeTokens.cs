@@ -5,29 +5,16 @@ namespace Decorazon.Aplicacion.Tests.Dobles;
 
 /// <summary>
 /// Tokens en memoria con las reglas del puerto: el último uso solo se escribe si el anterior
-/// tiene 5 minutos o más, y <see cref="QuitarTodosDeUsuarioAsync"/> solo hace seguimiento: los
-/// tokens desaparecen cuando el <see cref="RepositorioDeUsuariosEnMemoria"/> confirma un guardado.
+/// tiene 5 minutos o más, y un token solo vale (y solo se lista) si su versión de credenciales es
+/// la que tiene guardada su cuenta en el <see cref="RepositorioDeUsuariosEnMemoria"/>.
 /// </summary>
-public sealed class RepositorioDeTokensPersonalesEnMemoria : IRepositorioDeTokensPersonales
+public sealed class RepositorioDeTokensPersonalesEnMemoria(RepositorioDeUsuariosEnMemoria usuarios)
+    : IRepositorioDeTokensPersonales
 {
     private static readonly TimeSpan MinimoEntreUsos = TimeSpan.FromMinutes(5);
 
-    private readonly RepositorioDeUsuariosEnMemoria _usuarios;
     private readonly List<TokenPersonal> _tokens = [];
     private readonly Dictionary<Guid, DateTimeOffset> _ultimoUso = [];
-    private readonly HashSet<Guid> _pendientesDeQuitar = [];
-
-    public RepositorioDeTokensPersonalesEnMemoria(RepositorioDeUsuariosEnMemoria usuarios)
-    {
-        _usuarios = usuarios;
-        _usuarios.Confirmado += usuario =>
-        {
-            if (_pendientesDeQuitar.Remove(usuario.Id))
-            {
-                _tokens.RemoveAll(token => token.UsuarioId == usuario.Id);
-            }
-        };
-    }
 
     public IReadOnlyList<TokenPersonal> Todos => _tokens;
 
@@ -37,6 +24,12 @@ public sealed class RepositorioDeTokensPersonalesEnMemoria : IRepositorioDeToken
     /// <summary>Cuántas búsquedas por hash se han hecho: permite afirmar que no se consultó.</summary>
     public int Busquedas { get; private set; }
 
+    /// <summary>
+    /// Si está a <c>true</c>, <see cref="BorrarTodosDeUsuarioAsync"/> revienta como una base caída.
+    /// Sirve para comprobar que el cambio de contraseña sobrevive a que falle ese borrado.
+    /// </summary>
+    public bool FallaAlBorrarTodos { get; set; }
+
     public DateTimeOffset? UltimoUsoDe(Guid tokenId) =>
         _ultimoUso.TryGetValue(tokenId, out var uso) ? uso : null;
 
@@ -44,13 +37,13 @@ public sealed class RepositorioDeTokensPersonalesEnMemoria : IRepositorioDeToken
         Guid usuarioId,
         CancellationToken cancelacion = default) =>
         Task.FromResult<IReadOnlyList<TokenPersonal>>(
-            _tokens.Where(token => token.UsuarioId == usuarioId)
+            _tokens.Where(token => token.UsuarioId == usuarioId && DeLaVersionGuardada(token))
                 .OrderByDescending(token => token.FechaDeCreacion)
                 .ToList());
 
     public Task<bool> AnadirAsync(TokenPersonal token, CancellationToken cancelacion = default)
     {
-        if (_usuarios.Todos.All(usuario => usuario.Id != token.UsuarioId)
+        if (usuarios.Todos.All(usuario => usuario.Id != token.UsuarioId)
             || _tokens.Any(existente => existente.HashDelToken == token.HashDelToken))
         {
             return Task.FromResult(false);
@@ -63,9 +56,14 @@ public sealed class RepositorioDeTokensPersonalesEnMemoria : IRepositorioDeToken
     public Task<bool> BorrarAsync(Guid usuarioId, Guid id, CancellationToken cancelacion = default) =>
         Task.FromResult(_tokens.RemoveAll(token => token.Id == id && token.UsuarioId == usuarioId) > 0);
 
-    public Task QuitarTodosDeUsuarioAsync(Guid usuarioId, CancellationToken cancelacion = default)
+    public Task BorrarTodosDeUsuarioAsync(Guid usuarioId, CancellationToken cancelacion = default)
     {
-        _pendientesDeQuitar.Add(usuarioId);
+        if (FallaAlBorrarTodos)
+        {
+            throw new InvalidOperationException("Fallo simulado al borrar los tokens.");
+        }
+
+        _tokens.RemoveAll(token => token.UsuarioId == usuarioId);
         return Task.CompletedTask;
     }
 
@@ -76,8 +74,9 @@ public sealed class RepositorioDeTokensPersonalesEnMemoria : IRepositorioDeToken
     {
         Busquedas++;
 
-        var token = _tokens.FirstOrDefault(t => t.HashDelToken == hash && t.EstaVigente(ahora));
-        var usuario = token is null ? null : _usuarios.Todos.FirstOrDefault(u => u.Id == token.UsuarioId);
+        var token = _tokens.FirstOrDefault(t =>
+            t.HashDelToken == hash && t.EstaVigente(ahora) && DeLaVersionGuardada(t));
+        var usuario = token is null ? null : usuarios.Todos.FirstOrDefault(u => u.Id == token.UsuarioId);
 
         return Task.FromResult(
             token is null || usuario is null
@@ -95,4 +94,7 @@ public sealed class RepositorioDeTokensPersonalesEnMemoria : IRepositorioDeToken
 
         return Task.CompletedTask;
     }
+
+    private bool DeLaVersionGuardada(TokenPersonal token) =>
+        token.VersionDeCredenciales == usuarios.VersionGuardadaDe(token.UsuarioId);
 }

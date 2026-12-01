@@ -287,6 +287,10 @@ namespace Decorazon.Infraestructura.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("usuario_id");
 
+                    b.Property<int>("VersionDeCredenciales")
+                        .HasColumnType("integer")
+                        .HasColumnName("version_de_credenciales");
+
                     b.HasKey("Id")
                         .HasName("pk_tokens_personales");
 

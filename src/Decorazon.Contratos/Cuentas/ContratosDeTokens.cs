@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Decorazon.Contratos.Cuentas;
 
@@ -12,7 +13,11 @@ public sealed class PeticionDeToken
     [Required(ErrorMessage = "Ponle un nombre al token.")]
     public string Nombre { get; set; } = string.Empty;
 
-    /// <summary>30, 90 o 365 días, o <c>null</c> para que no caduque.</summary>
+    /// <summary>
+    /// 30, 90 o 365 días, o <c>null</c> para que no caduque. Obligatorio aunque admita <c>null</c>:
+    /// sin él, el valor por defecto sería el menos seguro, un token que no caduca.
+    /// </summary>
+    [JsonRequired]
     public int? DiasDeVigencia { get; set; }
 
     [Required(ErrorMessage = "Escribe tu contraseña para confirmar.")]

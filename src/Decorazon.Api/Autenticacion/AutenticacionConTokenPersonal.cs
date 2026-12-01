@@ -44,10 +44,15 @@ public static class AutenticacionConTokenPersonal
 /// <c>email</c> y <c>tok</c> (el id del token), con los mismos tipos de claim que el JWT de sesión;
 /// nunca <c>admin</c>. Lo que puede hacer lo deciden las políticas (<c>Politicas</c>), no este manejador.
 /// </summary>
+/// <remarks>
+/// ASP.NET Core crea el manejador en cada petición con los servicios de la petición (lo registra como
+/// transitorio), así que puede recibir por el constructor el caso de uso, que es de alcance de petición.
+/// </remarks>
 public sealed class ManejadorDeTokenPersonal(
     IOptionsMonitor<AuthenticationSchemeOptions> opciones,
     ILoggerFactory registro,
-    UrlEncoder codificador)
+    UrlEncoder codificador,
+    AccesoConTokenPersonal accesoConToken)
     : AuthenticationHandler<AuthenticationSchemeOptions>(opciones, registro, codificador)
 {
     private const string Esquema = "Bearer ";
@@ -80,11 +85,9 @@ public sealed class ManejadorDeTokenPersonal(
             return AuthenticateResult.NoResult();
         }
 
-        // Resuelto en cada petición: el caso de uso es de alcance de petición, y el manejador no.
-        var acceso = await Context.RequestServices.GetRequiredService<AccesoConTokenPersonal>()
-            .AutenticarAsync(valor, Context.RequestAborted);
+        var acceso = await accesoConToken.AutenticarAsync(valor, Context.RequestAborted);
 
-        // Desconocido, caducado, revocado o de una cuenta borrada: no se distinguen.
+        // Desconocido, caducado, revocado, de una cuenta borrada o de credenciales anteriores: no se distinguen.
         if (acceso is null)
         {
             return AuthenticateResult.Fail("El token personal no vale.");

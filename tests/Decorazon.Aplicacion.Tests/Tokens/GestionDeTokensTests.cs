@@ -37,6 +37,19 @@ public class GestionDeTokensTests
     }
 
     [Fact]
+    public async Task Crear_LlevaLaVersionDeCredencialesDeLaCuenta()
+    {
+        var usuario = await DarDeAltaUsuario();
+        usuario.InvalidarSesiones();
+        await _usuarios.ActualizarAsync(usuario);
+
+        var resultado = await CasoDeUso.CrearAsync(usuario.Id, Contrasena, "Mi script", 90);
+
+        Assert.Equal(2, resultado.Token!.VersionDeCredenciales);
+        Assert.Single(await CasoDeUso.ListarAsync(usuario.Id));
+    }
+
+    [Fact]
     public async Task Crear_SinCaducidad_NoPoneFecha()
     {
         var usuario = await DarDeAltaUsuario();
@@ -102,6 +115,20 @@ public class GestionDeTokensTests
         Assert.Equal(TokenPersonal.MaximoPorUsuario, _tokens.Todos.Count);
     }
 
+    /// <summary>Los de credenciales anteriores ya no valen: no cuentan para el tope aunque sigan en la tabla.</summary>
+    [Fact]
+    public async Task ElTope_NoCuentaLosDeUnaVersionDeCredencialesAnterior()
+    {
+        var usuario = await DarDeAltaUsuario();
+        await LlenarHastaElTope(usuario);
+        usuario.InvalidarSesiones();
+        await _usuarios.ActualizarAsync(usuario);
+
+        var resultado = await CasoDeUso.CrearAsync(usuario.Id, Contrasena, "El primero de la versión nueva", 30);
+
+        Assert.Equal(EstadoDeCrearToken.Creado, resultado.Estado);
+    }
+
     [Fact]
     public async Task ElTopeEsPorCuenta()
     {
@@ -160,6 +187,17 @@ public class GestionDeTokensTests
         var lista = await CasoDeUso.ListarAsync(usuario.Id);
 
         Assert.Equal(["Nuevo", "Viejo"], lista.Select(token => token.Nombre.Valor));
+    }
+
+    [Fact]
+    public async Task Listar_NoDevuelveLosDeUnaVersionDeCredencialesAnterior()
+    {
+        var usuario = await DarDeAltaUsuario();
+        await CasoDeUso.CrearAsync(usuario.Id, Contrasena, "De antes", 30);
+        usuario.InvalidarSesiones();
+        await _usuarios.ActualizarAsync(usuario);
+
+        Assert.Empty(await CasoDeUso.ListarAsync(usuario.Id));
     }
 
     [Fact]
