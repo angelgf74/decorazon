@@ -31,7 +31,7 @@ export default function Confirmar({ abierto, mensaje, textoAceptar, textoCancela
       onCancel={(e) => { e.preventDefault(); if (!ocupado) alEscapar() }}
       onClose={alCerrar}
     >
-      <p>{mensaje}</p>
+      <p style={{ overflowWrap: 'anywhere' }}>{mensaje}</p>
       {children}
       <div className="confirmar__botones">
         {!soloAceptar && <button type="button" disabled={ocupado} onClick={alCancelar}>{textoCancelar}</button>}
