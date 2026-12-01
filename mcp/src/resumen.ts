@@ -48,7 +48,7 @@ export interface ResumenDeDiseno {
 
 const dosDecimales = (n: number) => Math.round(n * 100) / 100
 
-function paredes(planta: Punto[]): ResumenDePared[] {
+export function resumenDeParedes(planta: Punto[]): ResumenDePared[] {
   return planta.map((desde, i) => ({ pared: i, desde, hasta: planta[(i + 1) % planta.length], longitud: dosDecimales(longitudPared(planta, i)) }))
 }
 
@@ -82,7 +82,7 @@ export function resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): Resum
     tipoEstancia: abierto.tipoEstancia,
     abrirEnLaWeb: `${urlDeWeb}/disenos/${abierto.id}`,
     estancia: { alto: estancia.alto, grosorPared: estancia.grosorPared, colorParedes: estancia.colorParedes, colorSuelo: estancia.colorSuelo },
-    paredes: paredes(estancia.planta),
+    paredes: resumenDeParedes(estancia.planta),
     aberturas,
     estructura,
     elementos: elementos.map(resumenDeElemento),

@@ -2,30 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { apiSimulada } from '../pruebas/apiSimulada'
 import { clienteMcp } from '../pruebas/clienteMcp'
 
-const SOLO_LECTURA = ['mi_cuenta', 'listar_disenos', 'leer_diseno', 'exportar_diseno', 'buscar_en_catalogo', 'ver_tipo']
+const SOLO_LECTURA = ['mi_cuenta', 'listar_disenos', 'leer_diseno', 'exportar_diseno', 'buscar_en_catalogo', 'ver_tipo', 'detectar_conflictos']
 const CON_COORDENADAS = ['anadir_elemento', 'mover_elemento']
 
 describe('tools/list', () => {
-  it('trae las herramientas de cuenta, diseños, compartir, catálogo, elementos y sugerencias, cada una con su descripción', async () => {
+  it('trae las herramientas de cuenta, diseños, compartir, catálogo, elementos, estancia, conflictos y sugerencias, cada una con su descripción', async () => {
     const mcp = await clienteMcp(apiSimulada())
 
     const herramientas = await mcp.herramientas()
 
     expect(herramientas.map((h) => h.name).sort()).toEqual([
-      'anadir_elemento', 'borrar_diseno', 'buscar_en_catalogo', 'compartir_diseno', 'crear_diseno', 'dejar_de_compartir', 'duplicar_diseno',
-      'duplicar_elemento', 'editar_elemento', 'enviar_sugerencia', 'exportar_diseno', 'importar_diseno', 'leer_diseno', 'listar_disenos',
-      'mi_cuenta', 'mover_elemento', 'quitar_elementos', 'recuperar_version_anterior', 'renombrar_diseno', 'ver_tipo', 'voltear_elemento',
+      'anadir_abertura', 'anadir_elemento', 'anadir_estructura', 'borrar_diseno', 'buscar_en_catalogo', 'compartir_diseno', 'crear_diseno', 'dejar_de_compartir',
+      'detectar_conflictos', 'duplicar_diseno', 'duplicar_elemento', 'editar_abertura', 'editar_elemento', 'editar_estancia', 'editar_estructura', 'editar_planta',
+      'enviar_sugerencia', 'exportar_diseno', 'importar_diseno', 'leer_diseno', 'listar_disenos',
+      'mi_cuenta', 'mover_elemento', 'quitar_de_estancia', 'quitar_elementos', 'recuperar_version_anterior', 'renombrar_diseno', 'ver_tipo', 'voltear_elemento',
     ])
     for (const h of herramientas) expect(h.description?.length, h.name).toBeGreaterThan(20)
   })
 
-  it('las de solo lectura lo declaran, y borrar_diseno y quitar_elementos se declaran destructivas', async () => {
+  it('las de solo lectura lo declaran, y borrar_diseno, quitar_elementos y quitar_de_estancia se declaran destructivas', async () => {
     const mcp = await clienteMcp(apiSimulada())
 
     const herramientas = await mcp.herramientas()
 
     for (const h of herramientas) expect(h.annotations?.readOnlyHint === true, h.name).toBe(SOLO_LECTURA.includes(h.name))
-    for (const nombre of ['borrar_diseno', 'quitar_elementos']) {
+    for (const nombre of ['borrar_diseno', 'quitar_elementos', 'quitar_de_estancia']) {
       expect(herramientas.find((h) => h.name === nombre)!.annotations, nombre).toMatchObject({ destructiveHint: true })
     }
   })
@@ -36,7 +37,8 @@ describe('tools/list', () => {
     const herramientas = await mcp.herramientas()
     const anotaciones = (nombre: string) => herramientas.find((h) => h.name === nombre)!.annotations
 
-    for (const nombre of ['crear_diseno', 'importar_diseno', 'duplicar_diseno', 'compartir_diseno', 'enviar_sugerencia', 'renombrar_diseno']) {
+    for (const nombre of ['crear_diseno', 'importar_diseno', 'duplicar_diseno', 'compartir_diseno', 'enviar_sugerencia', 'renombrar_diseno',
+      'editar_estancia', 'editar_planta', 'anadir_abertura', 'editar_abertura', 'anadir_estructura', 'editar_estructura']) {
       expect(anotaciones(nombre), nombre).toMatchObject({ destructiveHint: false })
     }
     for (const nombre of ['borrar_diseno', 'dejar_de_compartir', 'recuperar_version_anterior']) {
@@ -52,6 +54,33 @@ describe('tools/list', () => {
       const descripcion = herramientas.find((h) => h.name === nombre)!.description!
       for (const frase of [/cm/, /x .*derecha/, /y .*abajo/, /centro/, /grados/, /agujas del reloj/, /frente/, /imán/]) expect(descripcion, nombre).toMatch(frase)
     }
+  })
+
+  it('las de la estancia dicen cm, ejes, que las paredes se numeran desde 0 como en leer_diseno y qué mide la posición de un hueco', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+
+    for (const nombre of ['editar_estancia', 'editar_planta', 'anadir_abertura', 'editar_abertura', 'anadir_estructura', 'editar_estructura']) {
+      const descripcion = herramientas.find((h) => h.name === nombre)!.description!
+      for (const frase of [/cm/, /x crece hacia la derecha e y hacia abajo/, /leer_diseno/]) expect(descripcion, nombre).toMatch(frase)
+    }
+    for (const nombre of ['editar_planta', 'anadir_abertura', 'editar_abertura', 'anadir_estructura', 'editar_estructura']) {
+      expect(herramientas.find((h) => h.name === nombre)!.description!, nombre).toMatch(/numeran desde 0/)
+    }
+    for (const nombre of ['anadir_abertura', 'editar_abertura', 'anadir_estructura', 'editar_estructura']) {
+      expect(herramientas.find((h) => h.name === nombre)!.description!, nombre).toMatch(/desde su extremo `desde` hasta el borde más cercano del hueco/)
+    }
+  })
+
+  it('editar_planta dice que partir_pared y quitar_vertice renumeran las paredes y que la respuesta trae las nuevas', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const planta = (await mcp.herramientas()).find((h) => h.name === 'editar_planta')!
+
+    expect(planta.description).toMatch(/RENUMERAN/)
+    expect(planta.description).toMatch(/`paredes` nuevas/)
+    expect(planta.inputSchema.required).toEqual(['disenoId', 'operacion'])
+    expect(planta.inputSchema.properties?.operacion).toMatchObject({ enum: ['cambiar_longitud', 'mover_vertice', 'partir_pared', 'quitar_vertice'] })
   })
 
   it('las que dan medidas, variantes o colores aconsejan llamar antes a ver_tipo', async () => {
