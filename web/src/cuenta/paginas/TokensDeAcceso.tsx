@@ -136,7 +136,7 @@ export function TokensDeAcceso() {
           ))}
         </ul>
       )}
-      {/* Siempre en la página: una región viva que aparece de golpe no siempre se anuncia. */}
+      {/* Siempre en la página (vacía, fuera del flujo por CSS pero en el árbol): una región viva que aparece de golpe no siempre se anuncia. */}
       <div role="status" className="tokens__estado">
         {creado !== null && <p className="cuenta__aviso">{t.valorAviso}</p>}
         {copiado && <p>{t.copiado}</p>}

@@ -41,7 +41,8 @@
 .tokens__datos { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1 1 10rem; font-size: 0.9rem; color: var(--gris); }
 .tokens__nombre { color: inherit; overflow-wrap: anywhere; }
 .tokens__datos .tokens__nombre { color: var(--tinta); font-size: 1rem; }
-.tokens__estado:empty { display: none; }
+/* Vacía sigue en el árbol de accesibilidad (una región viva debe existir antes de cambiar) y, fuera del flujo, no deja hueco en el gap. */
+.tokens__estado:empty { position: absolute; }
 .tokens__estado { display: flex; flex-direction: column; gap: 0.4rem; }
 .tokens__valor { display: flex; flex-direction: column; gap: 0.5rem; }
 .tokens__valor input { min-width: 0; font-family: ui-monospace, monospace; font-size: 0.85rem; }
