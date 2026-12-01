@@ -25,7 +25,7 @@ curl -H "Authorization: Bearer dcz_TU_TOKEN" https://decorazon-api.angelgf.com.e
 
 - **Puede** listar, crear, leer, guardar, duplicar y borrar tus diseños, recuperar su versión anterior, compartirlos o dejar de compartirlos, leer tu cuenta (`GET /cuentas/yo`) y enviar sugerencias.
 - **No puede** cambiar la contraseña, borrar la cuenta, administrar ni crear o revocar tokens: responde 403.
-- Revocado, caducado o mal copiado (basta un espacio al final), responde 401. Se revoca en la misma página, y cambiar o restablecer la contraseña revoca todos los de la cuenta.
+- Revocado, caducado o mal copiado, responde 401. Se revoca en la misma página, y cambiar o restablecer la contraseña revoca todos los de la cuenta.
 
 Las operaciones y sus cuerpos están en [`web/src/api/openapi.json`](web/src/api/openapi.json).
 
