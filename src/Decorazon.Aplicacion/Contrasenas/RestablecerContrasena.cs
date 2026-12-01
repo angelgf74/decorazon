@@ -10,6 +10,7 @@ namespace Decorazon.Aplicacion.Contrasenas;
 public sealed class RestablecerContrasena(
     IRepositorioDeUsuarios usuarios,
     IRepositorioDeSolicitudesDeContrasena solicitudes,
+    IRepositorioDeTokensPersonales tokensPersonales,
     IGeneradorDeTokens generadorDeTokens,
     IHasheadorDeContrasenas hasheador,
     IReloj reloj)
@@ -59,6 +60,9 @@ public sealed class RestablecerContrasena(
         {
             otra.Invalidar(ahora);
         }
+
+        // Y los tokens personales: se marcan aquí y los borra el mismo guardado de la contraseña.
+        await tokensPersonales.QuitarTodosDeUsuarioAsync(usuario.Id, cancelacion);
 
         // Con el adaptador de EF ambas entidades viven en el mismo contexto, así
         // que este guardado escribe también el consumo del token, en una sola

@@ -20,8 +20,12 @@ public class CambiarContrasenaTests
     private readonly HasheadorFalso _hasheador = new();
     private readonly RelojFalso _reloj = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
 
+    private readonly RepositorioDeTokensPersonalesEnMemoria _tokensPersonales;
+
+    public CambiarContrasenaTests() => _tokensPersonales = new RepositorioDeTokensPersonalesEnMemoria(_usuarios);
+
     private CambiarContrasena CasoDeUso =>
-        new(_usuarios, _solicitudes, _hasheador, _correo, _reloj, NullLogger<CambiarContrasena>.Instance);
+        new(_usuarios, _solicitudes, _tokensPersonales, _hasheador, _correo, _reloj, NullLogger<CambiarContrasena>.Instance);
 
     [Fact]
     public async Task ConLaActualCorrecta_CambiaLaContrasena()
@@ -152,6 +156,58 @@ public class CambiarContrasenaTests
 
         Assert.True(solicitud.EstaVigente(_reloj.Ahora));
     }
+
+    [Fact]
+    public async Task AlCambiar_LaCuentaSeQuedaSinTokensPersonales()
+    {
+        var usuario = await DarDeAltaUsuario();
+        await DarDeAltaToken(usuario);
+
+        await CasoDeUso.EjecutarAsync(usuario.Id, ContrasenaActual, ContrasenaNueva);
+
+        Assert.Empty(_tokensPersonales.Todos);
+    }
+
+    [Fact]
+    public async Task AlCambiar_NoTocaLosTokensDeOtraCuenta()
+    {
+        var usuario = await DarDeAltaUsuario();
+        var otra = Usuario.Crear(
+            CorreoElectronico.Crear("otra@ejemplo.com"), NombreDeUsuario.Crear("Berta"), "hash(x)", _reloj.Ahora);
+        await _usuarios.AnadirAsync(otra);
+        await DarDeAltaToken(otra);
+
+        await CasoDeUso.EjecutarAsync(usuario.Id, ContrasenaActual, ContrasenaNueva);
+
+        Assert.Single(_tokensPersonales.Todos);
+    }
+
+    [Fact]
+    public async Task ConLaActualIncorrecta_ConservaLosTokensPersonales()
+    {
+        var usuario = await DarDeAltaUsuario();
+        await DarDeAltaToken(usuario);
+
+        await CasoDeUso.EjecutarAsync(usuario.Id, "esta no es", ContrasenaNueva);
+
+        Assert.Single(_tokensPersonales.Todos);
+    }
+
+    [Fact]
+    public async Task SiElGuardadoFalla_ConservaLosTokensPersonales()
+    {
+        var usuario = await DarDeAltaUsuario();
+        await DarDeAltaToken(usuario);
+        _usuarios.OtroSeAdelanta = true;
+
+        await CasoDeUso.EjecutarAsync(usuario.Id, ContrasenaActual, ContrasenaNueva);
+
+        Assert.Single(_tokensPersonales.Todos);
+    }
+
+    private async Task DarDeAltaToken(Usuario usuario) =>
+        await _tokensPersonales.AnadirAsync(
+            TokenPersonal.Crear(usuario.Id, NombreDeToken.Crear("Mi script"), $"hash({Guid.NewGuid()})", _reloj.Ahora, 30));
 
     private async Task<Usuario> DarDeAltaUsuario()
     {

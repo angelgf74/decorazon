@@ -47,9 +47,20 @@ public sealed class RepositorioDeUsuariosEnMemoria : IRepositorioDeUsuarios
         return Task.FromResult(true);
     }
 
+    /// <summary>Se dispara cuando un guardado de usuario sale bien: lo que iba en la misma transacción se confirma.</summary>
+    public event Action<Usuario>? Confirmado;
+
     /// <summary>Los objetos son los mismos que guarda la lista: mutarlos ya los "persiste".</summary>
-    public Task<bool> ActualizarAsync(Usuario usuario, CancellationToken cancelacion = default) =>
-        Task.FromResult(!Adelantado());
+    public Task<bool> ActualizarAsync(Usuario usuario, CancellationToken cancelacion = default)
+    {
+        if (Adelantado())
+        {
+            return Task.FromResult(false);
+        }
+
+        Confirmado?.Invoke(usuario);
+        return Task.FromResult(true);
+    }
 
     private bool Adelantado()
     {

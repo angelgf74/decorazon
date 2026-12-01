@@ -16,8 +16,12 @@ public class RestablecerContrasenaTests
     private readonly HasheadorFalso _hasheador = new();
     private readonly RelojFalso _reloj = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
 
+    private readonly RepositorioDeTokensPersonalesEnMemoria _tokensPersonales;
+
+    public RestablecerContrasenaTests() => _tokensPersonales = new RepositorioDeTokensPersonalesEnMemoria(_usuarios);
+
     private RestablecerContrasena CasoDeUso =>
-        new(_usuarios, _solicitudes, _tokens, _hasheador, _reloj);
+        new(_usuarios, _solicitudes, _tokensPersonales, _tokens, _hasheador, _reloj);
 
     private static string Enlace(string token) => $"https://decorazon.example/contrasena/nueva?token={token}";
 
@@ -168,6 +172,44 @@ public class RestablecerContrasenaTests
             ResultadoDeRestablecerContrasena.EnlaceNoValido,
             await CasoDeUso.EjecutarAsync("otro-token", "otra frase distinta"));
     }
+
+    [Fact]
+    public async Task AlRestablecer_LaCuentaSeQuedaSinTokensPersonales()
+    {
+        var (usuario, token) = await PedirRestablecimiento();
+        await DarDeAltaToken(usuario);
+
+        await CasoDeUso.EjecutarAsync(token, ContrasenaNueva);
+
+        Assert.Empty(_tokensPersonales.Todos);
+    }
+
+    [Fact]
+    public async Task ConContrasenaNoValida_ConservaLosTokensPersonales()
+    {
+        var (usuario, token) = await PedirRestablecimiento();
+        await DarDeAltaToken(usuario);
+
+        await CasoDeUso.EjecutarAsync(token, "corta");
+
+        Assert.Single(_tokensPersonales.Todos);
+    }
+
+    [Fact]
+    public async Task SiElGuardadoFalla_ConservaLosTokensPersonales()
+    {
+        var (usuario, token) = await PedirRestablecimiento();
+        await DarDeAltaToken(usuario);
+        _usuarios.OtroSeAdelanta = true;
+
+        await CasoDeUso.EjecutarAsync(token, ContrasenaNueva);
+
+        Assert.Single(_tokensPersonales.Todos);
+    }
+
+    private async Task DarDeAltaToken(Usuario usuario) =>
+        await _tokensPersonales.AnadirAsync(
+            TokenPersonal.Crear(usuario.Id, NombreDeToken.Crear("Mi script"), $"hash({Guid.NewGuid()})", _reloj.Ahora, 30));
 
     private async Task<(Usuario Usuario, string Token)> PedirRestablecimiento(
         string correo = "alguien@ejemplo.com")

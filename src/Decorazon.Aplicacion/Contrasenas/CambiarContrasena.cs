@@ -27,6 +27,7 @@ public enum ResultadoDeCambioDeContrasena
 public sealed class CambiarContrasena(
     IRepositorioDeUsuarios usuarios,
     IRepositorioDeSolicitudesDeContrasena solicitudes,
+    IRepositorioDeTokensPersonales tokensPersonales,
     IHasheadorDeContrasenas hasheador,
     IEnviadorDeCorreo enviadorDeCorreo,
     IReloj reloj,
@@ -68,6 +69,10 @@ public sealed class CambiarContrasena(
         {
             viva.Invalidar(ahora);
         }
+
+        // Los tokens personales son accesos permanentes con la contraseña de llave: si se cambia
+        // porque otro la tenía, no pueden seguir sirviendo. Solo se marcan; los borra este mismo guardado.
+        await tokensPersonales.QuitarTodosDeUsuarioAsync(usuario.Id, cancelacion);
 
         // false: la cuenta se borró entre leerla y guardarla. Igual que si no existiera.
         if (!await usuarios.ActualizarAsync(usuario, cancelacion))
