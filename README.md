@@ -37,7 +37,7 @@ Con ese mismo token, un agente como Claude puede manejar tus diseños por el ser
 claude mcp add --transport http decorazon https://decorazon-mcp.angelgf.com.es/mcp --header "Authorization: Bearer dcz_TU_TOKEN"
 ```
 
-En Claude Desktop y claude.ai, un conector personalizado con esa dirección, la autenticación en «No sign in» y la cabecera `Authorization: Bearer dcz_TU_TOKEN` (o, si no admite esa cabecera, `x-api-key: dcz_TU_TOKEN`); en un plan Team o Enterprise la cabecera la comparten todos los miembros, así que no se usa con un token personal. Probado en Claude Desktop con `Authorization`; claude.ai usa el mismo conector y no se ha probado aparte. Mi cuenta enseña las mismas instrucciones. Las herramientas, cómo se arranca en local y cómo se publica: [`mcp/README.md`](mcp/README.md).
+En Claude Desktop y claude.ai, «Plugins» → «Añadir» → «Añadir conector personalizado», con esa dirección, la autenticación en «Sin inicio de sesión» (aunque «Iniciar sesión ahora» diga «Detectado») y el encabezado `authorization` con el valor `Bearer dcz_TU_TOKEN`; si sale «No se pudo conectar», se quita y se vuelve a añadir. En un plan Team o Enterprise la cabecera la comparten todos los miembros, así que no se usa con un token personal. Probado en los dos. Mi cuenta enseña los mismos pasos. Las herramientas, cómo se arranca en local y cómo se publica: [`mcp/README.md`](mcp/README.md).
 
 ## Stack
 

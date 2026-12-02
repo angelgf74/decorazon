@@ -306,22 +306,31 @@ describe('TokensDeAcceso', () => {
       expect(screen.getByText(comandoCon('<token>'))).toBeInTheDocument()
       // Copiado tal cual, el hueco daría de alta un servidor que no autentica: no se ofrece copiarlo.
       expect(screen.queryByRole('button', { name: 'Copiar el comando' })).toBeNull()
-      expect(screen.getByText(/Claude Desktop y claude\.ai/)).toHaveTextContent(`${MCP}/mcp`)
+      expect(screen.getByText(/^Nombre: decorazon/)).toHaveTextContent(`URL: ${MCP}/mcp.`)
       expect(screen.getByText(/trátalo como una contraseña/)).toBeInTheDocument()
       expect(screen.getByText(/genera uno nuevo y vuelve a configurar el agente/)).toBeInTheDocument()
     })
 
-    // Lo que dice la página de soporte de los conectores personalizados: sin inicio de sesión (si no, intenta OAuth), una
-    // cabecera de una lista aprobada (x-api-key, por si Authorization no lo está) y, en Team y Enterprise, una cabecera
-    // compartida por todos los miembros.
-    it('para Claude Desktop y claude.ai dice «No sign in», la alternativa x-api-key y que en un plan de equipo no se use', async () => {
+    // Los pasos con los nombres de la interfaz de Claude, probados el 2 dic 2026: el diálogo marca «Detectado» en «Iniciar
+    // sesión ahora» (el servidor da 401 sin token) y hay que elegir «Sin inicio de sesión»; el encabezado se elige de una
+    // lista y su valor lleva «Bearer». En Team y Enterprise, la cabecera la comparten todos los miembros.
+    it('para Claude Desktop y claude.ai da los pasos del conector, qué hacer si no conecta y que en un plan de equipo no se use', async () => {
       vi.stubEnv('VITE_MCP_URL', MCP)
       listado()
       render(<TokensDeAcceso />)
       await screen.findByText('Aún no has generado ningún token.')
-      const desktop = screen.getByText(/Claude Desktop y claude\.ai/)
-      expect(desktop).toHaveTextContent('«No sign in»')
-      expect(desktop).toHaveTextContent('«x-api-key» con el token solo, sin «Bearer»')
+      expect(screen.getByText(/Claude Desktop o claude\.ai/)).toHaveTextContent('«Plugins» y elige «Añadir» → «Añadir conector personalizado»')
+      const pasos = screen.getByText(/^Nombre: decorazon/).closest('ol')
+      expect(pasos).not.toBeNull()
+      expect(within(pasos!).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+        `Nombre: decorazon. URL: ${MCP}/mcp.`,
+        'Autenticación: «Sin inicio de sesión». Aunque «Iniciar sesión ahora» diga «Detectado», Decorazon no lo usa.',
+        'Encabezados de solicitud: elige «authorization» y escribe «Bearer», un espacio y tu token.',
+        'Pulsa «Añadir» y después «Conectar».',
+      ])
+      expect(screen.getByText(/No se pudo conectar/)).toHaveTextContent('quita el conector y vuelve a añadirlo')
+      // La alternativa x-api-key solo está en mcp/README.md: el desplegable de Claude ofrece authorization.
+      expect(screen.queryByText(/x-api-key/)).toBeNull()
       expect(screen.getByText(/Team y Enterprise/)).toHaveTextContent('todos los miembros que lo usan entran con ella')
       expect(screen.getByText(/trátalo como una contraseña/)).toHaveTextContent('queda en el historial de la terminal y en la configuración de Claude Code')
     })

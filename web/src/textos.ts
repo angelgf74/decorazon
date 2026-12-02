@@ -518,8 +518,15 @@ export const textos = {
         sustituirHueco: 'Cambia <token> por tu token. Si generas uno, el comando lo llevará ya puesto.',
         copiar: 'Copiar el comando',
         copiado: 'Comando copiado',
-        claudeDesktop: (direccion: string) =>
-          `En Claude Desktop y claude.ai, añade un conector personalizado con la dirección ${direccion}/mcp, la autenticación en «No sign in» (si no, intentará entrar con OAuth) y la cabecera de petición «Authorization» con el valor «Bearer <token>». Si no admite esa cabecera, usa «x-api-key» con el token solo, sin «Bearer».`,
+        claudeDesktop: 'En Claude Desktop o claude.ai, abre «Plugins» y elige «Añadir» → «Añadir conector personalizado»:',
+        /** Con los nombres de la interfaz en español de Claude (probado el 2 dic 2026). */
+        pasosDesktop: (direccion: string) => [
+          `Nombre: decorazon. URL: ${direccion}/mcp.`,
+          'Autenticación: «Sin inicio de sesión». Aunque «Iniciar sesión ahora» diga «Detectado», Decorazon no lo usa.',
+          'Encabezados de solicitud: elige «authorization» y escribe «Bearer», un espacio y tu token.',
+          'Pulsa «Añadir» y después «Conectar».',
+        ],
+        noConecta: 'Si sale «No se pudo conectar», quita el conector y vuelve a añadirlo: el valor guardado no se puede ver ni corregir.',
         conectorDeEquipo: 'En los planes Team y Enterprise, la cabecera del conector la pone un Owner y todos los miembros que lo usan entran con ella: con tu token, entrarían en tus diseños. No lo uses así.',
         avisoToken: 'Quien tenga el token puede ver y cambiar tus diseños: trátalo como una contraseña y, si se filtra, revócalo. El comando de Claude Code lo lleva: queda en el historial de la terminal y en la configuración de Claude Code.',
         avisoContrasena: 'Si cambias o restableces tu contraseña, los tokens dejan de valer: genera uno nuevo y vuelve a configurar el agente.',

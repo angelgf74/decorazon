@@ -255,7 +255,12 @@ export function TokensDeAcceso() {
               <p className="cuenta__ayuda">{c.sustituirHueco}</p>
             )}
           </div>
-          <p style={{ overflowWrap: 'anywhere' }}>{c.claudeDesktop(direccion)}</p>
+          <p>{c.claudeDesktop}</p>
+          {/* Estilo en línea: el CSS de arranque está en su tope. */}
+          <ol style={{ margin: 0, paddingLeft: '1.25rem', overflowWrap: 'anywhere' }}>
+            {c.pasosDesktop(direccion).map((paso) => <li key={paso}>{paso}</li>)}
+          </ol>
+          <p className="cuenta__ayuda">{c.noConecta}</p>
           <p className="cuenta__ayuda">{c.conectorDeEquipo}</p>
           <p className="cuenta__ayuda">{c.avisoToken}</p>
           <p className="cuenta__ayuda">{c.avisoContrasena}</p>
