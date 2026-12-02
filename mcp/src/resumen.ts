@@ -18,6 +18,8 @@ export interface ResumenDeElemento {
   tipo: string
   /** El que enseña el editor: el propio, el del producto o el del tipo. */
   nombre: string
+  /** Solo si tiene nombre propio. Para devolverle el nombre que tenía: `nombre: nombrePropio ?? ""` ("" lo quita). */
+  nombrePropio?: string
   /** Centro del mueble. */
   posicion: Punto
   rotacion: number
@@ -62,6 +64,7 @@ export function resumenDeElemento(e: Elemento): ResumenDeElemento {
   const { origen } = e
   return {
     id: e.id, tipo: e.tipo, nombre: nombreDeElemento(catalogoBase.get(e.tipo), e),
+    ...(e.nombre !== undefined && { nombrePropio: e.nombre }),
     posicion: e.posicion, rotacion: e.rotacion, medidas: e.medidas, alturaSuelo: e.alturaSuelo,
     variantes: e.variantes, colores: e.colores, bloqueado: e.bloqueado === true,
     ...(e.materiales && { materiales: e.materiales }),

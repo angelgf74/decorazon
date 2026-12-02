@@ -80,6 +80,34 @@ describe('leer_diseno', () => {
   })
 })
 
+describe('un diseño con demasiados elementos', () => {
+  const DEMASIADOS = 'Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.'
+  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 1501 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
+
+  it.each([
+    ['leer_diseno', (id: string) => ({ id })],
+    ['anadir_elemento', (id: string) => ({ disenoId: id, tipo: 'silla', x: 100, y: 100 })],
+    ['detectar_conflictos', (id: string) => ({ disenoId: id })],
+  ])('%s responde que lo abra en la web, y no guarda nada', async (herramienta, argumentos) => {
+    const { sim, mcp, id } = await preparar({ contenido: enorme() })
+
+    const r = await mcp.llamar(herramienta, argumentos(id))
+
+    expect(r).toMatchObject({ isError: true, texto: DEMASIADOS })
+    expect(delaHerramienta(sim)).toEqual([`GET /disenos/${id}`])
+  })
+
+  it('importar_diseno lo rechaza antes de crearlo: no se podría abrir desde aquí', async () => {
+    const { sim, mcp } = await preparar()
+
+    const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: comoSeGuarda(enorme()) })
+
+    expect(r).toMatchObject({ isError: true, texto: 'El documento tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500): impórtalo en la web.' })
+    expect(delaHerramienta(sim)).toEqual([])
+    expect(sim.disenos.size).toBe(1)
+  })
+})
+
 describe('crear_diseno', () => {
   it('guarda lo que da documentoNuevo y devuelve el resumen del diseño creado', async () => {
     const { sim, mcp } = await preparar()

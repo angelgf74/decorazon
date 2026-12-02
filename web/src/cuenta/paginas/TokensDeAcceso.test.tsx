@@ -311,6 +311,21 @@ describe('TokensDeAcceso', () => {
       expect(screen.getByText(/genera uno nuevo y vuelve a configurar el agente/)).toBeInTheDocument()
     })
 
+    // Lo que dice la página de soporte de los conectores personalizados: sin inicio de sesión (si no, intenta OAuth), una
+    // cabecera de una lista aprobada (x-api-key, por si Authorization no lo está) y, en Team y Enterprise, una cabecera
+    // compartida por todos los miembros.
+    it('para Claude Desktop y claude.ai dice «No sign in», la alternativa x-api-key y que en un plan de equipo no se use', async () => {
+      vi.stubEnv('VITE_MCP_URL', MCP)
+      listado()
+      render(<TokensDeAcceso />)
+      await screen.findByText('Aún no has generado ningún token.')
+      const desktop = screen.getByText(/Claude Desktop y claude\.ai/)
+      expect(desktop).toHaveTextContent('«No sign in»')
+      expect(desktop).toHaveTextContent('«x-api-key» con el token solo, sin «Bearer»')
+      expect(screen.getByText(/Team y Enterprise/)).toHaveTextContent('todos los miembros que lo usan entran con ella')
+      expect(screen.getByText(/trátalo como una contraseña/)).toHaveTextContent('queda en el historial de la terminal y en la configuración de Claude Code')
+    })
+
     it('una dirección acabada en / no duplica la barra', async () => {
       vi.stubEnv('VITE_MCP_URL', `${MCP}/`)
       listado()

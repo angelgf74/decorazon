@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
+import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import { abrirDiseno, editar, type Cambio } from './diseno'
 import { apiSimulada, disenoSimulado, mensaje } from './pruebas/apiSimulada'
@@ -55,6 +55,27 @@ describe('abrirDiseno', () => {
     const error = await errorDe(abrirDiseno(api, crypto.randomUUID()))
 
     expect(error.message).toBe('No existe ese diseño.')
+  })
+
+  // Detectar conflictos tarda segundos con miles de muebles, con CPU síncrona en un proceso que atiende a todos.
+  it('un diseño con más de 1500 elementos no se abre, y lo dice antes de validarlo', async () => {
+    const base = documentoNuevo('salon', 400, 300, 250)
+    // Ni siquiera son elementos válidos: si se validara antes, diría que el formato no vale.
+    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 1501 }, () => ({})) } })
+
+    const error = await errorDe(abrirDiseno(api, id))
+
+    expect(error.message).toBe('Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.')
+  })
+
+  it('con 1500 elementos sí se abre', async () => {
+    const base = documentoNuevo('salon', 400, 300, 250)
+    const sofas = Array.from({ length: 1500 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
+    const { api, id } = preparar({ contenido: { ...base, elementos: sofas } })
+
+    const abierto = await abrirDiseno(api, id)
+
+    expect(abierto.documento.elementos).toHaveLength(1500)
   })
 
   it('si lo guardado no valida, lo dice sin volcar el documento', async () => {
@@ -266,8 +287,8 @@ describe('editar', () => {
     expect(sim.disenos.get(id)!.version).toBe(7)
   })
 
-  const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha respondido a tiempo o se ha cortado la conexión. '
-    + 'Lee el diseño antes de repetirlo, para no hacerlo dos veces.'
+  const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha respondido a tiempo, se ha cortado la conexión '
+    + 'o ha respondido con un error del servidor. Lee el diseño antes de repetirlo, para no hacerlo dos veces.'
 
   it('si el PUT no responde a tiempo, dice que no se sabe si se ha guardado y no lo repite', async () => {
     const { id, sim } = preparar()
@@ -280,6 +301,27 @@ describe('editar', () => {
     expect(error.message).toBe(NO_SE_SABE)
     expect(error.cause).toBeInstanceOf(Error)
     expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  // nginx o Cloudflare responden 502, 503 o 504 si la API tarda o se cae a medias, y la API pudo guardarlo; un 500 de la
+  // API también puede llegar después de guardar. Repetir a ciegas, en anadir_elemento, pondría dos muebles.
+  it.each([500, 502, 503, 504])('si el PUT recibe un %i, dice que no se sabe si se ha guardado y no lo repite', async (estado) => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', new Response('<html><body>Bad Gateway</body></html>', { status: estado, headers: { 'Content-Type': 'text/html' } }))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe(NO_SE_SABE)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  it('un 4xx del PUT es un fallo limpio, con el mensaje de la API', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', mensaje('El diseño ocupa demasiado: el máximo es 1 MB.', 400))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe('El diseño ocupa demasiado: el máximo es 1 MB.')
   })
 
   it('si se corta la conexión en el PUT, dice lo mismo', async () => {

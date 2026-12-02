@@ -1,9 +1,10 @@
 # Servidor MCP de Decorazon
 
-Un servidor [MCP](https://modelcontextprotocol.io) remoto, por HTTP, con el que un agente (Claude Code, Claude Desktop, claude.ai) maneja los diseños de una cuenta de Decorazon: listarlos, crearlos, amueblarlos, revisar los avisos y compartirlos. Se publica en `https://decorazon-mcp.angelgf.com.es/mcp`.
+Un servidor [MCP](https://modelcontextprotocol.io) remoto, por HTTP, con el que un agente (Claude Code, Claude Desktop, claude.ai) maneja los diseños de una cuenta de Decorazon: listarlos, crearlos, amueblarlos, revisar los avisos y compartirlos. Se publica en `https://decorazon-mcp.angelgf.com.es/mcp`; la conexión desde Claude Code y desde Claude Desktop está pendiente de probar a mano con el servidor publicado (ver «Conectar un agente»).
 
-- **Se autentica con un token personal** (`dcz_…`) que la persona genera en Mi cuenta → Tokens de acceso. Cada petición lo trae en `Authorization: Bearer dcz_…`; el servidor llama a la API de Decorazon con él, así que puede lo mismo que el token y nada más.
-- **No guarda nada**: ni tokens ni diseños. Cada petición crea su propio `McpServer`, con un cliente de la API ligado a su token, y lo descarta al responder. En el log solo escribe el método, la herramienta, el estado y la duración; nunca el token.
+- **Se autentica con un token personal** (`dcz_…`) que la persona genera en Mi cuenta → Tokens de acceso. Cada petición lo trae en `Authorization: Bearer dcz_…` o, si no viene `Authorization`, en `x-api-key: dcz_…` (el token solo, sin «Bearer»); si vienen las dos, manda `Authorization`. El servidor llama a la API de Decorazon con él, así que puede lo mismo que el token y nada más.
+- **No guarda nada**: ni tokens ni diseños. Cada petición crea su propio `McpServer`, con un cliente de la API ligado a su token, y lo descarta al responder. En el log escribe una línea por petición: el método, la ruta, el método MCP y la herramienta, el estado, el motivo si la rechaza (`metodo`, `host`, `origin` con el host del `Origin`, `sin-token`, `token-mal-formado`, `token-rechazado`, `api-caida`, `lote`) y la duración. Las rutas que no existen también dejan línea (recortada a 80 caracteres y solo con caracteres seguros); `/salud`, no. Nunca el token ni cabeceras completas.
+- **Límites para no dejar a nadie sin atender** (un solo proceso, y detectar conflictos es CPU síncrona): no admite lotes JSON-RPC (400, `-32600`) y no abre ni importa un diseño de más de 1500 muebles (`MAXIMO_DE_ELEMENTOS`): ese se maneja en la web.
 - **Edita con el núcleo del editor** (`web/src/nucleo`, importado sin copiarlo): cada herramienta que cambia un diseño lo lee, aplica la operación, valida lo que se va a guardar y lo guarda con `If-Match`; ante un 412 lo vuelve a leer y repite una vez.
 - Un solo endpoint, `POST /mcp` (Streamable HTTP con respuestas JSON, sin sesiones ni SSE), y `GET /salud`.
 
@@ -35,6 +36,7 @@ Se registran en `src/herramientas/` (`indice.ts` las junta) y `indice.test.ts` v
 | `DECORAZON_API_URL` | `https://decorazon-api.angelgf.com.es` | La API a la que llama, por su dominio público |
 | `DECORAZON_WEB_URL` | `https://decorazon.angelgf.com.es` | La web, para las direcciones «abrir en la web» y los enlaces compartidos |
 | `DECORAZON_MCP_HOSTS` | `decorazon-mcp.angelgf.com.es,localhost,127.0.0.1` | Valores de `Host` admitidos, separados por comas (sin puerto) |
+| `DECORAZON_MCP_ORIGENES` | (vacía) | Valores de `Origin` admitidos, separados por comas (`https://claude.ai`: esquema, host y puerto). Sin `Origin`, la petición pasa; con uno que no está en la lista, 403, y el log apunta su host |
 
 ## En local
 
@@ -71,11 +73,11 @@ Hace falta un token de Mi cuenta → Tokens de acceso. Da acceso a los diseños 
   claude mcp add --transport http decorazon https://decorazon-mcp.angelgf.com.es/mcp --header "Authorization: Bearer <token>"
   ```
 
-  Después, `/mcp` dentro de Claude Code enseña si está conectado.
+  Después, `/mcp` dentro de Claude Code enseña si está conectado. El comando lleva el token: queda en el historial de la terminal y en la configuración de Claude Code.
 
-- **Claude Desktop y claude.ai:** un conector personalizado con la dirección `https://decorazon-mcp.angelgf.com.es/mcp` y la cabecera de petición `Authorization` con el valor `Bearer <token>`.
+- **Claude Desktop y claude.ai:** un conector personalizado con la dirección `https://decorazon-mcp.angelgf.com.es/mcp`, la autenticación en «No sign in» (con la cabecera como única credencial; si no, el cliente intenta OAuth) y la cabecera de petición `Authorization` con el valor `Bearer <token>`. La página de soporte dice que los nombres de cabecera fuera de una lista aprobada dan error al añadirlos y no se sabe si `Authorization` está: si falla, `x-api-key` con el token solo, sin «Bearer», que el servidor también acepta. En los planes Team y Enterprise la cabecera la pone un Owner y **todos los miembros que usan el conector entran con esa misma credencial**: con un token personal, todos entrarían en los diseños de esa persona. No se usa así.
 
-  > **Pendiente de probar con el servidor publicado.** Está escrito a partir de la página de soporte de los conectores personalizados, no comprobado a mano. Si el cliente no admite la cabecera, o Cloudflare rechaza las peticiones que llegan desde la nube de Anthropic, la alternativa es el puente local `mcp-remote`. Tras probarlo hay que corregir aquí y en la web (`textos.cuenta.tokens.conectar`).
+  > **Pendiente de probar con el servidor publicado.** Está escrito a partir de la página de soporte de los conectores personalizados, no comprobado a mano. En la prueba hay que mirar en el log (`srv logs api` desde `mcp/`): qué cabecera llega (`sin-token` o `token-mal-formado` si no llega la que se puso), si llega una cabecera `Origin` (la línea dice `origin` y su host; si es la del cliente, se admite con `DECORAZON_MCP_ORIGENES`) y si llegan peticiones a `/.well-known/oauth-…` (el cliente está intentando OAuth). Si el cliente no admite ninguna de las dos cabeceras, o Cloudflare rechaza las peticiones que llegan desde la nube de Anthropic, la alternativa es el puente local `mcp-remote`. Tras probarlo hay que corregir aquí y en la web (`textos.cuenta.tokens.conectar`).
 
 La web enseña estas instrucciones en Mi cuenta («Cómo conectar un agente», en `TokensDeAcceso.tsx`) con la dirección de `VITE_MCP_URL`; con un token recién creado a la vista, el comando de Claude Code ya lo lleva puesto.
 
@@ -94,3 +96,5 @@ srv logs api
 No tiene base de datos ni secretos. `srv` copia a `api/` los ficheros versionados de `mcp/` y después ejecuta el paso `desplegar/construir.mjs`, que, a partir del commit (`git archive HEAD` de `mcp/`, `web/src/nucleo` y `web/src/textos.ts`, en una carpeta temporal), hace `npm ci` y `npm run build` y deja en `api/` solo `servidor.mjs`, un `package.json` sin dependencias y su `package-lock.json`. Antes comprueba que `npm ci --omit=dev` funciona con ese par y que `node servidor.mjs` arranca y responde 200 en `/salud` (con el Node de quien publica; el servidor tiene Node 22). En el servidor, `srv` hace `npm ci --omit=dev` y arranca `node servidor.mjs` con `PORT`, `HOST=127.0.0.1` y `NODE_ENV=production`; nginx admite cuerpos de hasta 2 MB (`tamanoMaximo`, como la API), porque `importar_diseno` lleva el diseño entero, que puede pesar 1 MB. Para probar el paso sin `srv`: `SRV_PAQUETE=<carpeta temporal> node desplegar/construir.mjs` desde `mcp/`.
 
 Tras publicar: `https://decorazon-mcp.angelgf.com.es/salud` responde `{"estado":"ok"}`.
+
+El paquete lleva dentro el núcleo (`web/src/nucleo` y `web/src/textos.ts`) del commit con el que se compiló: tras publicar un cambio del núcleo o de sus textos en la web, se publica también esta app, y **nunca** esta con un núcleo más nuevo que el de la web publicada (podría guardar un tipo de mueble que la web no sabe pintar). `@modelcontextprotocol/server` (aquí) y `@modelcontextprotocol/client` (en `web/`, para el e2e) van a la misma versión exacta y suben juntos.

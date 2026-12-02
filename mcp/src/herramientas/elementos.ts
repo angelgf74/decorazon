@@ -237,8 +237,12 @@ export function registrarElementos(servidor: McpServer, { api }: Contexto): void
         + '`producto`: lo hace un producto concreto de una tienda (sustituye entero el que tuviera); sus medidas son las del producto, así que se pasan '
         + 'en `medidas` y `medidasExtra` junto a él y no se pueden cambiar sin él. `sinProducto: true` lo vuelve un mueble genérico. '
         + 'Para moverlo o girarlo, mover_elemento. ' + RESPUESTA
-        + 'Trae además `antes`: el elemento tal como estaba, en el mismo formato, para poder deshacer cualquier edición con otra llamada '
-        + '(también un cambio de tipo, pasando `tipo`, o de producto, pasando el `producto` de antes o `sinProducto`). ' + ANTES_VER_TIPO,
+        + 'Trae además `antes`: el elemento tal como estaba, en el mismo formato. Para deshacer, pasa solo lo que cambiaste, con su valor de `antes` '
+        + '(no `antes` entero: lo que el tipo no deja editar se rechaza); un cambio de tipo se deshace pasando `tipo`, y uno de producto, '
+        + 'el `producto` de antes o `sinProducto`. Para el nombre, `nombre: antes.nombrePropio ?? ""`: `antes.nombre` es el que se enseña, '
+        + 'que sin nombre propio es el del producto o el del tipo, y `nombrePropio` solo viene si lo tenía. Si cambiaste medidas o tipo y el imán '
+        + 'ha movido el mueble, devuélvelo a su sitio con mover_elemento con `antes.posicion` (x, y), `antes.rotacion` y `conIman: false`. '
+        + ANTES_VER_TIPO,
       inputSchema: z.object({
         disenoId,
         elementoId,

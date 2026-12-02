@@ -297,6 +297,30 @@ describe('sin estado: ni suscripciones ni flujos abiertos', () => {
   })
 })
 
+// Un lote hace muchas llamadas con una sola petición HTTP, y cada lectura o edición detecta conflictos con CPU síncrona en
+// un proceso único: con lotes, un usuario dejaría a los demás sin atender. Los clientes no los mandan desde 2025-06-18.
+describe('lotes JSON-RPC', () => {
+  const LOTE = [LLAMAR_MI_CUENTA, { ...LLAMAR_MI_CUENTA, id: 4 }]
+
+  it.each([
+    ['2025', {}],
+    ['2026-07-28', { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'mi_cuenta' }],
+  ])('un lote de la revisión %s responde 400 con un error -32600 en español, y no ejecuta nada', async (_revision, cabeceras) => {
+    const { fetchPropio, peticiones } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio })
+
+    const respuesta = await mcp(url, LOTE, cabeceras)
+
+    expect(respuesta.status).toBe(400)
+    expect(respuesta.headers.get('content-type')).toMatch(/^application\/json/)
+    expect(await respuesta.json()).toEqual({
+      jsonrpc: '2.0', id: null, error: { code: -32600, message: 'El servidor no admite lotes: manda las llamadas de una en una.' },
+    })
+    // Solo la comprobación del token: ninguna herramienta ha llegado a la API.
+    expect(peticiones.map((p) => new URL(p.url).pathname)).toEqual(['/cuentas/yo'])
+  })
+})
+
 describe('fallos no previstos', () => {
   it.each([
     ['//a:99999/'],
@@ -361,7 +385,8 @@ describe('protección y rutas', () => {
     expect(fetchPropio).not.toHaveBeenCalled()
   })
 
-  // Los clientes MCP son programas, no páginas, y no mandan `Origin`: cualquiera, aunque sea la propia, es de un navegador.
+  // Los clientes MCP son programas, no páginas, y no suelen mandar `Origin`: sin lista de orígenes (por defecto),
+  // cualquiera, aunque sea la propia, es de un navegador.
   it.each([
     ['de otro sitio', () => 'https://ejemplo.com'],
     ['igual al host propio', (url: string) => url],
@@ -375,6 +400,34 @@ describe('protección y rutas', () => {
 
     expect(respuesta.status).toBe(403)
     expect(await respuesta.json()).toEqual({ mensaje: expect.any(String) })
+    expect(fetchPropio).not.toHaveBeenCalled()
+  })
+
+  // `DECORAZON_MCP_ORIGENES`: por si un cliente de verdad (un conector desde la nube) manda la suya.
+  it.each([
+    ['tal cual', 'https://claude.ai'],
+    ['con otras mayúsculas', 'https://Claude.AI'],
+  ])('un Origin de la lista de orígenes (%s) pasa', async (_caso, origen) => {
+    const { fetchPropio } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio, origenes: ['https://claude.ai', 'https://otro.ejemplo/'] })
+
+    const respuesta = await mcp(url, INITIALIZE, { Origin: origen })
+
+    expect(respuesta.status).toBe(200)
+    expect(await respuesta.json()).toMatchObject({ result: { serverInfo: { name: 'decorazon' } } })
+  })
+
+  it.each([
+    ['otro host', 'https://ejemplo.com'],
+    ['el mismo host con otro esquema', 'http://claude.ai'],
+    ['el mismo host con otro puerto', 'https://claude.ai:8443'],
+  ])('con lista de orígenes, un Origin que no está (%s) responde 403 sin llamar a la API', async (_caso, origen) => {
+    const { fetchPropio } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio, origenes: ['https://claude.ai'] })
+
+    const respuesta = await mcp(url, INITIALIZE, { Origin: origen })
+
+    expect(respuesta.status).toBe(403)
     expect(fetchPropio).not.toHaveBeenCalled()
   })
 
@@ -398,8 +451,74 @@ describe('protección y rutas', () => {
   })
 })
 
+// Sin `Authorization`, el token también vale en `x-api-key` (el valor es el token, sin «Bearer»): por si un cliente, como
+// el conector personalizado de Claude, no deja poner otra cabecera.
+describe('el token en x-api-key', () => {
+  function conClave(url: string, cabeceras: Record<string, string>): Promise<Response> {
+    return fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: { ...CABECERAS_MCP, 'MCP-Protocol-Version': '2025-11-25', ...cabeceras },
+      body: JSON.stringify(LLAMAR_MI_CUENTA),
+    })
+  }
+
+  it('sin Authorization, lo comprueba con la API como Bearer y atiende la petición', async () => {
+    const { fetchPropio, peticiones } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio })
+
+    const respuesta = await conClave(url, { 'x-api-key': TOKEN })
+
+    expect(respuesta.status).toBe(200)
+    expect(JSON.parse((await resultadoDe(respuesta)).content[0].text)).toEqual({ nombre: 'Ana Pérez', correo: 'ana@ejemplo.com' })
+    expect(peticiones.every((p) => p.headers.get('authorization') === `Bearer ${TOKEN}`)).toBe(true)
+  })
+
+  it.each([
+    ['con «Bearer» delante', `Bearer ${TOKEN}`],
+    ['con otra forma', 'abc'],
+  ])('un valor %s responde 401 sin llamar a la API', async (_caso, valor) => {
+    const { fetchPropio } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio })
+
+    const respuesta = await conClave(url, { 'x-api-key': valor })
+
+    expect(respuesta.status).toBe(401)
+    expect(respuesta.headers.get('www-authenticate')).toBe('Bearer')
+    expect(fetchPropio).not.toHaveBeenCalled()
+  })
+
+  it('si vienen las dos, manda Authorization: mal formada, 401 aunque x-api-key valga', async () => {
+    const { fetchPropio } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio })
+
+    const respuesta = await conClave(url, { Authorization: 'Bearer abc', 'x-api-key': TOKEN })
+
+    expect(respuesta.status).toBe(401)
+    expect(fetchPropio).not.toHaveBeenCalled()
+  })
+
+  it('si vienen las dos, manda Authorization: bien formada, se usa esa', async () => {
+    const { fetchPropio, peticiones } = apiSimulada(cuentaValida)
+    const url = await arrancar({ fetchPropio })
+
+    const respuesta = await conClave(url, { Authorization: `Bearer ${TOKEN}`, 'x-api-key': 'abc' })
+
+    expect(respuesta.status).toBe(200)
+    expect(peticiones[0].headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
+  })
+})
+
 describe('log', () => {
-  it('escribe una línea por petición con método, herramienta y estado, y nunca el token', async () => {
+  /** Las líneas del log que contienen `trozo`, cuando ya están las `cuantas` esperadas (se escriben al cerrar la respuesta). */
+  async function lineasCon(trozo: string, cuantas: number): Promise<string[]> {
+    return vi.waitFor(() => {
+      const lineas = lineasDelLog().filter((linea) => linea.includes(trozo))
+      expect(lineas).toHaveLength(cuantas)
+      return lineas
+    })
+  }
+
+  it('escribe una línea por petición con método, herramienta, estado y, si se rechaza, el motivo; nunca el token', async () => {
     let rechazar = false
     const { fetchPropio } = apiSimulada((peticion) => (rechazar ? new Response(null, { status: 401 }) : cuentaValida(peticion)))
     const url = await arrancar({ fetchPropio })
@@ -412,16 +531,76 @@ describe('log', () => {
     await (await fetch(`${url}/mcp`, { headers: { Authorization: `Bearer ${TOKEN}` } })).text()
 
     // La línea se escribe al terminar la respuesta en el servidor, que puede llegar un instante después que el cliente.
-    const deMcp = await vi.waitFor(() => {
-      const lineas = lineasDelLog().filter((linea) => linea.includes('/mcp'))
-      expect(lineas).toHaveLength(5)
-      return lineas
-    })
+    const deMcp = await lineasCon('/mcp', 5)
     expect(deMcp[0]).toMatch(/^POST \/mcp initialize 200 \d+ ms$/)
     expect(deMcp[1]).toMatch(/^POST \/mcp tools\/call mi_cuenta 200 \d+ ms$/)
-    expect(deMcp[2]).toMatch(/^POST \/mcp 401 \d+ ms$/)
-    expect(deMcp[3]).toMatch(/^POST \/mcp 401 \d+ ms$/)
-    expect(deMcp[4]).toMatch(/^GET \/mcp 405 \d+ ms$/)
+    expect(deMcp[2]).toMatch(/^POST \/mcp 401 token-mal-formado \d+ ms$/)
+    expect(deMcp[3]).toMatch(/^POST \/mcp 401 token-rechazado \d+ ms$/)
+    expect(deMcp[4]).toMatch(/^GET \/mcp 405 metodo \d+ ms$/)
     for (const linea of lineasDelLog()) expect(linea).not.toContain(TOKEN)
+  })
+
+  it.each([
+    ['no hay token', {}, (url: string) => fetch(`${url}/mcp`, { method: 'POST', headers: CABECERAS_MCP, body: JSON.stringify(INITIALIZE) }), /^POST \/mcp 401 sin-token \d+ ms$/],
+    ['el Host no está en la lista', { hosts: ['decorazon-mcp.angelgf.com.es'] }, (url: string) => mcp(url, INITIALIZE), /^POST \/mcp 403 host \d+ ms$/],
+    ['la API está caída', { fetchPropio: apiSimulada(() => new Response(null, { status: 503 })).fetchPropio }, (url: string) => mcp(url, INITIALIZE), /^POST \/mcp 502 api-caida \d+ ms$/],
+    ['llega un lote', {}, (url: string) => mcp(url, [INITIALIZE, TOOLS_LIST]), /^POST \/mcp 400 lote \d+ ms$/],
+    // Del `Origin` rechazado, solo su host: para saber en la primera prueba qué manda un cliente.
+    ['el Origin no está en la lista', {}, (url: string) => mcp(url, INITIALIZE, { Origin: 'https://Claude.AI:8443' }), /^POST \/mcp 403 origin claude\.ai \d+ ms$/],
+    ['el Origin es «null»', {}, (url: string) => mcp(url, INITIALIZE, { Origin: 'null' }), /^POST \/mcp 403 origin \d+ ms$/],
+    ['el host del Origin no es un nombre de dominio', {}, (url: string) => mcp(url, INITIALIZE, { Origin: 'https://a_b.ejemplo' }), /^POST \/mcp 403 origin \d+ ms$/],
+  ])('si %s, la línea lleva el motivo', async (_caso, opciones: Partial<Opciones>, pedir, linea) => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, ...opciones })
+
+    await (await pedir(url)).text()
+
+    expect((await lineasCon('/mcp', 1))[0]).toMatch(linea)
+  })
+
+  it('el host de un Origin rechazado se recorta a 80 caracteres', async () => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio })
+    const host = `${'a'.repeat(60)}.${'b'.repeat(60)}.ejemplo`
+
+    await (await mcp(url, INITIALIZE, { Origin: `https://${host}` })).text()
+
+    const [linea] = await lineasCon('/mcp', 1)
+    expect(linea).toMatch(new RegExp(`^POST /mcp 403 origin ${host.slice(0, 80).replaceAll('.', '\\.')} \\d+ ms$`))
+  })
+
+  // Ahí caería, por ejemplo, el descubrimiento de OAuth de un cliente que lo intente.
+  it('una ruta que no existe deja una línea con el método, la ruta (sin la consulta) y el estado', async () => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio })
+
+    await (await fetch(`${url}/.well-known/oauth-protected-resource?recurso=x`)).text()
+
+    expect((await lineasCon('well-known', 1))[0]).toMatch(/^GET \/\.well-known\/oauth-protected-resource 404 \d+ ms$/)
+    expect(lineasDelLog().join('\n')).not.toMatch(/recurso=x/)
+  })
+
+  it('de la ruta, solo caracteres seguros, como mucho 80, y nunca un token', async () => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio })
+
+    await (await fetch(`${url}/caf%C3%A9/<x>`)).text()
+    await (await fetch(`${url}/${'abc/'.repeat(30)}`)).text()
+    await (await fetch(`${url}/mcp/${TOKEN}`)).text()
+    await (await fetch(`${url}/${TOKEN.slice(4)}`)).text()
+
+    const lineas = await lineasCon(' 404 ', 4)
+    expect(lineas[0]).toMatch(/^GET \/caf\?C3\?A9\/\?3Cx\?3E 404 \d+ ms$/)
+    expect(lineas[1]).toMatch(new RegExp(`^GET ${`/${'abc/'.repeat(30)}`.slice(0, 80)} 404 \\d+ ms$`))
+    // Una tira de 32 caracteres de token o más (un token entero son 47; sin el prefijo, 43) no se apunta.
+    expect(lineas[2]).toMatch(/^GET \/mcp\/… 404 \d+ ms$/)
+    expect(lineas[3]).toMatch(/^GET \/… 404 \d+ ms$/)
+    for (const linea of lineasDelLog()) expect(linea).not.toContain(TOKEN.slice(4, 30))
+  })
+
+  it('GET /salud no deja línea', async () => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio })
+
+    await (await fetch(`${url}/salud`)).text()
+    await (await fetch(`${url}/otra`)).text()
+
+    await lineasCon('/otra', 1)
+    expect(lineasDelLog().filter((linea) => linea.includes('/salud'))).toEqual([])
   })
 })

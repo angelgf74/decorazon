@@ -314,6 +314,28 @@ describe('editar_elemento', () => {
     expect(elementoGuardado(sim, disenoId, sofaId)).not.toHaveProperty('nombre')
   })
 
+  // `nombre` es el que se enseña: sin nombre propio, el del producto o el del tipo. Devolverlo como nombre propio al
+  // deshacer se lo pondría; `nombrePropio` solo está si lo tiene, y "" lo quita.
+  it.each([
+    ['genérico', (d: DocumentoDiseno) => d, 'Sofá'],
+    ['de tienda', (d: DocumentoDiseno, id: string) => vincularTienda(d, catalogoBase, id, { tipo: 'tienda', proveedor: 'IKEA', nombre: 'KIVIK' }, { ancho: 228, fondo: 95, alto: 83 }), 'KIVIK'],
+  ])('en un mueble %s sin nombre propio, `antes` no trae nombrePropio y `nombre: antes.nombrePropio ?? ""` deshace el renombrado', async (_caso, cambiar, mostrado) => {
+    const { sim, mcp, disenoId, sofaId } = await conSofa(cambiar)
+
+    const r = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, nombre: 'Sofá de Ana' })
+
+    const { elemento, antes } = r.json<Respuesta>()
+    expect(elemento).toMatchObject({ nombre: 'Sofá de Ana', nombrePropio: 'Sofá de Ana' })
+    expect(antes).toMatchObject({ nombre: mostrado })
+    expect(antes).not.toHaveProperty('nombrePropio')
+
+    const deshecho = await mcp.llamar('editar_elemento', { disenoId, elementoId: sofaId, nombre: (antes!.nombrePropio as string | undefined) ?? '' })
+
+    expect(deshecho.json<Respuesta>().elemento).toMatchObject({ nombre: mostrado })
+    expect(deshecho.json<Respuesta>().elemento).not.toHaveProperty('nombrePropio')
+    expect(elementoGuardado(sim, disenoId, sofaId)).not.toHaveProperty('nombre')
+  })
+
   it('varias propiedades en una sola llamada son un solo PUT', async () => {
     const { sim, mcp, disenoId, sofaId } = await conSofa()
 

@@ -41,14 +41,24 @@ describe('enviar_sugerencia', () => {
     expect(sim.llamadas().slice(1)).toEqual([])
   })
 
-  it('un 502 del buzón y un 429 devuelven el mensaje de la API', async () => {
+  it('un 429 devuelve el mensaje de la API', async () => {
     const { sim, mcp } = await preparar()
-    sim.forzar('POST', '/sugerencias', mensaje('No se ha podido enviar la sugerencia. Inténtalo dentro de un rato.', 502))
     sim.forzar('POST', '/sugerencias', mensaje('Demasiadas sugerencias: espera un poco.', 429))
 
     expect(await mcp.llamar('enviar_sugerencia', { tipo: 'error', texto: 'Hola' }))
-      .toMatchObject({ isError: true, texto: 'No se ha podido enviar la sugerencia. Inténtalo dentro de un rato.' })
-    expect(await mcp.llamar('enviar_sugerencia', { tipo: 'error', texto: 'Hola' }))
       .toMatchObject({ isError: true, texto: 'Demasiadas sugerencias: espera un poco.' })
+  })
+
+  // La API da 502 también cuando el buzón no contesta a tiempo (15 s), y el buzón pudo guardarla: como cualquier 5xx,
+  // no dice si ha llegado.
+  it('el 502 del buzón dice que no se sabe si se ha enviado y no la repite', async () => {
+    const { sim, mcp } = await preparar()
+    sim.forzar('POST', '/sugerencias', mensaje('No se ha podido enviar la sugerencia. Inténtalo dentro de un rato.', 502))
+
+    const r = await mcp.llamar('enviar_sugerencia', { tipo: 'error', texto: 'Hola' })
+
+    expect(r.isError).toBe(true)
+    expect(r.texto).toMatch(/^No se sabe si la sugerencia se ha enviado/)
+    expect(sim.llamadas().slice(1)).toEqual(['POST /sugerencias'])
   })
 })

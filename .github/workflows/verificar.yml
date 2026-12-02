@@ -40,6 +40,11 @@ jobs:
 
   mcp:
     runs-on: ubuntu-latest
+    # El servidor de producción tiene Node 22 y aquí se desarrolla con el 24: los dos. /salud, lo único que comprueba
+    # srv al publicar, no toca fetch, AbortSignal.any, el SDK ni zod.
+    strategy:
+      matrix:
+        node-version: ['22', '24']
     defaults:
       run:
         working-directory: mcp
@@ -49,7 +54,7 @@ jobs:
       # El núcleo y los tipos de la API se importan de web/src, sin dependencias: no hace falta el npm ci de web.
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node-version }}
           cache: npm
           cache-dependency-path: mcp/package-lock.json
 

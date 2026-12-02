@@ -138,7 +138,8 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         + 'rectangular, `ancho` (en x) y `largo` (en y). Lo que no se dé no cambia. '
         + 'Para una planta que no es rectangular, editar_planta. Como en el editor, no deja un alto que deje una puerta, ventana o radiador por encima del techo, '
         + 'ni unas medidas con las que no quepan en su pared. '
-        + UNIDADES + '`ancho` y `largo` conservan la esquina de arriba a la izquierda; las paredes mantienen su número. '
+        + UNIDADES + '`ancho` y `largo` conservan el vértice 0 (donde empieza la pared 0; en una estancia recién creada, la esquina de arriba a la izquierda); '
+        + 'las paredes mantienen su número. '
         + 'Colores en #rrggbb. ' + RESPUESTA + 'Trae la `estancia` y las `paredes` numeradas.',
       inputSchema: z.object({
         disenoId,
@@ -190,6 +191,10 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         + 'La planta no puede cruzarse ni dejar paredes de menos de 10 cm, y puertas, ventanas y radiadores tienen que seguir cabiendo en su pared. '
         + '`partir_pared` y `quitar_vertice` RENUMERAN las paredes que vienen detrás (y las puertas, ventanas y radiadores se mueven con su pared): '
         + 'la respuesta trae las `paredes` nuevas y las `aberturas` y la `estructura` con su `pared` ya actualizada. '
+        + '`partir_pared` falla si una puerta, ventana o radiador ocupa el punto medio de la pared: muévelo antes con editar_abertura o editar_estructura. '
+        + 'Con `mover_vertice` y `cambiar_longitud`, un hueco (puerta, ventana o radiador) cuya pared cambia de inicio pero no de final '
+        + 'cambia su `posicion` para seguir donde estaba respecto del extremo que no se mueve. '
+        + 'Las columnas, las vigas y los muebles no se mueven con la planta: revisa los `conflictos` de la respuesta. '
         + RESPUESTA,
       inputSchema: z.object({
         disenoId,
@@ -232,7 +237,8 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         + 'con cualquiera de los campos opcionales queda así de una vez (con `ancho` y sin `posicion`, centrada con ese ancho). '
         + 'Campos de una puerta: posicion, ancho, alto, hoja, bisagra, abreHacia. De una ventana: posicion, ancho, alto, alturaSuelo, abreHaciaDentro. '
         + UNIDADES + PAREDES + POSICION
-        + 'Para esto el hueco de serie (82 cm una puerta, 120 una ventana) tiene que caber en la pared, aunque luego se le dé otro ancho. '
+        + 'Para esto el hueco de serie (82 cm una puerta, 120 una ventana) tiene que caber en la pared, aunque luego se le dé otro ancho: '
+        + 'si no cabe («ya no cabría en su pared»), añádela en otra pared más larga y pásala con editar_abertura (`pared`, `posicion`, `ancho`). '
         + 'Una puerta o ventana no puede pasar del techo ni salirse de su pared. ' + RESPUESTA + 'Trae la `abertura` con su `id`.',
       inputSchema: z.object({
         disenoId,
@@ -300,7 +306,9 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         + 'Campos de una columna: centro, ancho, fondo, rotacion. De una viga: desde, hasta, ancho, canto. De un radiador: posicion, ancho, alto, fondo, alturaSuelo. '
         + '`pared` es obligatoria en un radiador y no vale para una columna ni una viga. '
         + UNIDADES + PAREDES + POSICION
-        + 'El radiador de serie (80 cm) tiene que caber en su pared. ' + RESPUESTA + 'Trae la `estructura` con su `id`.',
+        + 'El radiador de serie (80 cm) tiene que caber en su pared, aunque luego se le dé otro ancho: si no cabe («ya no cabría en su pared»), '
+        + 'añádelo en otra pared más larga y pásalo con editar_estructura (`pared`, `posicion`, `ancho`). '
+        + RESPUESTA + 'Trae la `estructura` con su `id`.',
       inputSchema: z.object({
         disenoId,
         tipo: z.enum(['columna', 'viga', 'radiador']),

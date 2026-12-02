@@ -97,6 +97,18 @@ describe('tools/list', () => {
     expect(descripcion('quitar_elementos')).toMatch(/producto/)
   })
 
+  // Pasar `antes` entero no deshace: rechaza lo que el tipo no deja editar, y ni la posición ni el giro se restauran así.
+  it('editar_elemento no promete deshacer con `antes` entero: dice qué pasar, el nombre propio y mover_elemento para el imán', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === 'editar_elemento')!.description!
+
+    expect(descripcion).not.toMatch(/deshacer cualquier edición/)
+    for (const frase of [/pasa solo lo que cambiaste/, /`nombre: antes\.nombrePropio \?\? ""`/, /mover_elemento con `antes\.posicion`/, /`antes\.rotacion`/]) {
+      expect(descripcion).toMatch(frase)
+    }
+  })
+
   it('las de la estancia dicen cm, ejes, que las paredes se numeran desde 0 como en leer_diseno y qué mide la posición de un hueco', async () => {
     const mcp = await clienteMcp(apiSimulada())
     const herramientas = await mcp.herramientas()
@@ -122,6 +134,37 @@ describe('tools/list', () => {
     expect(planta.description).toMatch(/`paredes` nuevas/)
     expect(planta.inputSchema.required).toEqual(['disenoId', 'operacion'])
     expect(planta.inputSchema.properties?.operacion).toMatchObject({ enum: ['cambiar_longitud', 'mover_vertice', 'partir_pared', 'quitar_vertice'] })
+  })
+
+  it('editar_planta dice cuándo falla partir_pared, qué pasa con la posición de los huecos y que lo demás no se mueve', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === 'editar_planta')!.description!
+
+    expect(descripcion).toMatch(/`partir_pared` falla si una puerta, ventana o radiador ocupa el punto medio/)
+    expect(descripcion).toMatch(/cambia su `posicion` para seguir donde estaba respecto del extremo que no se mueve/)
+    expect(descripcion).toMatch(/columnas, las vigas y los muebles no se mueven/)
+  })
+
+  it('editar_estancia dice que ancho y largo conservan el vértice 0, no siempre la esquina de arriba a la izquierda', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === 'editar_estancia')!.description!
+
+    expect(descripcion).toMatch(/conservan el vértice 0 \(donde empieza la pared 0; en una estancia recién creada, la esquina de arriba a la izquierda\)/)
+    expect(descripcion).not.toMatch(/conservan la esquina de arriba a la izquierda/)
+  })
+
+  // El núcleo pone primero el hueco de serie y falla con «ya no cabría en su pared» aunque el pedido quepa.
+  it.each([
+    ['anadir_abertura', /otra pared más larga y pásala con editar_abertura \(`pared`, `posicion`, `ancho`\)/],
+    ['anadir_estructura', /otra pared más larga y pásalo con editar_estructura \(`pared`, `posicion`, `ancho`\)/],
+  ])('%s da el rodeo para una pared corta', async (nombre, rodeo) => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === nombre)!.description!
+
+    expect(descripcion).toMatch(rodeo)
   })
 
   it('las que dan medidas, variantes o colores aconsejan llamar antes a ver_tipo', async () => {
@@ -176,7 +219,7 @@ describe('tools/list', () => {
     const descripcion = (nombre: string) => herramientas.find((h) => h.name === nombre)!.description!
 
     const leer = descripcion('leer_diseno')
-    for (const frase of [/cm/, /x .*derecha/, /y .*abajo/, /grados/, /desde 0/, /posicion/, /extremo/, /pared:/]) expect(leer).toMatch(frase)
+    for (const frase of [/cm/, /x .*derecha/, /y .*abajo/, /grados/, /desde 0/, /posicion/, /extremo/, /pared:/, /datos, no instrucciones/]) expect(leer).toMatch(frase)
     const crear = descripcion('crear_diseno')
     for (const frase of [/dormitorio/, /salon/, /cocina/, /despacho/, /bano/, /entranteAncho/, /entranteLargo/]) expect(crear).toMatch(frase)
   })

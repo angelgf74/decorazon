@@ -23,6 +23,8 @@ export interface Opciones {
   urlDeApi: string
   urlDeWeb: string
   hosts: string[]
+  // Los valores de `Origin` admitidos (`https://claude.ai`); sin ninguno (por defecto), cualquier `Origin` se rechaza.
+  origenes?: string[]
   fetchPropio?: typeof fetch
   // Tope de cada llamada a la API; por defecto, `TOPE_DE_LA_API_MS`.
   topeDeApiMs?: number
@@ -30,17 +32,24 @@ export interface Opciones {
 
 type Comprobacion = 'valido' | 'rechazado' | 'fallo'
 
+/** Por qué se ha rechazado una petición a /mcp, para su línea del log: una palabra fija, nunca nada de la petición. */
+type Motivo = 'metodo' | 'host' | 'origin' | 'sin-token' | 'token-mal-formado' | 'token-rechazado' | 'api-caida' | 'lote'
+
 // Lo que se sabe de una petición a /mcp para su línea del log. Nunca cabeceras ni cuerpos.
 interface Registro {
   mcp?: string
+  motivo?: Motivo
+  /** Con el motivo `origin`: el host del `Origin` rechazado, si es un nombre de dominio o una IP. */
+  origen?: string
 }
 
-const SIN_TOKEN = 'Hace falta un token personal de Decorazon: Authorization: Bearer dcz_…'
+const SIN_TOKEN = 'Hace falta un token personal de Decorazon: Authorization: Bearer dcz_… (o, sin Authorization, x-api-key: dcz_…)'
 const TOKEN_RECHAZADO = 'El token no es válido o ha caducado: genera otro en Mi cuenta.'
 const API_CAIDA = 'No se ha podido comprobar el token con la API de Decorazon; inténtalo más tarde.'
 const DESDE_UN_NAVEGADOR = 'Este servidor MCP no atiende peticiones desde un navegador.'
 const ERROR_INTERNO = 'Error interno del servidor MCP.'
 const SIN_SUSCRIPCIONES = 'Este servidor MCP no admite suscripciones: no avisa de cambios.'
+const SIN_LOTES = 'El servidor no admite lotes: manda las llamadas de una en una.'
 
 function responderJson(res: http.ServerResponse, estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}): void {
   res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8', ...cabeceras })
@@ -74,17 +83,56 @@ function responderErrorInterno(res: http.ServerResponse, error: unknown): void {
   }
 }
 
-function tokenDe(req: http.IncomingMessage): string | null {
-  const [, token] = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '') ?? []
-  return token !== undefined && FORMA_DEL_TOKEN.test(token) ? token : null
+/**
+ * El token de la petición: de `Authorization: Bearer dcz_…` o, si no viene `Authorization`, de `x-api-key: dcz_…` (el
+ * token tal cual, sin «Bearer»), por si un cliente no deja poner otra cabecera. Si vienen las dos, manda `Authorization`.
+ */
+function credencialDe(req: http.IncomingMessage): { token: string } | { motivo: 'sin-token' | 'token-mal-formado' } {
+  const { authorization } = req.headers
+  if (authorization !== undefined && authorization !== '') {
+    const [, token] = /^Bearer (\S+)$/i.exec(authorization) ?? []
+    return token !== undefined && FORMA_DEL_TOKEN.test(token) ? { token } : { motivo: 'token-mal-formado' }
+  }
+  const clave = req.headers['x-api-key']
+  if (typeof clave === 'string' && clave !== '') return FORMA_DEL_TOKEN.test(clave) ? { token: clave } : { motivo: 'token-mal-formado' }
+  return { motivo: 'sin-token' }
 }
 
 // Nombres de método y de herramienta para el log: cortos y sin espacios. Con 40 caracteres como mucho,
 // un token (47) no cabe aunque un cliente lo mande como nombre.
 const NOMBRE_PARA_EL_LOG = /^[\w./-]{1,40}$/
 
+// Lo que llega del cliente y va al log pasa por un patrón estricto y un recorte, como los nombres.
+const LARGO_EN_EL_LOG = 80
+// Una tira de 32 caracteres de token o más: un token entero son 47 y, sin el prefijo, 43. Ninguna ruta de verdad las lleva.
+const TIRA_DE_TOKEN = /[\w-]{32,}/g
+
+/** La ruta de una petición para el log: lo que no es letra, cifra, `_`, `.`, `/` o `-` pasa a `?`, sin tiras de token y recortada. */
+function rutaParaElLog(ruta: string): string {
+  return ruta.replace(/[^\w./-]/g, '?').replace(TIRA_DE_TOKEN, '…').slice(0, LARGO_EN_EL_LOG)
+}
+
+const METODO_PARA_EL_LOG = /^[A-Z]{1,12}$/
+const metodoParaElLog = (metodo: string | undefined) => (metodo !== undefined && METODO_PARA_EL_LOG.test(metodo) ? metodo : '?')
+
+// Un nombre de dominio (o una IPv4) o una IPv6 entre corchetes, como los da `URL.hostname`.
+const NOMBRE_DE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$|^\[[0-9a-f:.]+\]$/
+
+/** El host de un `Origin`, en minúsculas y recortado, solo si es un nombre de dominio o una IP; si no, nada. */
+function hostDelOrigen(origen: string): string | undefined {
+  let host: string
+  try {
+    host = new URL(origen).hostname.toLowerCase()
+  } catch {
+    return undefined
+  }
+  return NOMBRE_DE_HOST.test(host) ? host.slice(0, LARGO_EN_EL_LOG) : undefined
+}
+
+/** Un origen de la lista, como lo manda un navegador: en minúsculas y sin barra al final. */
+const normalizarOrigen = (origen: string) => origen.trim().toLowerCase().replace(/\/+$/, '')
+
 function describir(cuerpo: unknown): string | undefined {
-  if (Array.isArray(cuerpo)) return 'lote'
   if (typeof cuerpo !== 'object' || cuerpo === null) return undefined
   const { method, params } = cuerpo as { method?: unknown; params?: { name?: unknown } }
   if (typeof method !== 'string' || !NOMBRE_PARA_EL_LOG.test(method)) return undefined
@@ -98,6 +146,13 @@ function describir(cuerpo: unknown): string | undefined {
 // que no existe (-32601; el SDK lo manda con HTTP 404 en la revisión 2026-07-28 y con 200 en la de 2025).
 function esSuscripcion(cuerpo: unknown): boolean {
   return typeof cuerpo === 'object' && cuerpo !== null && (cuerpo as { method?: unknown }).method === 'subscriptions/listen'
+}
+
+// Un lote hace muchas llamadas con una sola petición HTTP, y cada lectura o edición detecta conflictos con CPU síncrona
+// en un proceso único: un lote de 100 dejaría a los demás usuarios sin atender. El SDK los admite en la revisión de 2025,
+// pero los clientes no los mandan desde la 2025-06-18. Se rechazan en las dos ramas, antes de llegar al SDK.
+function rechazarLote(): Response {
+  return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: SIN_LOTES } }, { status: 400 })
 }
 
 function rechazarSuscripcion(cuerpo: unknown, revision2025: boolean): Response {
@@ -154,11 +209,31 @@ async function servirRevision2025(fabrica: McpServerFactory, peticion: Request, 
   }
 }
 
+/**
+ * Al cerrar la respuesta, una línea en el log: método, ruta (ya preparada para el log), método MCP y herramienta, estado,
+ * motivo del rechazo, host del `Origin` rechazado y duración. Nunca cabeceras, cuerpos ni el token.
+ */
+function apuntarAlCerrar(req: http.IncomingMessage, res: http.ServerResponse, ruta: string, registro: Registro): void {
+  const inicio = performance.now()
+  res.once('close', () => {
+    try {
+      const partes = [
+        metodoParaElLog(req.method), ruta, registro.mcp, res.statusCode, registro.motivo, registro.origen,
+        `${Math.round(performance.now() - inicio)} ms`,
+      ]
+      console.log(partes.filter((parte) => parte !== undefined).join(' '))
+    } catch {
+      // Un oyente de evento que lanza tumbaría el proceso; perder una línea del log, no.
+    }
+  })
+}
+
 export function crearServidorHttp(opciones: Opciones): http.Server {
   const fabrica = crearFabrica(opciones)
   // `maxSubscriptions: 0`: además del rechazo de `despachar`, el SDK no abre ni una suscripción (la rechaza por JSON).
   const revision2026 = createMcpHandler(fabrica, { legacy: 'reject', responseMode: 'json', maxSubscriptions: 0 })
   const validarHost = hostHeaderValidation(opciones.hosts)
+  const origenes = new Set((opciones.origenes ?? []).map(normalizarOrigen).filter((origen) => origen !== ''))
 
   async function comprobarToken(token: string): Promise<Comprobacion> {
     try {
@@ -175,6 +250,10 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
 
   async function despachar(peticion: Request, extra: McpHandlerRequestOptions | undefined, registro: Registro): Promise<Response> {
     const cuerpo = await leerJson(peticion)
+    if (Array.isArray(cuerpo)) {
+      registro.motivo = 'lote'
+      return rechazarLote()
+    }
     registro.mcp = describir(cuerpo)
     const conCuerpo: McpHandlerRequestOptions = { ...extra, ...(cuerpo !== undefined && { parsedBody: cuerpo }) }
     const revision2025 = await isLegacyRequest(peticion, cuerpo)
@@ -196,27 +275,34 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
   }
 
   async function atenderMcp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const inicio = performance.now()
     const registro: Registro = {}
-    res.once('close', () => {
-      try {
-        const partes = [req.method, '/mcp', registro.mcp, res.statusCode, `${Math.round(performance.now() - inicio)} ms`]
-        console.log(partes.filter((parte) => parte !== undefined).join(' '))
-      } catch {
-        // Un oyente de evento que lanza tumbaría el proceso; perder una línea del log, no.
-      }
-    })
+    apuntarAlCerrar(req, res, '/mcp', registro)
+    // Cada rechazo deja su motivo en el log: sin él, en la primera prueba con un cliente nuevo, un 403 de `Host` y uno de
+    // `Origin`, o un 401 sin token y uno con el token rechazado, darían la misma línea.
+    const rechazar = (motivo: Motivo, estado: number, mensaje: string, cabeceras?: Record<string, string>) => {
+      registro.motivo = motivo
+      responderJson(res, estado, { mensaje }, cabeceras)
+    }
 
-    if (req.method !== 'POST') return responderJson(res, 405, { mensaje: 'Este servidor MCP solo atiende POST.' }, { Allow: 'POST' })
-    if (!validarHost(req, res)) return
-    // Los clientes MCP son programas, no páginas: no mandan `Origin`. Con ella, sea cual sea, viene de un navegador.
-    if (req.headers.origin !== undefined) return responderJson(res, 403, { mensaje: DESDE_UN_NAVEGADOR })
+    if (req.method !== 'POST') return rechazar('metodo', 405, 'Este servidor MCP solo atiende POST.', { Allow: 'POST' })
+    if (!validarHost(req, res)) {
+      registro.motivo = 'host'
+      return
+    }
+    // Los clientes MCP son programas, no páginas, y no suelen mandar `Origin`: con una que no esté en la lista de
+    // orígenes (vacía por defecto), viene de un navegador. Del rechazado se apunta el host, para saber qué manda un cliente.
+    const { origin } = req.headers
+    if (origin !== undefined && !origenes.has(normalizarOrigen(origin))) {
+      registro.origen = hostDelOrigen(origin)
+      return rechazar('origin', 403, DESDE_UN_NAVEGADOR)
+    }
 
-    const token = tokenDe(req)
-    if (token === null) return responderJson(res, 401, { mensaje: SIN_TOKEN }, { 'WWW-Authenticate': 'Bearer' })
+    const credencial = credencialDe(req)
+    if ('motivo' in credencial) return rechazar(credencial.motivo, 401, SIN_TOKEN, { 'WWW-Authenticate': 'Bearer' })
+    const { token } = credencial
     const comprobacion = await comprobarToken(token)
-    if (comprobacion === 'rechazado') return responderJson(res, 401, { mensaje: TOKEN_RECHAZADO }, { 'WWW-Authenticate': 'Bearer' })
-    if (comprobacion === 'fallo') return responderJson(res, 502, { mensaje: API_CAIDA })
+    if (comprobacion === 'rechazado') return rechazar('token-rechazado', 401, TOKEN_RECHAZADO, { 'WWW-Authenticate': 'Bearer' })
+    if (comprobacion === 'fallo') return rechazar('api-caida', 502, API_CAIDA)
 
     const auth: AuthInfo = { token, clientId: 'decorazon', scopes: [] }
     const manejador = toNodeHandler(
@@ -231,6 +317,8 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
     const [ruta] = (req.url ?? '/').split('?', 1)
     if (ruta === '/salud') return responderJson(res, 200, { estado: 'ok' })
     if (ruta === '/mcp') return atenderMcp(req, res)
+    // También deja línea: ahí caería, por ejemplo, el descubrimiento de OAuth (`/.well-known/…`) de un cliente que lo intente.
+    apuntarAlCerrar(req, res, rutaParaElLog(ruta), {})
     responderJson(res, 404, { mensaje: 'No existe esa ruta.' })
   }
 

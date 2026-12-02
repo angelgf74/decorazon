@@ -9,8 +9,8 @@ import { sinCerteza } from './sinCerteza'
 const TIPOS = ['mejora', 'funcionalidad', 'error', 'pregunta', 'otra'] as const
 const LONGITUD_MAXIMA_DEL_TEXTO = 2000
 
-const NO_SE_SABE_SI_SE_ENVIO = 'No se sabe si la sugerencia se ha enviado: Decorazon no ha respondido a tiempo o se ha cortado la conexión. '
-  + 'No la repitas sin consultarlo con la persona: podría llegar dos veces y gasta uno de los 5 envíos por hora.'
+const NO_SE_SABE_SI_SE_ENVIO = 'No se sabe si la sugerencia se ha enviado: Decorazon no ha respondido a tiempo, se ha cortado la conexión '
+  + 'o ha respondido con un error del servidor. No la repitas sin consultarlo con la persona: podría llegar dos veces y gasta uno de los 5 envíos por hora.'
 
 export function registrarSugerencias(servidor: McpServer, { api }: Contexto): void {
   servidor.registerTool(

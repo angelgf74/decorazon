@@ -256,6 +256,7 @@ export function TokensDeAcceso() {
             )}
           </div>
           <p style={{ overflowWrap: 'anywhere' }}>{c.claudeDesktop(direccion)}</p>
+          <p className="cuenta__ayuda">{c.conectorDeEquipo}</p>
           <p className="cuenta__ayuda">{c.avisoToken}</p>
           <p className="cuenta__ayuda">{c.avisoContrasena}</p>
         </div>

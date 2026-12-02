@@ -31,13 +31,13 @@ Las operaciones y sus cuerpos están en [`web/src/api/openapi.json`](web/src/api
 
 ## Conectar un agente (MCP)
 
-Con ese mismo token, un agente como Claude puede manejar tus diseños por el servidor MCP de Decorazon (`https://decorazon-mcp.angelgf.com.es/mcp`): listarlos y crearlos, amueblarlos con el catálogo, cambiar la estancia, revisar los avisos y compartirlos. No guarda nada: cada petición trae el token y el servidor llama a la API con él. En Claude Code:
+Con ese mismo token, un agente como Claude puede manejar tus diseños por el servidor MCP de Decorazon, que se publica en `https://decorazon-mcp.angelgf.com.es/mcp` (la conexión desde Claude Code y desde Claude Desktop está pendiente de probar a mano con el servidor publicado): listarlos y crearlos, amueblarlos con el catálogo, cambiar la estancia, revisar los avisos y compartirlos. No guarda nada: cada petición trae el token y el servidor llama a la API con él. En Claude Code (el comando lleva el token, que queda en el historial de la terminal y en la configuración de Claude Code):
 
 ```bash
 claude mcp add --transport http decorazon https://decorazon-mcp.angelgf.com.es/mcp --header "Authorization: Bearer dcz_TU_TOKEN"
 ```
 
-En Claude Desktop y claude.ai, un conector personalizado con esa dirección y la cabecera `Authorization: Bearer dcz_TU_TOKEN` (aún sin comprobar a mano). Mi cuenta enseña las mismas instrucciones. Las herramientas, cómo se arranca en local y cómo se publica: [`mcp/README.md`](mcp/README.md).
+En Claude Desktop y claude.ai, un conector personalizado con esa dirección, la autenticación en «No sign in» y la cabecera `Authorization: Bearer dcz_TU_TOKEN` (o, si no admite esa cabecera, `x-api-key: dcz_TU_TOKEN`); en un plan Team o Enterprise la cabecera la comparten todos los miembros, así que no se usa con un token personal. Aún sin comprobar a mano. Mi cuenta enseña las mismas instrucciones. Las herramientas, cómo se arranca en local y cómo se publica: [`mcp/README.md`](mcp/README.md).
 
 ## Stack
 

@@ -79,7 +79,7 @@ describe('resumenDeDiseno', () => {
     }])
   })
 
-  it('el nombre es el que enseña el editor; bloqueado, materiales, medidas extra y producto salen si los tiene', () => {
+  it('el nombre es el que enseña el editor; nombre propio, bloqueado, materiales, medidas extra y producto salen si los tiene', () => {
     const propio: Elemento = { ...sofa(undefined, 'e1'), nombre: 'Sofá de Ana', bloqueado: true, materiales: { patas: 'metal' } }
     const deTienda: Elemento = { ...sofa(undefined, 'e2'), origen: { tipo: 'tienda', proveedor: 'IKEA', nombre: 'KIVIK', precio: 599 } }
     const esquinero = elementoNuevo(catalogoBase.get('armario-esquinero')!, { x: 50, y: 50 }, 'e3')
@@ -87,9 +87,12 @@ describe('resumenDeDiseno', () => {
 
     const [a, b, c] = resumenDeDiseno(abierto(doc), WEB).elementos
 
-    expect(a).toMatchObject({ nombre: 'Sofá de Ana', bloqueado: true, materiales: { patas: 'metal' } })
+    expect(a).toMatchObject({ nombre: 'Sofá de Ana', nombrePropio: 'Sofá de Ana', bloqueado: true, materiales: { patas: 'metal' } })
     expect(b).toMatchObject({ nombre: 'KIVIK', bloqueado: false, producto: { proveedor: 'IKEA', nombre: 'KIVIK', precio: 599 } })
     expect(b).not.toHaveProperty('materiales')
+    // `nombrePropio`, solo si lo tiene: el del producto o el del tipo no lo son.
+    expect(b).not.toHaveProperty('nombrePropio')
+    expect(c).not.toHaveProperty('nombrePropio')
     expect(c.medidasExtra).toEqual(esquinero.medidasExtra)
     expect(c).not.toHaveProperty('producto')
   })
