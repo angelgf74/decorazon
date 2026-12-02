@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Decorazon.Api.Endpoints;
 using Decorazon.Contratos.Cuentas;
 using Microsoft.AspNetCore.Authorization;
@@ -11,13 +12,17 @@ namespace Decorazon.Api.Tests;
 
 /// <summary>
 /// Un token personal no hace todo lo que hace la sesión: lo que no está en la lista blanca
-/// (cambiar la contraseña, borrar la cuenta, administrar, gestionar los propios tokens) responde 403.
+/// (cambiar la contraseña, borrar la cuenta, administrar, gestionar los propios tokens) responde 403,
+/// con un mensaje que dice para qué sirve el token: el programa que lo usa no tiene otra forma de saberlo.
 /// </summary>
 [Trait("Categoria", "Integracion")]
 public class AlcanceDeTokensTests(ApiConAdministradorFixture api) : IClassFixture<ApiConAdministradorFixture>
 {
+    private const string MensajeFueraDeAlcance =
+        "Este token no puede hacer esta operación: solo sirve para tus diseños, compartirlos, leer tu cuenta y enviar sugerencias.";
+
     [Fact]
-    public async Task ConUnToken_LaContrasenaLaBajaYLosTokensResponden403_YNadaCambia()
+    public async Task ConUnToken_LaContrasenaLaBajaYLosTokensResponden403ConMensaje_YNadaCambia()
     {
         var correo = $"alcance-{Guid.NewGuid():N}@ejemplo.com";
         var sesion = await CuentasDePrueba.ConSesionAsync(api, correo, "Ana");
@@ -38,11 +43,11 @@ public class AlcanceDeTokensTests(ApiConAdministradorFixture api) : IClassFixtur
             new PeticionDeToken { Nombre = "Otro", DiasDeVigencia = 90, Contrasena = CuentasDePrueba.Contrasena });
         var revocar = await cliente.DeleteAsync($"/cuentas/tokens/{id}");
 
-        Assert.Equal(HttpStatusCode.Forbidden, cambio.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, baja.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, listar.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, crear.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, revocar.StatusCode);
+        await ComprobarFueraDeAlcanceAsync(cambio);
+        await ComprobarFueraDeAlcanceAsync(baja);
+        await ComprobarFueraDeAlcanceAsync(listar);
+        await ComprobarFueraDeAlcanceAsync(crear);
+        await ComprobarFueraDeAlcanceAsync(revocar);
 
         // La contraseña es la misma, la cuenta sigue, el token también y no ha nacido otro.
         var conLaDeSiempre = await api.CreateClient().PostAsJsonAsync("/sesiones",
@@ -53,16 +58,41 @@ public class AlcanceDeTokensTests(ApiConAdministradorFixture api) : IClassFixtur
     }
 
     [Fact]
-    public async Task ConElTokenDeUnaCuentaAdministradora_LaAdministracionResponde403()
+    public async Task ConElTokenDeUnaCuentaAdministradora_LaAdministracionResponde403ConMensaje()
     {
         var administrador = await api.AdministradorAsync();
         var cliente = CuentasDePrueba.ConToken(api, await CuentasDePrueba.CrearTokenAsync(administrador));
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/administracion/usuarios")).StatusCode);
+        await ComprobarFueraDeAlcanceAsync(await cliente.GetAsync("/administracion/usuarios"));
         Assert.False((await cliente.GetFromJsonAsync<RespuestaDeMiCuenta>("/cuentas/yo"))!.EsAdministrador);
 
         // Con su sesión, sí.
         Assert.Equal(HttpStatusCode.OK, (await administrador.GetAsync("/administracion/usuarios")).StatusCode);
+    }
+
+    /// <summary>El mensaje es solo para los tokens: el 403 de una sesión que no administra sigue sin cuerpo.</summary>
+    [Fact]
+    public async Task ConLaSesionDeUnaCuentaQueNoAdministra_LaAdministracionResponde403SinCuerpo()
+    {
+        var sesion = await CuentasDePrueba.ConSesionAsync(api);
+
+        var respuesta = await sesion.GetAsync("/administracion/usuarios");
+
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Null(respuesta.Content.Headers.ContentType);
+        Assert.Empty(await respuesta.Content.ReadAsByteArrayAsync());
+    }
+
+    /// <summary>403 con el cuerpo de cualquier error de la API, <c>{ "mensaje": "…" }</c>, y nada más.</summary>
+    private static async Task ComprobarFueraDeAlcanceAsync(HttpResponseMessage respuesta)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Equal("application/json", respuesta.Content.Headers.ContentType?.MediaType);
+
+        using var cuerpo = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var propiedad = Assert.Single(cuerpo.RootElement.EnumerateObject());
+        Assert.Equal("mensaje", propiedad.Name);
+        Assert.Equal(MensajeFueraDeAlcance, propiedad.Value.GetString());
     }
 }
 

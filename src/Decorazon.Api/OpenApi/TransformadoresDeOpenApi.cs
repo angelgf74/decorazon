@@ -20,11 +20,13 @@ public static class TransformadoresDeOpenApi
         {
             documento.Components ??= new OpenApiComponents();
             documento.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+            // Sin BearerFormat: detrás de «Bearer» va un JWT o un token personal, no un formato único.
             documento.Components.SecuritySchemes[EsquemaBearer] = new OpenApiSecurityScheme
             {
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
-                BearerFormat = "JWT"
+                Description = "La sesión (el JWT de POST /sesiones) o un token personal (dcz_…, se crea en Mi cuenta). "
+                    + "Con un token personal, lo que queda fuera de su alcance responde 403 con un mensaje que lo explica."
             };
             return Task.CompletedTask;
         });

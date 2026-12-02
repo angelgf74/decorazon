@@ -13,6 +13,17 @@ describe('Privacidad', () => {
   })
 })
 
+describe('Privacidad: el servidor MCP', () => {
+  // Lo negativo, que es lo que se puede afirmar: el registro de acceso de nginx sí guarda IP, ruta y estado de cada petición.
+  it('dice que recibe el token y los diseños, y que no guarda ni apunta en su registro ni uno ni otros', () => {
+    render(<Privacidad />, { wrapper: MemoryRouter })
+
+    const texto = screen.getByText(/servidor MCP/)
+    expect(texto).toHaveTextContent('no guarda ni el token ni tus diseños, y en su registro no apunta ni uno ni otros')
+    expect(texto).not.toHaveTextContent('apunta solo')
+  })
+})
+
 describe('Privacidad: lo que se mide', () => {
   it('dice que la medida de uso es anónima, sin cuenta ni diseño', () => {
     render(<Privacidad />, { wrapper: MemoryRouter })

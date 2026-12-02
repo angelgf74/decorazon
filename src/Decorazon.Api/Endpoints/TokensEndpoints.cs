@@ -19,9 +19,11 @@ public static class TokensEndpoints
             .RequireAuthorization()
             .WithTags("Tokens");
 
+        // Los tres, con un token personal: 403 con mensaje.
         grupo.MapGet("", ListarAsync)
             .WithName("listarTokens")
-            .Produces<RespuestaDeToken[]>();
+            .Produces<RespuestaDeToken[]>()
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status403Forbidden);
 
         // Comprueba la contraseña: misma superficie que cambiarla, y mismo cubo.
         grupo.MapPost("", CrearAsync)
@@ -30,6 +32,7 @@ public static class TokensEndpoints
             .Produces<RespuestaDeTokenCreado>(StatusCodes.Status201Created)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status403Forbidden)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status409Conflict)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status429TooManyRequests);
 
@@ -37,6 +40,7 @@ public static class TokensEndpoints
             .RequireRateLimiting(LimitesDePeticiones.Escrituras)
             .WithName("revocarToken")
             .Produces(StatusCodes.Status204NoContent)
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status403Forbidden)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status404NotFound)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status429TooManyRequests);
     }

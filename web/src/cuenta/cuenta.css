@@ -47,6 +47,7 @@
 .tokens__valor { display: flex; flex-direction: column; gap: 0.5rem; }
 .tokens__valor input { min-width: 0; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 .tokens__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.tokens__formulario { display: flex; flex-direction: column; gap: 0.9rem; }
-.tokens__formulario h3 { margin: 0; font-size: 1rem; }
+/* Cada parte con su h3: el formulario de generar y «Cómo conectar un agente». */
+.tokens__bloque { display: flex; flex-direction: column; gap: 0.9rem; }
+.tokens__bloque h3 { margin: 0; font-size: 1rem; }
 .cuenta__campo select { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gris); border-radius: 0.4rem; background: var(--superficie); color: inherit; }

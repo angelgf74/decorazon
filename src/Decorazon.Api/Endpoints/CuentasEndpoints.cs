@@ -33,6 +33,8 @@ public static class CuentasEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
+            // Con un token personal: solo la sesión borra la cuenta.
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status403Forbidden)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status429TooManyRequests);
     }
 

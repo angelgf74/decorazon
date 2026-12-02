@@ -1,0 +1,7 @@
+{
+  "app": "decorazon-mcp",
+  "api": { "node": ".", "inicio": "servidor.mjs", "dominio": "decorazon-mcp.angelgf.com.es", "salud": "/salud", "tamanoMaximo": "2m" },
+  "pasos": [
+    { "programa": "node", "argumentos": ["desplegar/construir.mjs"] }
+  ]
+}

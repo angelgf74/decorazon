@@ -1,0 +1,345 @@
+import { describe, expect, it, vi } from 'vitest'
+import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
+import { crearCliente, ErrorDeHerramienta } from './api'
+import { abrirDiseno, editar, type Cambio } from './diseno'
+import { apiSimulada, disenoSimulado, mensaje } from './pruebas/apiSimulada'
+
+const TOKEN = `dcz_${'A'.repeat(43)}`
+
+function preparar(datos: Parameters<typeof disenoSimulado>[0] = {}) {
+  const diseno = disenoSimulado({ nombre: 'Salón de casa', version: 7, ...datos })
+  const sim = apiSimulada([diseno])
+  return { sim, id: diseno.id, api: crearCliente('https://api.prueba', TOKEN, sim.fetch) }
+}
+
+async function errorDe(promesa: Promise<unknown>): Promise<ErrorDeHerramienta> {
+  const error = await promesa.then(() => undefined, (e: unknown) => e)
+  expect(error).toBeInstanceOf(ErrorDeHerramienta)
+  return error as ErrorDeHerramienta
+}
+
+/** El cuerpo de un PUT o un POST de diseño. */
+const cuerpoDe = (peticion: Request) => peticion.json() as Promise<{ nombre: string; tipoEstancia: string; contenido: DocumentoDiseno }>
+
+const subirTecho = (doc: DocumentoDiseno): DocumentoDiseno => ({ ...doc, estancia: { ...doc.estancia, alto: 260 } })
+const conSofa = (doc: DocumentoDiseno) => anadirElemento(doc, catalogoBase, 'sofa', { x: 200, y: 245 }).documento
+const conPuerta = (doc: DocumentoDiseno): DocumentoDiseno => {
+  const r = anadirAbertura(doc, 'puerta', 0)
+  if (!r.ok) throw new Error(r.motivo)
+  return r.documento
+}
+
+describe('abrirDiseno', () => {
+  it('lee nombre, tipo de estancia, documento y versión', async () => {
+    const { api, id } = preparar({ contenido: conSofa(documentoNuevo('salon', 400, 300, 250)) })
+
+    const abierto = await abrirDiseno(api, id)
+
+    expect(abierto).toMatchObject({ id, nombre: 'Salón de casa', tipoEstancia: 'salon', version: '7' })
+    expect(abierto.documento.elementos).toHaveLength(1)
+    expect(abierto.documento.estancia.planta).toEqual([{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }])
+  })
+
+  it('un id que no es un GUID no existe, y no llama a la API', async () => {
+    const { api, sim } = preparar()
+
+    const error = await errorDe(abrirDiseno(api, '../cuentas/yo'))
+
+    expect(error.message).toBe('No existe ese diseño.')
+    expect(sim.peticiones).toHaveLength(0)
+  })
+
+  it('un diseño que no está (o es de otra cuenta) dice lo mismo que un id que no es un GUID', async () => {
+    const { api } = preparar()
+
+    const error = await errorDe(abrirDiseno(api, crypto.randomUUID()))
+
+    expect(error.message).toBe('No existe ese diseño.')
+  })
+
+  // Detectar conflictos tarda segundos con miles de muebles, con CPU síncrona en un proceso que atiende a todos.
+  it('un diseño con más de 1500 elementos no se abre, y lo dice antes de validarlo', async () => {
+    const base = documentoNuevo('salon', 400, 300, 250)
+    // Ni siquiera son elementos válidos: si se validara antes, diría que el formato no vale.
+    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 1501 }, () => ({})) } })
+
+    const error = await errorDe(abrirDiseno(api, id))
+
+    expect(error.message).toBe('Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.')
+  })
+
+  it('con 1500 elementos sí se abre', async () => {
+    const base = documentoNuevo('salon', 400, 300, 250)
+    const sofas = Array.from({ length: 1500 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
+    const { api, id } = preparar({ contenido: { ...base, elementos: sofas } })
+
+    const abierto = await abrirDiseno(api, id)
+
+    expect(abierto.documento.elementos).toHaveLength(1500)
+  })
+
+  it('si lo guardado no valida, lo dice sin volcar el documento', async () => {
+    const base = documentoNuevo('salon', 400, 300, 250)
+    const { api, id } = preparar({ contenido: { ...base, estancia: { ...base.estancia, alto: -1 } } })
+
+    const error = await errorDe(abrirDiseno(api, id))
+
+    expect(error.message).toBe('El diseño guardado no tiene un formato válido y no se puede leer ni editar desde aquí.')
+  })
+})
+
+describe('editar', () => {
+  it('lee, aplica el cambio y guarda con el If-Match leído y con nombre, tipo de estancia y contenido', async () => {
+    const { api, id, sim } = preparar()
+
+    const guardado = await editar(api, id, subirTecho)
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+    const put = sim.peticiones[1]
+    expect(put.headers.get('If-Match')).toBe('"7"')
+    expect(await cuerpoDe(put)).toEqual({ nombre: 'Salón de casa', tipoEstancia: 'salon', contenido: subirTecho(documentoNuevo('salon', 400, 300, 250)) })
+    expect(guardado).toMatchObject({ id, nombre: 'Salón de casa', tipoEstancia: 'salon', version: '8', cambiado: true })
+    expect(guardado.documento.estancia.alto).toBe(260)
+    expect(sim.disenos.get(id)).toMatchObject({ version: 8, contenido: { estancia: { alto: 260 } } })
+  })
+
+  it('el contenido viaja como objeto y redondeado, como lo manda la web', async () => {
+    const { api, id, sim } = preparar({ contenido: conSofa(documentoNuevo('salon', 400, 300, 250)) })
+    const moverPoquito: Cambio = (doc) => ({ ...doc, elementos: doc.elementos.map((e) => ({ ...e, posicion: { x: 123.456789, y: 1 / 3 } })) })
+
+    const guardado = await editar(api, id, moverPoquito)
+
+    const { contenido } = await cuerpoDe(sim.peticiones[1])
+    expect(contenido.elementos[0].posicion).toEqual({ x: 123.46, y: 0.33 })
+    expect(guardado.documento.elementos[0].posicion).toEqual({ x: 123.46, y: 0.33 })
+  })
+
+  it('acepta un cambio que devuelve un ResultadoEdicion correcto', async () => {
+    const { api, id, sim } = preparar()
+
+    await editar(api, id, (doc) => anadirAbertura(doc, 'puerta', 0))
+
+    expect(sim.disenos.get(id)).toMatchObject({ contenido: { aberturas: [{ tipo: 'puerta', pared: 0 }] } })
+  })
+
+  it('con nombre, guarda el nombre nuevo aunque el documento no cambie', async () => {
+    const { api, id, sim } = preparar()
+
+    const guardado = await editar(api, id, (doc) => doc, { nombre: 'Salón grande' })
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+    expect((await cuerpoDe(sim.peticiones[1])).nombre).toBe('Salón grande')
+    expect(guardado).toMatchObject({ nombre: 'Salón grande', version: '8', cambiado: true })
+  })
+
+  it('un cambio que devuelve el mismo documento no guarda y lo dice con cambiado: false', async () => {
+    const { api, id, sim } = preparar()
+
+    const leido = await editar(api, id, (doc) => doc)
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido).toMatchObject({ id, nombre: 'Salón de casa', version: '7', cambiado: false })
+    expect(sim.disenos.get(id)!.version).toBe(7)
+  })
+
+  it('un cambio que muta su entrada y la devuelve se guarda igualmente (no se pierde la edición)', async () => {
+    const { api, id, sim } = preparar()
+
+    const guardado = await editar(api, id, (doc) => { doc.estancia.alto = 260; return doc })
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+    expect(await cuerpoDe(sim.peticiones[1])).toMatchObject({ contenido: { estancia: { alto: 260 } } })
+    expect(guardado).toMatchObject({ version: '8', cambiado: true })
+    expect(guardado.documento.estancia.alto).toBe(260)
+    expect(sim.disenos.get(id)).toMatchObject({ version: 8, contenido: { estancia: { alto: 260 } } })
+  })
+
+  it('el mismo nombre que ya tiene y el mismo documento tampoco guardan', async () => {
+    const { api, id, sim } = preparar()
+
+    const leido = await editar(api, id, (doc) => doc, { nombre: 'Salón de casa' })
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido.cambiado).toBe(false)
+  })
+
+  it('un documento distinto que guarda lo mismo (otra copia, otro orden de claves, decimales que se redondean) no guarda', async () => {
+    const { api, id, sim } = preparar({ contenido: conSofa(documentoNuevo('salon', 400, 300, 250)) })
+    const mismoConOtraForma: Cambio = (doc) => {
+      const copia = structuredClone(doc)
+      // jsonb no conserva el orden de las claves: lo que se lee y lo que rehace el núcleo pueden ir en otro orden.
+      copia.elementos = copia.elementos.map(({ medidas: { ancho, fondo, alto }, ...e }) => ({ ...e, medidas: { alto, fondo, ancho: ancho + 0.001 } }))
+      return copia
+    }
+
+    const leido = await editar(api, id, mismoConOtraForma)
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido.cambiado).toBe(false)
+  })
+
+  it('mover un mueble bloqueado (el núcleo devuelve el mismo documento) no guarda', async () => {
+    const base = conSofa(documentoNuevo('salon', 400, 300, 250))
+    const sofa = { ...base.elementos[0], bloqueado: true as const }
+    const { api, id, sim } = preparar({ contenido: { ...base, elementos: [sofa] } })
+
+    const leido = await editar(api, id, (doc) => moverElemento(doc, catalogoBase, sofa.id, { x: 100, y: 100 }, 90, false))
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+    expect(leido.cambiado).toBe(false)
+    expect(leido.documento.elementos[0].posicion).toEqual(sofa.posicion)
+  })
+
+  it('si el cambio devuelve { ok: false, motivo }, lanza ese motivo y no guarda', async () => {
+    const { api, id, sim } = preparar()
+
+    const error = await errorDe(editar(api, id, () => ({ ok: false, motivo: 'La puerta no cabe en esa pared.' })))
+
+    expect(error.message).toBe('La puerta no cabe en esa pared.')
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+  })
+
+  it('si lo que se va a guardar no valida, lo dice y no guarda', async () => {
+    const { api, id, sim } = preparar()
+
+    const error = await errorDe(editar(api, id, (doc) => ({ ...doc, estancia: { ...doc.estancia, alto: 0 } })))
+
+    expect(error.message).toBe('No se ha guardado: el cambio deja el diseño no válido (estancia.alto: debe ser un entero mayor que 0).')
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+  })
+
+  it('un ErrorDeHerramienta del cambio llega tal cual y no se guarda', async () => {
+    const { api, id, sim } = preparar()
+    const rechazo = new ErrorDeHerramienta('No existe el tipo «sofaa». Parecidos: sofa.')
+
+    await expect(editar(api, id, () => { throw rechazo })).rejects.toBe(rechazo)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`])
+  })
+
+  it('ante un 412 vuelve a leer, aplica el cambio sobre lo nuevo y guarda sin pisar nada', async () => {
+    const { api, id, sim } = preparar()
+    const vistos: DocumentoDiseno[] = []
+    const cambio = vi.fn((doc: DocumentoDiseno) => {
+      vistos.push(doc)
+      // Entre la lectura y el guardado, la web guarda una puerta.
+      if (vistos.length === 1) sim.guardarDesdeOtroSitio(id, conPuerta)
+      return conSofa(doc)
+    })
+
+    const guardado = await editar(api, id, cambio)
+
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`, `GET /disenos/${id}`, `PUT /disenos/${id}`])
+    expect(sim.peticiones[1].headers.get('If-Match')).toBe('"7"')
+    expect(sim.peticiones[3].headers.get('If-Match')).toBe('"8"')
+    expect(vistos[1].aberturas).toHaveLength(1)
+    const final = sim.disenos.get(id)!
+    expect(final.version).toBe(9)
+    expect(final.contenido).toMatchObject({ aberturas: [{ tipo: 'puerta' }], elementos: [{ tipo: 'sofa' }] })
+    expect(guardado).toMatchObject({ version: '9' })
+  })
+
+  it('ante dos 412 seguidos se rinde con un error claro', async () => {
+    const { api, id, sim } = preparar()
+    const cambio = (doc: DocumentoDiseno) => {
+      sim.guardarDesdeOtroSitio(id, subirTecho)
+      return conSofa(doc)
+    }
+
+    const error = await errorDe(editar(api, id, cambio))
+
+    expect(error.message).toBe(
+      'El diseño ha cambiado mientras tanto y no se ha guardado tu cambio: puede que se esté editando en la web '
+      + 'o que haya otras operaciones a la vez sobre el mismo diseño. Vuelve a leerlo y repite la operación; '
+      + 'si lanzas varias sobre el mismo diseño, hazlas de una en una.',
+    )
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`, `GET /disenos/${id}`, `PUT /disenos/${id}`])
+    expect(sim.disenos.get(id)!.contenido).toMatchObject({ elementos: [] })
+  })
+
+  it('un diseño que no existe lanza «No existe ese diseño.» sin guardar', async () => {
+    const { api, sim } = preparar()
+    const otro = crypto.randomUUID()
+
+    const error = await errorDe(editar(api, otro, subirTecho))
+
+    expect(error.message).toBe('No existe ese diseño.')
+    expect(sim.llamadas()).toEqual([`GET /disenos/${otro}`])
+  })
+
+  it('si lo borran entre la lectura y el guardado, «No existe ese diseño.»', async () => {
+    const { api, id, sim } = preparar()
+
+    const error = await errorDe(editar(api, id, (doc) => {
+      sim.disenos.delete(id)
+      return subirTecho(doc)
+    }))
+
+    expect(error.message).toBe('No existe ese diseño.')
+  })
+
+  it('el mensaje de un rechazo de la API llega tal cual', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', mensaje('Demasiadas escrituras seguidas: espera un minuto.', 429))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe('Demasiadas escrituras seguidas: espera un minuto.')
+    expect(sim.disenos.get(id)!.version).toBe(7)
+  })
+
+  const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha respondido a tiempo, se ha cortado la conexión '
+    + 'o ha respondido con un error del servidor. Lee el diseño antes de repetirlo, para no hacerlo dos veces.'
+
+  it('si el PUT no responde a tiempo, dice que no se sabe si se ha guardado y no lo repite', async () => {
+    const { id, sim } = preparar()
+    const api = crearCliente('https://api.prueba', TOKEN, sim.fetch, 20)
+    // La API recibe el PUT y no contesta: puede haberlo guardado o no.
+    sim.forzar('PUT', '/disenos/{id}', () => new Promise<Response>(() => {}))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe(NO_SE_SABE)
+    expect(error.cause).toBeInstanceOf(Error)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  // nginx o Cloudflare responden 502, 503 o 504 si la API tarda o se cae a medias, y la API pudo guardarlo; un 500 de la
+  // API también puede llegar después de guardar. Repetir a ciegas, en anadir_elemento, pondría dos muebles.
+  it.each([500, 502, 503, 504])('si el PUT recibe un %i, dice que no se sabe si se ha guardado y no lo repite', async (estado) => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', new Response('<html><body>Bad Gateway</body></html>', { status: estado, headers: { 'Content-Type': 'text/html' } }))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe(NO_SE_SABE)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  it('un 4xx del PUT es un fallo limpio, con el mensaje de la API', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', mensaje('El diseño ocupa demasiado: el máximo es 1 MB.', 400))
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe('El diseño ocupa demasiado: el máximo es 1 MB.')
+  })
+
+  it('si se corta la conexión en el PUT, dice lo mismo', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('PUT', '/disenos/{id}', () => { throw new TypeError('fetch failed') })
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe(NO_SE_SABE)
+    expect(sim.llamadas()).toEqual([`GET /disenos/${id}`, `PUT /disenos/${id}`])
+  })
+
+  it('si falla la lectura, no hay duda: el error de siempre', async () => {
+    const { api, id, sim } = preparar()
+    sim.forzar('GET', '/disenos/{id}', () => { throw new TypeError('fetch failed') })
+
+    const error = await errorDe(editar(api, id, subirTecho))
+
+    expect(error.message).toBe('No se ha podido conectar con la API de Decorazon.')
+  })
+})
