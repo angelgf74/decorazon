@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { catalogoBase, documentoNuevo, elementoNuevo, type DocumentoDiseno, type Elemento } from '../../web/src/nucleo/index'
+import { catalogoBase, detectarConflictos, documentoNuevo, elementoNuevo, type DocumentoDiseno, type Elemento } from '../../web/src/nucleo/index'
 import type { DisenoAbierto } from './diseno'
-import { resumenDeConflictos, resumenDeDiseno } from './resumen'
+import { MAXIMO_DE_CONFLICTOS, resumenDeConflictos, resumenDeDiseno } from './resumen'
 
 const ID = '0f8b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d'
 const WEB = 'https://decorazon.prueba'
@@ -107,9 +107,43 @@ describe('resumenDeDiseno', () => {
 })
 
 describe('resumenDeConflictos', () => {
-  it('sin conflictos, una lista vacía', () => {
+  const armario = (x: number, id: string): Elemento => elementoNuevo(catalogoBase.get('armario')!, { x, y: 40 }, id)
+  // Un paso estrecho (aviso) entre dos armarios, arriba de la estancia.
+  const conAviso = (): Elemento[] => [armario(60, 'a1'), armario(60 + 100 + 45, 'a2')]
+  const sofasSuperpuestos = (n: number): Elemento[] => Array.from({ length: n }, (_, i) => sofa({ x: 400, y: 450 }, `s${i}`))
+  const salon = (elementos: Elemento[]): DocumentoDiseno => ({ ...documentoNuevo('salon', 800, 600, 250), elementos })
+  const resumido = (doc: DocumentoDiseno) => detectarConflictos(doc, catalogoBase).map(({ tipo, gravedad, mensaje, ids }) => ({ tipo, gravedad, mensaje, ids }))
+
+  it('sin conflictos, una lista vacía y sin conflictosSinMostrar', () => {
     const doc = { ...documentoNuevo('salon', 400, 300, 250), elementos: [sofa()] }
 
-    expect(resumenDeConflictos(doc)).toEqual([])
+    expect(resumenDeConflictos(doc)).toEqual({ conflictos: [] })
+  })
+
+  it('con más de 50 conflictos devuelve 50, los errores primero, y cuenta los que faltan', () => {
+    const doc = salon([...conAviso(), ...sofasSuperpuestos(12)])
+    const todos = resumido(doc)
+    const errores = todos.filter((c) => c.gravedad === 'error')
+    expect(todos.some((c) => c.gravedad === 'aviso')).toBe(true)
+    expect(errores.length).toBeGreaterThan(MAXIMO_DE_CONFLICTOS)
+
+    const r = resumenDeConflictos(doc)
+
+    expect(r.conflictos).toHaveLength(MAXIMO_DE_CONFLICTOS)
+    expect(r.conflictos.every((c) => c.gravedad === 'error')).toBe(true)
+    expect(r.conflictos).toEqual(errores.slice(0, MAXIMO_DE_CONFLICTOS))
+    expect(r.conflictosSinMostrar).toBe(todos.length - MAXIMO_DE_CONFLICTOS)
+  })
+
+  it('con menos de 50 errores, los errores van antes que los avisos y cada grupo en el orden del núcleo', () => {
+    const doc = salon([...conAviso(), ...sofasSuperpuestos(3)])
+    const todos = resumido(doc)
+    const avisos = todos.filter((c) => c.gravedad === 'aviso')
+    expect(avisos.length).toBeGreaterThan(0)
+
+    const r = resumenDeConflictos(doc)
+
+    expect(r.conflictos).toEqual([...todos.filter((c) => c.gravedad === 'error'), ...avisos])
+    expect(r).not.toHaveProperty('conflictosSinMostrar')
   })
 })

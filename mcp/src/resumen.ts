@@ -47,6 +47,8 @@ export interface ResumenDeDiseno {
   estructura: Estructura[]
   elementos: ResumenDeElemento[]
   conflictos: ResumenDeConflicto[]
+  /** Cuántos conflictos más hay y no se enseñan (solo si se superó `MAXIMO_DE_CONFLICTOS`). */
+  conflictosSinMostrar?: number
 }
 
 const dosDecimales = (n: number) => Math.round(n * 100) / 100
@@ -73,9 +75,23 @@ export function resumenDeElemento(e: Elemento): ResumenDeElemento {
   }
 }
 
-/** Los conflictos que enseña el editor, con su mensaje ya redactado; `ids[0]` es el elemento al que se atribuyen. */
-export function resumenDeConflictos(doc: DocumentoDiseno): ResumenDeConflicto[] {
-  return detectarConflictos(doc, catalogoBase).map(({ tipo, gravedad, mensaje, ids }) => ({ tipo, gravedad, mensaje, ids }))
+/**
+ * Lo más que lleva una respuesta: con 200 muebles superpuestos el núcleo da unos 25 000 conflictos (varios MB en el contexto del agente)
+ * y pasados los primeros no aportan nada.
+ */
+export const MAXIMO_DE_CONFLICTOS = 50
+
+export interface ConflictosResumidos { conflictos: ResumenDeConflicto[]; conflictosSinMostrar?: number }
+
+/**
+ * Los conflictos que enseña el editor, con su mensaje ya redactado; `ids[0]` es el elemento al que se atribuyen.
+ * Como mucho `MAXIMO_DE_CONFLICTOS`: primero los errores y luego los avisos, cada grupo en el orden del núcleo.
+ */
+export function resumenDeConflictos(doc: DocumentoDiseno): ConflictosResumidos {
+  const todos = detectarConflictos(doc, catalogoBase).map(({ tipo, gravedad, mensaje, ids }): ResumenDeConflicto => ({ tipo, gravedad, mensaje, ids }))
+  const ordenados = [...todos.filter((c) => c.gravedad === 'error'), ...todos.filter((c) => c.gravedad !== 'error')]
+  const sinMostrar = ordenados.length - MAXIMO_DE_CONFLICTOS
+  return { conflictos: ordenados.slice(0, MAXIMO_DE_CONFLICTOS), ...(sinMostrar > 0 && { conflictosSinMostrar: sinMostrar }) }
 }
 
 export function resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): ResumenDeDiseno {
@@ -90,6 +106,6 @@ export function resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): Resum
     aberturas,
     estructura,
     elementos: elementos.map(resumenDeElemento),
-    conflictos: resumenDeConflictos(abierto.documento),
+    ...resumenDeConflictos(abierto.documento),
   }
 }

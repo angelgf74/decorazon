@@ -103,7 +103,7 @@ function respuestaDeElemento(editado: DisenoEditado, id: string, nota: string = 
     ...(!editado.cambiado && { nota }),
     elemento: resumenDeElemento(elementoDe(editado.documento, id)),
     ...(antes && { antes }),
-    conflictos: resumenDeConflictos(editado.documento),
+    ...resumenDeConflictos(editado.documento),
   })
 }
 
@@ -368,7 +368,7 @@ export function registrarElementos(servidor: McpServer, { api }: Contexto): void
         })
         return ids.reduce((d, id) => quitarElemento(d, id), doc)
       })
-      return respuestaJson({ cambiado: editado.cambiado, quitados, conflictos: resumenDeConflictos(editado.documento) })
+      return respuestaJson({ cambiado: editado.cambiado, quitados, ...resumenDeConflictos(editado.documento) })
     },
   )
 }

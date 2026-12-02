@@ -115,7 +115,7 @@ function respuesta(editado: DisenoEditado, resto: Record<string, unknown>) {
     cambiado: editado.cambiado,
     ...(!editado.cambiado && { nota: SIN_CAMBIOS }),
     ...resto,
-    conflictos: resumenDeConflictos(editado.documento),
+    ...resumenDeConflictos(editado.documento),
   })
 }
 
