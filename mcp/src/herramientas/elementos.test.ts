@@ -56,6 +56,17 @@ const delaHerramienta = (sim: ApiSimulada) => sim.llamadas().slice(1)
 const puts = (sim: ApiSimulada) => sim.llamadas().filter((l) => l.startsWith('PUT ')).length
 
 describe('anadir_elemento', () => {
+  it('si el cambio dejaría el diseño demasiado grande, no guarda', async () => {
+    const { doc } = con(sala(), 'sofa')
+    const lleno = { ...doc, elementos: Array.from({ length: 200 }, (_, i) => ({ ...doc.elementos[0], id: `e${i}` })) }
+    const { sim, mcp, disenoId } = await preparar(lleno)
+
+    const r = await mcp.llamar('anadir_elemento', { disenoId, tipo: 'silla', x: 100, y: 100 })
+
+    expect(r).toMatchObject({ isError: true, texto: 'No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200).' })
+    expect(puts(sim)).toBe(0)
+  })
+
   it('con un tipo que no existe responde con parecidos y no llama a la API', async () => {
     const { sim, mcp, disenoId } = await preparar()
 

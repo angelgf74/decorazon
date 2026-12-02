@@ -7,7 +7,7 @@ import {
 import type { components } from '../../../web/src/api/esquema'
 import { ErrorDeHerramienta, exigir } from '../api'
 import type { Contexto } from '../contexto'
-import { abrirDiseno, cuantosElementos, editar, exigirIdDeDiseno, MAXIMO_DE_ELEMENTOS, sinNoEncontrado, type DisenoAbierto } from '../diseno'
+import { abrirDiseno, demasiadoGrande, editar, exigirIdDeDiseno, sinNoEncontrado, type DisenoAbierto } from '../diseno'
 import { resumenDeDiseno } from '../resumen'
 import { respuestaDeTexto, respuestaJson } from './respuesta'
 import { sinCerteza } from './sinCerteza'
@@ -82,7 +82,7 @@ function formaDe(e: { ancho: number; largo: number; entranteAncho?: number; entr
 
 /**
  * El documento de `importar_diseno`: un objeto o su texto JSON, validado y con tipos de mueble que existen en el catálogo.
- * Con más de `MAXIMO_DE_ELEMENTOS` se rechaza antes de nada: no se podría abrir después desde aquí, y el resumen de la
+ * Si pasa de los topes de tamaño (`demasiadoGrande`) se rechaza antes de nada: no se podría abrir después desde aquí, y el resumen de la
  * respuesta detectaría conflictos durante segundos.
  */
 function documentoImportado(entrada: string | Record<string, unknown>): DocumentoDiseno {
@@ -94,10 +94,8 @@ function documentoImportado(entrada: string | Record<string, unknown>): Document
       throw new ErrorDeHerramienta('El documento no es un JSON válido.')
     }
   }
-  const elementos = cuantosElementos(crudo)
-  if (elementos !== null && elementos > MAXIMO_DE_ELEMENTOS) {
-    throw new ErrorDeHerramienta(`El documento tiene demasiados elementos para manejarlo desde un agente (${elementos}; el máximo es ${MAXIMO_DE_ELEMENTOS}): impórtalo en la web.`)
-  }
+  const exceso = demasiadoGrande(crudo)
+  if (exceso) throw new ErrorDeHerramienta(`El documento es demasiado grande para manejarlo desde un agente (${exceso}): impórtalo en la web.`)
   const v = validarDocumento(crudo)
   if (!v.valido) {
     const resto = v.errores.length - ERRORES_A_LA_VISTA
@@ -272,7 +270,10 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
       const abierto = await abrirDiseno(api, id)
       const copia = await api.GET('/disenos/{id}/version-anterior', { params: { path: { id } } })
       if (copia.response.status === 404) throw new ErrorDeHerramienta(SIN_VERSION_ANTERIOR)
-      const { fecha } = exigir(copia)
+      const { fecha, contenido } = exigir(copia)
+      // Si no se podría abrir después desde aquí, no se recupera: el diseño quedaría sin poder leerse ni editarse desde un agente.
+      const exceso = demasiadoGrande(contenido)
+      if (exceso) throw new ErrorDeHerramienta(`La versión anterior es demasiado grande para manejarla desde un agente (${exceso}): recupérala en la web.`)
       // La versión que se tiene abierta viaja en If-Match: si el diseño cambia entretanto, no se pisa.
       const r = await sinCerteza(
         () => api.POST('/disenos/{id}/version-anterior/recuperar', { params: { path: { id }, header: { 'If-Match': `"${abierto.version}"` } } }),

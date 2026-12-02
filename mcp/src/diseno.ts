@@ -26,10 +26,15 @@ const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha resp
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * Los elementos que se manejan desde un agente. Detectar conflictos va en cada lectura y cada edición, con CPU síncrona en
- * un proceso que atiende a todos los usuarios, y tarda unos 3 s con 3 300 muebles (caben en 1 MB).
+ * Lo que cabe en un diseño que se maneja desde un agente. Detectar conflictos va en cada lectura y cada edición, con CPU
+ * síncrona en un proceso que atiende a todos los usuarios, y su coste crece con lo que se superpone: medido, 1 500 muebles
+ * superpuestos tardaban unos 21 s, 200 muebles con 7 000 columnas 6,8 s y una planta de 5 000 vértices 1,7 s. Con estos
+ * topes (y 1 MB por diseño) el peor caso queda en una fracción de segundo.
  */
-export const MAXIMO_DE_ELEMENTOS = 1500
+export const MAXIMO_DE_ELEMENTOS = 200
+export const MAXIMO_DE_ESTRUCTURA = 50
+export const MAXIMO_DE_ABERTURAS = 50
+export const MAXIMO_DE_VERTICES = 100
 
 /** El primero y, tras un 412, uno más sobre lo que haya guardado entonces. */
 const INTENTOS = 2
@@ -48,24 +53,36 @@ export function sinNoEncontrado<T extends { response: Response }>(r: T): T {
   return r
 }
 
-/** Cuántos elementos trae un contenido, sin validarlo (puede no serlo); null si no trae una lista de elementos. */
-export function cuantosElementos(contenido: unknown): number | null {
-  const { elementos } = (typeof contenido === 'object' && contenido !== null ? contenido : {}) as { elementos?: unknown }
-  return Array.isArray(elementos) ? elementos.length : null
+/**
+ * Si un contenido pasa de alguno de los topes, el detalle del primero que pasa (muebles, estructura, aberturas, vértices
+ * de la planta, en ese orden); si cabe, undefined. No lo valida (puede no serlo): cuenta solo las listas que haya.
+ */
+export function demasiadoGrande(contenido: unknown): string | undefined {
+  const c = (typeof contenido === 'object' && contenido !== null ? contenido : {}) as { elementos?: unknown; estructura?: unknown; aberturas?: unknown; estancia?: unknown }
+  const planta = typeof c.estancia === 'object' && c.estancia !== null ? (c.estancia as { planta?: unknown }).planta : undefined
+  const topes: [unknown, number, string][] = [
+    [c.elementos, MAXIMO_DE_ELEMENTOS, 'muebles'],
+    [c.estructura, MAXIMO_DE_ESTRUCTURA, 'piezas de estructura'],
+    [c.aberturas, MAXIMO_DE_ABERTURAS, 'aberturas'],
+    [planta, MAXIMO_DE_VERTICES, 'vértices en la planta'],
+  ]
+  for (const [lista, maximo, que] of topes) {
+    if (Array.isArray(lista) && lista.length > maximo) return `${lista.length} ${que}; el máximo es ${maximo}`
+  }
+  return undefined
 }
 
 /**
  * Lee el diseño y lo valida. La versión sale del cuerpo y no del `ETag`, como en la web: un proxy que reescriba el
  * `ETag` (lo vuelva débil, `W/"3"`) haría que cada `If-Match` diera 412. Un diseño con más de `MAXIMO_DE_ELEMENTOS`
- * se rechaza antes de validarlo: todas las herramientas que leen o editan un diseño pasan por aquí.
+ * muebles, `MAXIMO_DE_ESTRUCTURA` piezas de estructura, `MAXIMO_DE_ABERTURAS` aberturas o `MAXIMO_DE_VERTICES` vértices en la
+ * planta se rechaza antes de validarlo: todas las herramientas que leen o editan un diseño pasan por aquí.
  */
 export async function abrirDiseno(api: ClienteDeApi, id: string): Promise<DisenoAbierto> {
   exigirIdDeDiseno(id)
   const r = exigir(sinNoEncontrado(await api.GET('/disenos/{id}', { params: { path: { id } } })))
-  const elementos = cuantosElementos(r.contenido)
-  if (elementos !== null && elementos > MAXIMO_DE_ELEMENTOS) {
-    throw new ErrorDeHerramienta(`Este diseño tiene demasiados elementos para manejarlo desde un agente (${elementos}; el máximo es ${MAXIMO_DE_ELEMENTOS}). Ábrelo en la web.`)
-  }
+  const exceso = demasiadoGrande(r.contenido)
+  if (exceso) throw new ErrorDeHerramienta(`Este diseño es demasiado grande para manejarlo desde un agente (${exceso}). Ábrelo en la web.`)
   const v = validarDocumento(r.contenido)
   if (!v.valido) throw new ErrorDeHerramienta(GUARDADO_NO_VALIDO)
   return { id: r.id, nombre: r.nombre, tipoEstancia: v.documento.estancia.tipo, documento: v.documento, version: String(r.version) }
@@ -127,6 +144,8 @@ async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio
   // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
   const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
   const documento = aplicar(cambio, leido.documento)
+  const exceso = demasiadoGrande(documento)
+  if (exceso) throw new ErrorDeHerramienta(`No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (${exceso}).`)
   const nombre = datos.nombre ?? leido.nombre
   if (nombre === leido.nombre && mismoContenido(documento, guardadoAntes)) return { ...leido, cambiado: false }
 

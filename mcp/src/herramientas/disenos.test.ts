@@ -80,9 +80,9 @@ describe('leer_diseno', () => {
   })
 })
 
-describe('un diseño con demasiados elementos', () => {
-  const DEMASIADOS = 'Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.'
-  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 1501 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
+describe('un diseño demasiado grande', () => {
+  const DEMASIADOS = 'Este diseño es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200). Ábrelo en la web.'
+  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 201 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
 
   it.each([
     ['leer_diseno', (id: string) => ({ id })],
@@ -102,7 +102,7 @@ describe('un diseño con demasiados elementos', () => {
 
     const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: comoSeGuarda(enorme()) })
 
-    expect(r).toMatchObject({ isError: true, texto: 'El documento tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500): impórtalo en la web.' })
+    expect(r).toMatchObject({ isError: true, texto: 'El documento es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200): impórtalo en la web.' })
     expect(delaHerramienta(sim)).toEqual([])
     expect(sim.disenos.size).toBe(1)
   })
@@ -371,6 +371,30 @@ describe('recuperar_version_anterior', () => {
     expect(post.url).toBe(`https://api.prueba/disenos/${id}/version-anterior/recuperar`)
     expect(post.headers.get('If-Match')).toBe('"3"')
     expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Antes', version: 4 })
+  })
+
+  it('una copia demasiado grande no se recupera: se dice antes del POST', async () => {
+    const { sim, mcp, id } = await preparar()
+    const enorme = { ...documentoNuevo('salon', 300, 300, 250), elementos: Array.from({ length: 201 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) }
+    sim.anteriores.set(id, { ...copia(), contenido: comoSeGuarda(enorme) })
+
+    const r = await mcp.llamar('recuperar_version_anterior', { id })
+
+    expect(r).toMatchObject({ isError: true, texto: 'La versión anterior es demasiado grande para manejarla desde un agente (201 muebles; el máximo es 200): recupérala en la web.' })
+    expect(sim.llamadas()).not.toContain(`POST /disenos/${id}/version-anterior/recuperar`)
+    expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Salón de casa', version: 3 })
+  })
+
+  it('una copia demasiado grande no se recupera: se dice antes del POST', async () => {
+    const { sim, mcp, id } = await preparar()
+    const enorme = { ...documentoNuevo('salon', 300, 300, 250), elementos: Array.from({ length: 201 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) }
+    sim.anteriores.set(id, { ...copia(), contenido: comoSeGuarda(enorme) })
+
+    const r = await mcp.llamar('recuperar_version_anterior', { id })
+
+    expect(r).toMatchObject({ isError: true, texto: 'La versión anterior es demasiado grande para manejarla desde un agente (201 muebles; el máximo es 200): recupérala en la web.' })
+    expect(sim.llamadas()).not.toContain(`POST /disenos/${id}/version-anterior/recuperar`)
+    expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Salón de casa', version: 3 })
   })
 
   it('sin versión anterior no cambia nada y explica por qué', async () => {

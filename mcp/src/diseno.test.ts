@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
 import { crearCliente, ErrorDeHerramienta } from './api'
-import { abrirDiseno, editar, type Cambio } from './diseno'
+import { abrirDiseno, demasiadoGrande, editar, type Cambio } from './diseno'
 import { apiSimulada, disenoSimulado, mensaje } from './pruebas/apiSimulada'
 
 const TOKEN = `dcz_${'A'.repeat(43)}`
@@ -57,25 +57,25 @@ describe('abrirDiseno', () => {
     expect(error.message).toBe('No existe ese diseño.')
   })
 
-  // Detectar conflictos tarda segundos con miles de muebles, con CPU síncrona en un proceso que atiende a todos.
-  it('un diseño con más de 1500 elementos no se abre, y lo dice antes de validarlo', async () => {
+  // Detectar conflictos tarda segundos con cientos de muebles, con CPU síncrona en un proceso que atiende a todos.
+  it('un diseño con más de 200 muebles no se abre, y lo dice antes de validarlo', async () => {
     const base = documentoNuevo('salon', 400, 300, 250)
     // Ni siquiera son elementos válidos: si se validara antes, diría que el formato no vale.
-    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 1501 }, () => ({})) } })
+    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 201 }, () => ({})) } })
 
     const error = await errorDe(abrirDiseno(api, id))
 
-    expect(error.message).toBe('Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.')
+    expect(error.message).toBe('Este diseño es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200). Ábrelo en la web.')
   })
 
-  it('con 1500 elementos sí se abre', async () => {
+  it('con 200 muebles sí se abre', async () => {
     const base = documentoNuevo('salon', 400, 300, 250)
-    const sofas = Array.from({ length: 1500 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
+    const sofas = Array.from({ length: 200 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
     const { api, id } = preparar({ contenido: { ...base, elementos: sofas } })
 
     const abierto = await abrirDiseno(api, id)
 
-    expect(abierto.documento.elementos).toHaveLength(1500)
+    expect(abierto.documento.elementos).toHaveLength(200)
   })
 
   it('si lo guardado no valida, lo dice sin volcar el documento', async () => {
@@ -85,6 +85,35 @@ describe('abrirDiseno', () => {
     const error = await errorDe(abrirDiseno(api, id))
 
     expect(error.message).toBe('El diseño guardado no tiene un formato válido y no se puede leer ni editar desde aquí.')
+  })
+})
+
+describe('demasiadoGrande', () => {
+  const lista = (n: number) => Array.from({ length: n }, () => ({}))
+  const contenido = (elementos: number, estructura: number, aberturas: number, vertices: number) =>
+    ({ elementos: lista(elementos), estructura: lista(estructura), aberturas: lista(aberturas), estancia: { planta: lista(vertices) } })
+
+  it('con todo en el tope cabe', () => {
+    expect(demasiadoGrande(contenido(200, 50, 50, 100))).toBeUndefined()
+  })
+
+  it('dice qué tope se pasa, uno por caso', () => {
+    expect(demasiadoGrande(contenido(201, 50, 50, 100))).toBe('201 muebles; el máximo es 200')
+    expect(demasiadoGrande(contenido(200, 51, 50, 100))).toBe('51 piezas de estructura; el máximo es 50')
+    expect(demasiadoGrande(contenido(200, 50, 51, 100))).toBe('51 aberturas; el máximo es 50')
+    expect(demasiadoGrande(contenido(200, 50, 50, 101))).toBe('101 vértices en la planta; el máximo es 100')
+  })
+
+  it('con varios pasados, dice el de muebles', () => {
+    expect(demasiadoGrande(contenido(300, 80, 80, 200))).toBe('300 muebles; el máximo es 200')
+  })
+
+  it('un contenido que no es un objeto, o sin listas, cabe', () => {
+    expect(demasiadoGrande(null)).toBeUndefined()
+    expect(demasiadoGrande('texto')).toBeUndefined()
+    expect(demasiadoGrande([1, 2])).toBeUndefined()
+    expect(demasiadoGrande({ elementos: 'x', estancia: 5 })).toBeUndefined()
+    expect(demasiadoGrande({ estancia: { planta: 'x' } })).toBeUndefined()
   })
 })
 

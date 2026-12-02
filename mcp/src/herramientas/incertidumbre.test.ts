@@ -200,13 +200,13 @@ describe('enviar_sugerencia: no se repite a ciegas', () => {
 })
 
 describe('importar_diseno: tamaño', () => {
-  it('un documento de más de 1 MB devuelve el mensaje de la API y no guarda nada', async () => {
+  // Con los topes de un diseño (200 muebles, 50 de estructura…) no cabe un documento de más de 1 MB: el de 1 MB de la API
+  // solo se alcanzaba con miles de piezas. Lo que antes llegaba a la API y volvía con su 400 ahora se rechaza antes.
+  it('un documento de más de 1 MB se rechaza por los topes, sin llamar a la API', async () => {
     const { sim, mcp } = await preparar()
     let doc: DocumentoDiseno = sala()
     const sofa = anadirElemento(doc, catalogoBase, 'sofa', { x: 200, y: 245 }).documento.elementos[0]
     const columna = { id: '', tipo: 'columna' as const, centro: { x: 100, y: 100 }, ancho: 30, fondo: 30, rotacion: 0 }
-    // Cada mueble ocupa unos 300 bytes y cada columna unos 100: con 1500 muebles (el tope de un agente) y 7000 columnas se
-    // pasa del megabyte, y cada uno lleva su id.
     doc = {
       ...doc,
       elementos: Array.from({ length: 1500 }, () => ({ ...sofa, id: crypto.randomUUID() })),
@@ -216,9 +216,9 @@ describe('importar_diseno: tamaño', () => {
 
     const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: JSON.parse(serializarDocumento(doc)) })
 
-    expect(r).toMatchObject({ isError: true, texto: 'El diseño ocupa demasiado: el máximo es 1 MB.' })
+    expect(r).toMatchObject({ isError: true, texto: 'El documento es demasiado grande para manejarlo desde un agente (1500 muebles; el máximo es 200): impórtalo en la web.' })
     expect(sim.disenos.size).toBe(1)
-    expect(altas(sim)).toHaveLength(1)
+    expect(altas(sim)).toHaveLength(0)
   })
 })
 
