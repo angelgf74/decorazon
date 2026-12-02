@@ -1,0 +1,209 @@
+# Límites de carga del servidor MCP: plan de implementación
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Que ninguna llamada al MCP cueste más de unas décimas de segundo de CPU, que sus respuestas tengan un tamaño acotado y que un token no pueda acaparar el proceso.
+
+**Architecture:** Tres piezas en `mcp/`, sin tocar `web/src/nucleo` ni la API: topes de tamaño del diseño comprobados sobre el contenido en bruto (al abrir, importar, recuperar y antes de guardar una edición); un tope de 50 conflictos por respuesta; y un limitador por token en memoria (2 a la vez con cola, 120 por minuto) en `atenderMcp`, después de aceptar el token.
+
+**Tech Stack:** Node ≥ 22, TypeScript, `@modelcontextprotocol/server` 2.4.0, vitest. Sin dependencias nuevas.
+
+**Spec:** `docs/superpowers/specs/2026-12-02-limites-del-mcp-design.md`
+
+## Global Constraints
+
+- Topes: `MAXIMO_DE_ELEMENTOS = 200`, `MAXIMO_DE_ESTRUCTURA = 50`, `MAXIMO_DE_ABERTURAS = 50`, `MAXIMO_DE_VERTICES = 100` (vértices de `estancia.planta`).
+- `MAXIMO_DE_CONFLICTOS = 50` por respuesta, errores antes que avisos y, dentro de cada gravedad, en el orden del núcleo; si quedan fuera, `conflictosSinMostrar: <número>`; si no, el campo no aparece.
+- Limitador por token: `aLaVez: 2`, `enCola: 8`, `esperaMaximaMs: 30_000`, `porMinuto: 120` (ventana fija de 60 s). Por encima: HTTP **429** con `{ mensaje }` (como los demás rechazos de `atenderMcp`) y `Retry-After` en segundos; motivos del log `limite-a-la-vez` y `limite-por-minuto`.
+- La clave del limitador es el SHA-256 en hexadecimal del token (`node:crypto`). Nunca el token, ni la clave, en un log.
+- No se toca `web/src/nucleo` ni la API. Sin dependencias nuevas.
+- Los mensajes que lee el agente van en español, con el estilo de los que ya hay.
+- Cada tarea termina con `cd mcp && npm test && npm run tipos` en verde.
+
+## Review Focus
+
+- **Llamadas en paralelo de un cliente normal:** Claude Code manda varias a la vez (6 en la prueba del 2 dic). Con los límites por defecto, 6 `tools/call` simultáneas con el mismo token responden todas 200 (esperan en cola, no se rechazan). Test en la tarea 3.
+- **Turnos que no se devuelven:** una petición que acaba en error (la herramienta lanza, el SDK da 500, la API falla) devuelve su turno; si no, el token se quedaría bloqueado para siempre. Test en la tarea 3 con `aLaVez: 1`.
+- **Memoria del limitador:** muchos tokens distintos a lo largo del día no hacen crecer el mapa sin límite: una entrada sin nada en curso ni en cola y con su ventana vencida se borra. Test en la tarea 3.
+- **Una edición que cruza un tope:** con 200 muebles, `anadir_elemento` no guarda (ningún `PUT`) y dice el máximo. Test en la tarea 1.
+- **Recuperar una copia grande:** con una copia de más de 200 muebles, `recuperar_version_anterior` no llama a `POST …/recuperar`. Test en la tarea 1.
+
+---
+
+### Task 1: Topes de tamaño del diseño
+
+**Files:**
+- Modify: `mcp/src/diseno.ts` (constantes, `cuantosElementos` → `demasiadoGrande`, `abrirDiseno`, `leerCambiarYGuardar`)
+- Modify: `mcp/src/herramientas/disenos.ts` (`documentoImportado`, `recuperar_version_anterior`)
+- Test: `mcp/src/diseno.test.ts`, `mcp/src/herramientas/disenos.test.ts`, `mcp/src/herramientas/elementos.test.ts`, `mcp/src/herramientas/incertidumbre.test.ts`
+- Docs: `CLAUDE.md` (el párrafo del servidor MCP: los topes y por qué, con las cifras de la spec), `mcp/README.md` (línea 7)
+
+**Interfaces:**
+- Produces: en `mcp/src/diseno.ts`, `export const MAXIMO_DE_ELEMENTOS = 200`, `MAXIMO_DE_ESTRUCTURA = 50`, `MAXIMO_DE_ABERTURAS = 50`, `MAXIMO_DE_VERTICES = 100`, y `export function demasiadoGrande(contenido: unknown): string | undefined`: sin validar el contenido (puede no serlo), cuenta las listas `elementos`, `estructura`, `aberturas` y `estancia.planta` (solo si son listas) y devuelve el detalle del primer tope pasado, en ese orden, o `undefined` si cabe. Detalles exactos: `` `${n} muebles; el máximo es ${MAXIMO_DE_ELEMENTOS}` ``, `` `${n} piezas de estructura; el máximo es ${MAXIMO_DE_ESTRUCTURA}` ``, `` `${n} aberturas; el máximo es ${MAXIMO_DE_ABERTURAS}` ``, `` `${n} vértices en la planta; el máximo es ${MAXIMO_DE_VERTICES}` ``. Sustituye a `cuantosElementos`.
+
+- [ ] **Step 1: Tests en rojo**
+
+En `diseno.test.ts`, en lugar de los de 1500/1501:
+- `demasiadoGrande` devuelve `undefined` con 200 muebles, 50 de estructura, 50 aberturas y 100 vértices, y el detalle exacto de cada tope con 201, 51, 51 y 101 (un caso por tope); con varios pasados, el de muebles; con un contenido que no es un objeto, `undefined`.
+- `abrirDiseno` con 201 muebles lanza `ErrorDeHerramienta` con `'Este diseño es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200). Ábrelo en la web.'` antes de validarlo (el contenido puede no ser válido en lo demás); con 200 se abre.
+
+En `elementos.test.ts`: con un diseño de 200 muebles, `anadir_elemento` responde `isError` con `'No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200).'` y la API simulada no ha recibido ningún `PUT`.
+
+En `disenos.test.ts`:
+- `DEMASIADOS` pasa a `'Este diseño es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200). Ábrelo en la web.'` y el de importar a `'El documento es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200): impórtalo en la web.'`.
+- `recuperar_version_anterior` con una copia (`CopiaSimulada.contenido`) de 201 muebles responde `isError` con `'La versión anterior es demasiado grande para manejarla desde un agente (201 muebles; el máximo es 200): recupérala en la web.'` y `sim.llamadas()` no contiene `POST /disenos/<id>/version-anterior/recuperar`.
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `cd mcp && npx vitest run src/diseno.test.ts src/herramientas/disenos.test.ts src/herramientas/elementos.test.ts`
+Expected: FAIL (no existe `demasiadoGrande`; textos y topes viejos).
+
+- [ ] **Step 3: Implementar**
+
+- `diseno.ts`: las constantes con un comentario que diga por qué (CPU síncrona por llamada, las cifras de la spec) y `demasiadoGrande`. `abrirDiseno` la usa en lugar de `cuantosElementos`. En `leerCambiarYGuardar`, después de `aplicar` y antes de comparar o guardar, si `demasiadoGrande(documento)` devuelve algo, `ErrorDeHerramienta` con el texto del step 1.
+- `disenos.ts`: `documentoImportado` usa `demasiadoGrande` con su texto. En `recuperar_version_anterior`, tras leer la copia (`exigir(copia)` trae `contenido` y `fecha`) y **antes** del `POST`, si la copia se pasa, `ErrorDeHerramienta` con su texto.
+- `incertidumbre.test.ts` (`importar_diseno: tamaño`) construye hoy un documento de más de 1 MB con 1500 muebles y 7000 columnas, que con los topes nuevos se rechaza antes de llegar a la API. Si con los topes no se puede pasar de 1 MB (algún campo de texto largo que `validarDocumento` admita), cambia el test para que compruebe que ese documento se rechaza por el tope **sin llamar a la API** (`altas(sim)` sin nuevas), y dilo en el informe.
+- Actualiza el comentario de `abrirDiseno` (nombra los cuatro topes).
+
+- [ ] **Step 4: Comprobar que pasan**
+
+Run: `cd mcp && npm test && npm run tipos`
+Expected: PASS.
+
+- [ ] **Step 5: Medir y apuntar**
+
+Con un script desechable fuera del repo (no se commitea), mide `detectarConflictos` con todo al tope a la vez: 200 muebles superpuestos, 50 columnas encima, 50 aberturas y una planta de 100 vértices. Apunta el tiempo en el informe; si pasa de 1 s en este PC, dilo antes de seguir.
+
+- [ ] **Step 6: Documentación y commit**
+
+`CLAUDE.md` (párrafo «Servidor MCP», donde habla de `MAXIMO_DE_ELEMENTOS` y los 3 s con 3 300): los cuatro topes, dónde se comprueban (abrir, importar, la copia antes de recuperar, el resultado de cada edición) y las cifras medidas de la spec. `mcp/README.md:7`: el tope nuevo.
+
+```bash
+git add mcp/src/diseno.ts mcp/src/diseno.test.ts mcp/src/herramientas/disenos.ts mcp/src/herramientas/disenos.test.ts mcp/src/herramientas/elementos.test.ts mcp/src/herramientas/incertidumbre.test.ts CLAUDE.md mcp/README.md
+git commit -m "feat(mcp): topes de tamaño del diseño (200 muebles, 50 de estructura, 50 aberturas, 100 vértices)"
+```
+
+---
+
+### Task 2: Tope de conflictos en las respuestas
+
+**Files:**
+- Modify: `mcp/src/resumen.ts` (`resumenDeConflictos`, `ResumenDeDiseno`, `resumenDeDiseno`)
+- Modify: `mcp/src/herramientas/conflictos.ts:21`, `mcp/src/herramientas/elementos.ts:106` y `:371`, `mcp/src/herramientas/estancia.ts:118`; descripciones de `detectar_conflictos` y `leer_diseno`
+- Test: `mcp/src/resumen.test.ts`, `mcp/src/herramientas/conflictos.test.ts`, y los que fijen descripciones (`indice.test.ts`)
+
+**Interfaces:**
+- Consumes: nada de la tarea 1.
+- Produces: en `resumen.ts`, `export const MAXIMO_DE_CONFLICTOS = 50`, `export interface ConflictosResumidos { conflictos: ResumenDeConflicto[]; conflictosSinMostrar?: number }` y `export function resumenDeConflictos(doc: DocumentoDiseno): ConflictosResumidos`. `ResumenDeDiseno` gana `conflictosSinMostrar?: number`. Los sitios que hoy ponen `conflictos: resumenDeConflictos(doc)` pasan a `...resumenDeConflictos(doc)`; `detectar_conflictos` responde `resumenDeConflictos(doc)` tal cual.
+
+- [ ] **Step 1: Tests en rojo**
+
+En `resumen.test.ts`:
+- sin conflictos, `{ conflictos: [] }` (sin `conflictosSinMostrar`);
+- con 12 sofás superpuestos (66 solapes, todos error) y un aviso (un paso estrecho entre otros dos muebles), devuelve 50 conflictos, todos `gravedad: 'error'`, en el orden de `detectarConflictos`, y `conflictosSinMostrar` igual al total menos 50;
+- con menos de 50 errores y algún aviso, los errores van primero y los avisos después, cada grupo en el orden del núcleo.
+
+En `conflictos.test.ts`: `detectar_conflictos` con 12 sofás superpuestos responde 50 conflictos y `conflictosSinMostrar`.
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `cd mcp && npx vitest run src/resumen.test.ts src/herramientas/conflictos.test.ts`
+Expected: FAIL.
+
+- [ ] **Step 3: Implementar**
+
+`resumenDeConflictos` ordena de forma estable (errores primero), recorta a `MAXIMO_DE_CONFLICTOS` y pone `conflictosSinMostrar` solo si quedan fuera. Cambia los cuatro sitios que lo llaman. En las descripciones de `detectar_conflictos` y `leer_diseno`, una frase: como mucho 50 conflictos, los errores primero; `conflictosSinMostrar` dice cuántos más hay. Ajusta los tests que fijen esas descripciones y los que comparan `conflictos: []` en respuestas (siguen valiendo: sin conflictos no hay campo nuevo).
+
+- [ ] **Step 4: Comprobar que pasan**
+
+Run: `cd mcp && npm test && npm run tipos`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add mcp/src/resumen.ts mcp/src/resumen.test.ts mcp/src/herramientas
+git commit -m "feat(mcp): como mucho 50 conflictos por respuesta, los errores primero"
+```
+
+---
+
+### Task 3: Limitador por token
+
+**Files:**
+- Create: `mcp/src/limites.ts`, `mcp/src/limites.test.ts`
+- Modify: `mcp/src/servidor.ts` (`Opciones`, `Motivo`, `atenderMcp`)
+- Test: `mcp/src/servidor.test.ts`
+- Docs: `CLAUDE.md` (motivos del log y el orden de comprobaciones del párrafo «Servidor MCP»), `mcp/README.md` (límites), `docs/mejoras.md` (M-48: lo abierto queda cerrado por el plan 33), y el apartado «Resultado» al final de este plan
+
+**Interfaces:**
+- Produces, en `mcp/src/limites.ts`:
+  - `export interface LimitesPorToken { aLaVez: number; enCola: number; esperaMaximaMs: number; porMinuto: number }` y `export const LIMITES_POR_TOKEN: LimitesPorToken = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 120 }`.
+  - `export type Turno = { ok: true; soltar(): void } | { ok: false; motivo: 'limite-a-la-vez' | 'limite-por-minuto'; reintentarEnS: number }`.
+  - `export function claveDeToken(token: string): string`: SHA-256 en hexadecimal.
+  - `export function crearLimitador(limites: LimitesPorToken, ahora: () => number = Date.now): { pedirTurno(clave: string): Promise<Turno>; claves(): number }`.
+- Produces, en `servidor.ts`: `Opciones.limites?: LimitesPorToken` (por defecto `LIMITES_POR_TOKEN`); `Motivo` suma `'limite-a-la-vez' | 'limite-por-minuto'`.
+
+Comportamiento de `pedirTurno(clave)`:
+1. Ventana fija de 60 s por clave: si la de la clave ha vencido, empieza otra. Si ya lleva `porMinuto` peticiones en la ventana: `{ ok: false, motivo: 'limite-por-minuto', reintentarEnS }` con los segundos que faltan para que venza (redondeados hacia arriba, al menos 1). Si no, cuenta esta.
+2. Con menos de `aLaVez` en curso: turno al momento.
+3. Si no, con la cola llena (`enCola`): `{ ok: false, motivo: 'limite-a-la-vez', reintentarEnS: 1 }`. Si no, espera en cola (por orden de llegada) hasta que alguien suelte su turno, que pasa directamente al primero de la cola; si en `esperaMaximaMs` no le llega, sale de la cola con `limite-a-la-vez`.
+4. `soltar()` solo cuenta la primera vez que se llama.
+5. Una clave sin nada en curso ni en cola y con su ventana vencida se borra (`claves()` las cuenta, para los tests); basta con barrer al pedir turno.
+
+- [ ] **Step 1: Tests en rojo del limitador**
+
+En `limites.test.ts`, con un reloj de prueba (`ahora` inyectado) y `vi.useFakeTimers()` para la espera:
+- con `aLaVez: 2`, las dos primeras tienen turno al momento y la tercera espera hasta que una suelta;
+- la cola atiende por orden de llegada;
+- con la cola llena, `limite-a-la-vez` y `reintentarEnS: 1`;
+- una que espera más de `esperaMaximaMs` sale con `limite-a-la-vez` y deja de ocupar sitio en la cola;
+- con `porMinuto: 3`, la cuarta del minuto da `limite-por-minuto` con los segundos que faltan; al vencer la ventana vuelve a haber turno;
+- `soltar()` dos veces no libera dos turnos;
+- claves distintas no se estorban;
+- tras soltar todo y vencer la ventana, `claves()` vuelve a 0;
+- `claveDeToken` da 64 caracteres hexadecimales y no contiene el token.
+
+- [ ] **Step 2: Comprobar que fallan**
+
+Run: `cd mcp && npx vitest run src/limites.test.ts`
+Expected: FAIL (no existe el módulo).
+
+- [ ] **Step 3: Implementar `limites.ts`**
+
+Según «Comportamiento». Los temporizadores de espera llevan `unref()`: no deben impedir que el proceso termine.
+
+- [ ] **Step 4: Tests en rojo del servidor**
+
+En `servidor.test.ts` (con `arrancar({ ..., limites })` y las peticiones crudas que ya usa):
+- con `porMinuto: 2`, la tercera petición con el mismo token responde 429, `Retry-After` con un número de segundos, `{ mensaje }` y, en el log, el motivo `limite-por-minuto` sin el token;
+- con `aLaVez: 1, enCola: 0`, mientras una llamada a `mi_cuenta` está dentro de la herramienta (la API simulada retiene esa llamada a `/cuentas/yo`, no la de la comprobación del token), una segunda petición responde 429 con `limite-a-la-vez`; al terminar la primera, una tercera responde 200;
+- con `aLaVez: 1`, una petición cuya herramienta falla (la API da 500 dentro de `mi_cuenta`) devuelve su turno: la siguiente responde 200;
+- con los límites por defecto, 6 `tools/call` a la vez con el mismo token responden todas 200;
+- un token rechazado por la API sigue dando 401 (`token-rechazado`) y no cuenta para el límite.
+
+- [ ] **Step 5: Implementar en `servidor.ts`**
+
+Un limitador por servidor (`crearLimitador(opciones.limites ?? LIMITES_POR_TOKEN)`). En `atenderMcp`, tras `comprobarToken` válido: `pedirTurno(claveDeToken(token))`; sin turno, `rechazar(motivo, 429, mensaje, { 'Retry-After': String(reintentarEnS) })`; con turno, el `manejador` va dentro de `try { … } finally { turno.soltar() }`. Mensajes: `'Hay demasiadas peticiones a la vez con este token: espera a que terminen y vuelve a intentarlo.'` y `` `Has hecho demasiadas peticiones con este token en el último minuto: espera ${s} s y vuelve a intentarlo.` ``. Comprueba en el test del step 4 que el turno se suelta después de responder (que `await manejador(...)` termina cuando la respuesta está escrita).
+
+- [ ] **Step 6: Comprobar que pasan**
+
+Run: `cd mcp && npm test && npm run tipos && npm run build`
+Expected: PASS.
+
+- [ ] **Step 7: Documentación**
+
+- `CLAUDE.md`, párrafo «Servidor MCP»: el limitador (valores, dónde va en el orden de comprobaciones: después de `/cuentas/yo`; 429 con `Retry-After`; clave SHA-256 solo en memoria) y los motivos nuevos.
+- `mcp/README.md`: los límites, en una frase para quien conecte un agente.
+- `docs/mejoras.md`, M-48: lo abierto («9 s de CPU… sin límite por token») pasa a cerrado por el plan 33, con los topes y los límites.
+- Este plan: apartado «Resultado» con lo que cambió frente a lo planeado y lo medido en el step 5 de la tarea 1.
+
+- [ ] **Step 8: Verificación final y commit**
+
+Run: `cd mcp && npm test && npm run tipos && npm run build`, y `cd web && npm run e2e:cuentas` (`docker compose up -d` antes; puertos 5320, 5322 y 5323 libres): el recorrido por MCP con el cliente oficial no debe notar los límites.
+Expected: todo en verde.
+
+```bash
+git add mcp/src/limites.ts mcp/src/limites.test.ts mcp/src/servidor.ts mcp/src/servidor.test.ts CLAUDE.md mcp/README.md docs/mejoras.md docs/superpowers/plans/2026-12-02-33-limites-del-mcp.md
+git commit -m "feat(mcp): límite por token (2 a la vez con cola, 120 por minuto)"
+```
