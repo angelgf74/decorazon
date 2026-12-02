@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import type { Contexto } from './contexto'
 import { registrarTodas } from './herramientas/indice'
+import { claveDeToken, crearLimitador, LIMITES_POR_TOKEN, type LimitesPorToken } from './limites'
 
 // Los errores de entrada de las herramientas los lee un agente que habla con una persona en español.
 z.config(z.locales.es())
@@ -28,12 +29,16 @@ export interface Opciones {
   fetchPropio?: typeof fetch
   // Tope de cada llamada a la API; por defecto, `TOPE_DE_LA_API_MS`.
   topeDeApiMs?: number
+  // Lo que puede pedir cada token; por defecto, `LIMITES_POR_TOKEN`.
+  limites?: LimitesPorToken
 }
 
 type Comprobacion = 'valido' | 'rechazado' | 'fallo'
 
 /** Por qué se ha rechazado una petición a /mcp, para su línea del log: una palabra fija, nunca nada de la petición. */
-type Motivo = 'metodo' | 'host' | 'origin' | 'sin-token' | 'token-mal-formado' | 'token-rechazado' | 'api-caida' | 'lote'
+type Motivo =
+  | 'metodo' | 'host' | 'origin' | 'sin-token' | 'token-mal-formado' | 'token-rechazado' | 'api-caida' | 'lote'
+  | 'limite-a-la-vez' | 'limite-por-minuto'
 
 // Lo que se sabe de una petición a /mcp para su línea del log. Nunca cabeceras ni cuerpos.
 interface Registro {
@@ -50,6 +55,9 @@ const DESDE_UN_NAVEGADOR = 'Este servidor MCP no atiende peticiones desde un nav
 const ERROR_INTERNO = 'Error interno del servidor MCP.'
 const SIN_SUSCRIPCIONES = 'Este servidor MCP no admite suscripciones: no avisa de cambios.'
 const SIN_LOTES = 'El servidor no admite lotes: manda las llamadas de una en una.'
+const DEMASIADAS_A_LA_VEZ = 'Hay demasiadas peticiones a la vez con este token: espera a que terminen y vuelve a intentarlo.'
+const demasiadasPorMinuto = (segundos: number) =>
+  `Has hecho demasiadas peticiones con este token en el último minuto: espera ${segundos} s y vuelve a intentarlo.`
 
 function responderJson(res: http.ServerResponse, estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}): void {
   res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8', ...cabeceras })
@@ -234,6 +242,7 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
   const revision2026 = createMcpHandler(fabrica, { legacy: 'reject', responseMode: 'json', maxSubscriptions: 0 })
   const validarHost = hostHeaderValidation(opciones.hosts)
   const origenes = new Set((opciones.origenes ?? []).map(normalizarOrigen).filter((origen) => origen !== ''))
+  const limitador = crearLimitador(opciones.limites ?? LIMITES_POR_TOKEN)
 
   async function comprobarToken(token: string): Promise<Comprobacion> {
     try {
@@ -304,12 +313,28 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
     if (comprobacion === 'rechazado') return rechazar('token-rechazado', 401, TOKEN_RECHAZADO, { 'WWW-Authenticate': 'Bearer' })
     if (comprobacion === 'fallo') return rechazar('api-caida', 502, API_CAIDA)
 
-    const auth: AuthInfo = { token, clientId: 'decorazon', scopes: [] }
-    const manejador = toNodeHandler(
-      { fetch: (peticion, extra) => despacharSinFallos(peticion, extra, registro) },
-      { onerror: avisarDeError },
-    )
-    await manejador(Object.assign(req, { auth }), res)
+    // El límite va después de la API: un token inventado no deja entradas en el limitador y uno rechazado sigue dando 401.
+    // La clave es el resumen del token, no el token, y no va al log.
+    const turno = await limitador.pedirTurno(claveDeToken(token))
+    if (!turno.ok) {
+      const mensaje = turno.motivo === 'limite-por-minuto' ? demasiadasPorMinuto(turno.reintentarEnS) : DEMASIADAS_A_LA_VEZ
+      return rechazar(turno.motivo, 429, mensaje, { 'Retry-After': String(turno.reintentarEnS) })
+    }
+    // El manejador de Node del SDK termina cuando ha escrito la respuesta entera (o el cliente se ha ido y la herramienta
+    // ha acabado): el turno se suelta entonces, y también si lanza.
+    try {
+      // Si el cliente se ha ido mientras esperaba en la cola, no se atiende: el turno pasa al siguiente sin ejecutar
+      // nada (la llamada se canceló), y leer el cuerpo de una petición cortada dejaría un «Error inesperado» en el log.
+      if (res.destroyed) return
+      const auth: AuthInfo = { token, clientId: 'decorazon', scopes: [] }
+      const manejador = toNodeHandler(
+        { fetch: (peticion, extra) => despacharSinFallos(peticion, extra, registro) },
+        { onerror: avisarDeError },
+      )
+      await manejador(Object.assign(req, { auth }), res)
+    } finally {
+      turno.soltar()
+    }
   }
 
   async function atender(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {

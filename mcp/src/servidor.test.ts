@@ -1,19 +1,62 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import type { Server } from 'node:http'
+import type { Server, ServerResponse } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { claveDeToken, LIMITES_POR_TOKEN, type LimitesPorToken, type Turno } from './limites'
 import { crearServidorHttp, type Opciones } from './servidor'
 
 // Para provocar un fallo no previsto dentro de la fábrica del McpServer: con la marca puesta, registrar las
-// herramientas lanza. Sin ella, se registran las de verdad.
-const fallos = vi.hoisted(() => ({ alRegistrar: false }))
+// herramientas lanza. Sin ella, se registran las de verdad. Con `enElManejador`, el manejador de Node del SDK lanza.
+const fallos = vi.hoisted(() => ({ alRegistrar: false, enElManejador: false }))
 vi.mock('./herramientas/cuenta', async (importOriginal) => {
   const real = await importOriginal<typeof import('./herramientas/cuenta')>()
   return {
     registrarCuenta: (...argumentos: Parameters<typeof real.registrarCuenta>) => {
       if (fallos.alRegistrar) throw new Error('fallo inesperado al registrar')
       real.registrarCuenta(...argumentos)
+    },
+  }
+})
+vi.mock('@modelcontextprotocol/node', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@modelcontextprotocol/node')>()
+  return {
+    ...real,
+    toNodeHandler: (...argumentos: Parameters<typeof real.toNodeHandler>) => {
+      const manejador = real.toNodeHandler(...argumentos)
+      return (...peticion: Parameters<typeof manejador>) => {
+        if (fallos.enElManejador) throw new Error('fallo inesperado en el manejador')
+        return manejador(...peticion)
+      }
+    },
+  }
+})
+
+// El limitador de verdad, con avisos para los tests: cuántas veces se ha pedido turno, cuántas se ha dado y cada vez
+// que se suelta uno.
+const turnos = vi.hoisted(() => ({ pedidos: 0, concedidos: 0, alSoltar: undefined as (() => void) | undefined }))
+vi.mock('./limites', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./limites')>()
+  return {
+    ...real,
+    crearLimitador: (...argumentos: Parameters<typeof real.crearLimitador>) => {
+      const limitador = real.crearLimitador(...argumentos)
+      return {
+        ...limitador,
+        async pedirTurno(clave: string): Promise<Turno> {
+          turnos.pedidos++
+          const turno = await limitador.pedirTurno(clave)
+          if (!turno.ok) return turno
+          turnos.concedidos++
+          return {
+            ok: true,
+            soltar() {
+              turnos.alSoltar?.()
+              turno.soltar()
+            },
+          }
+        },
+      }
     },
   }
 })
@@ -54,6 +97,10 @@ beforeEach(() => {
 
 afterEach(async () => {
   fallos.alRegistrar = false
+  fallos.enElManejador = false
+  turnos.pedidos = 0
+  turnos.concedidos = 0
+  turnos.alSoltar = undefined
   vi.restoreAllMocks()
   await Promise.all(servidores.splice(0).map(async (servidor) => {
     servidor.closeAllConnections()
@@ -74,6 +121,24 @@ async function peticionCruda(url: string, destino: string): Promise<string> {
 
 function lineasDelLog(): string[] {
   return consola.flatMap((espia) => espia.mock.calls.map((argumentos) => argumentos.map(String).join(' ')))
+}
+
+/** Las líneas del log que contienen `trozo`, cuando ya están las `cuantas` esperadas (se escriben al cerrar la respuesta). */
+async function lineasCon(trozo: string, cuantas: number): Promise<string[]> {
+  return vi.waitFor(() => {
+    const lineas = lineasDelLog().filter((linea) => linea.includes(trozo))
+    expect(lineas).toHaveLength(cuantas)
+    return lineas
+  })
+}
+
+/** Una promesa que el test resuelve cuando quiere. */
+function aplazada<T = void>(): { promesa: Promise<T>; resolver: (valor: T) => void } {
+  let resolver!: (valor: T) => void
+  const promesa = new Promise<T>((r) => {
+    resolver = r
+  })
+  return { promesa, resolver }
 }
 
 async function arrancar(opciones: Partial<Opciones> & Pick<Opciones, 'fetchPropio'>): Promise<string> {
@@ -509,15 +574,6 @@ describe('el token en x-api-key', () => {
 })
 
 describe('log', () => {
-  /** Las líneas del log que contienen `trozo`, cuando ya están las `cuantas` esperadas (se escriben al cerrar la respuesta). */
-  async function lineasCon(trozo: string, cuantas: number): Promise<string[]> {
-    return vi.waitFor(() => {
-      const lineas = lineasDelLog().filter((linea) => linea.includes(trozo))
-      expect(lineas).toHaveLength(cuantas)
-      return lineas
-    })
-  }
-
   it('escribe una línea por petición con método, herramienta, estado y, si se rechaza, el motivo; nunca el token', async () => {
     let rechazar = false
     const { fetchPropio } = apiSimulada((peticion) => (rechazar ? new Response(null, { status: 401 }) : cuentaValida(peticion)))
@@ -602,5 +658,204 @@ describe('log', () => {
 
     await lineasCon('/otra', 1)
     expect(lineasDelLog().filter((linea) => linea.includes('/salud'))).toEqual([])
+  })
+})
+
+// Un proceso atiende a todos y detectar conflictos es CPU síncrona: un token no puede acapararlo. Dos peticiones a la vez
+// por token, las demás esperan en cola (Claude Code manda varias llamadas a la vez), y 120 por minuto.
+describe('límite por token', () => {
+  const limites = (cambios: Partial<LimitesPorToken>): LimitesPorToken => ({ ...LIMITES_POR_TOKEN, ...cambios })
+  const A_LA_VEZ = 'Hay demasiadas peticiones a la vez con este token: espera a que terminen y vuelve a intentarlo.'
+  const LISTAR_DISENOS = { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'listar_disenos', arguments: {} } }
+
+  /** La API simulada con la segunda llamada (la de mi_cuenta, tras la comprobación del token) retenida hasta `salir`. */
+  function conLaHerramientaRetenida() {
+    const dentro = aplazada()
+    const salir = aplazada()
+    let llamadas = 0
+    const { fetchPropio } = apiSimulada(async (peticion) => {
+      if (++llamadas === 2) {
+        dentro.resolver()
+        await salir.promesa
+      }
+      return cuentaValida(peticion)
+    })
+    return { fetchPropio, dentro: dentro.promesa, salir: () => salir.resolver() }
+  }
+
+  it('con porMinuto 2, la tercera petición del minuto responde 429 con Retry-After y un mensaje; el log lleva el motivo y no el token', async () => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, limites: limites({ porMinuto: 2 }) })
+
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    const respuesta = await mcp(url, TOOLS_LIST)
+
+    expect(respuesta.status).toBe(429)
+    expect(respuesta.headers.get('retry-after')).toMatch(/^\d+$/)
+    const segundos = Number(respuesta.headers.get('retry-after'))
+    expect(segundos).toBeGreaterThanOrEqual(1)
+    expect(segundos).toBeLessThanOrEqual(60)
+    expect(await respuesta.json()).toEqual({
+      mensaje: `Has hecho demasiadas peticiones con este token en el último minuto: espera ${segundos} s y vuelve a intentarlo.`,
+    })
+    expect((await lineasCon(' 429 ', 1))[0]).toMatch(/^POST \/mcp 429 limite-por-minuto \d+ ms$/)
+    const log = lineasDelLog().join('\n')
+    expect(log).not.toContain(TOKEN.slice(4))
+    expect(log).not.toContain(claveDeToken(TOKEN).slice(0, 16))
+  })
+
+  it('con aLaVez 1 y sin cola, mientras una llamada está dentro de la herramienta otra responde 429; al terminar la primera, una tercera responde 200', async () => {
+    const { fetchPropio, dentro, salir } = conLaHerramientaRetenida()
+    const url = await arrancar({ fetchPropio, limites: limites({ aLaVez: 1, enCola: 0 }) })
+
+    const primera = mcp(url, LLAMAR_MI_CUENTA)
+    await dentro
+    const segunda = await mcp(url, TOOLS_LIST)
+
+    expect(segunda.status).toBe(429)
+    expect(segunda.headers.get('retry-after')).toBe('1')
+    expect(await segunda.json()).toEqual({ mensaje: A_LA_VEZ })
+    salir()
+    expect((await primera).status).toBe(200)
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    expect(await lineasCon(' 429 ', 1)).toEqual([expect.stringMatching(/^POST \/mcp 429 limite-a-la-vez \d+ ms$/)])
+  })
+
+  // Un camino que no soltara el turno dejaría el token bloqueado para siempre. Con `aLaVez: 1` y sin cola, la petición
+  // siguiente solo responde 200 si la anterior lo ha soltado. Y lo suelta cuando la respuesta ya está escrita: el
+  // manejador de Node del SDK no termina hasta haberla escrito entera.
+  const laHerramientaFalla = (): Responder => {
+    let llamadas = 0
+    return (peticion) => (++llamadas === 2 ? new Response(null, { status: 500 }) : cuentaValida(peticion))
+  }
+  it.each([
+    { caso: 'la herramienta responde', pedir: (url: string) => mcp(url, LLAMAR_MI_CUENTA), estado: 200, cuerpo: /Ana Pérez/ },
+    { caso: 'la herramienta falla (la API da 500 dentro de mi_cuenta)', api: laHerramientaFalla, pedir: (url: string) => mcp(url, LLAMAR_MI_CUENTA), estado: 200, cuerpo: /"isError":true/ },
+    { caso: 'llega un lote', pedir: (url: string) => mcp(url, [LLAMAR_MI_CUENTA, TOOLS_LIST]), estado: 400, cuerpo: /-32600/ },
+    { caso: 'el SDK da 500 (revisión de 2025)', romper: true, pedir: (url: string) => mcp(url, INITIALIZE), estado: 500, cuerpo: /mensaje/ },
+    { caso: 'el SDK da 500 (revisión 2026-07-28)', romper: true, pedir: (url: string) => mcp2026(url, 'tools/list', {}), estado: 500, cuerpo: /-32603/ },
+  ])('si $caso, suelta el turno una sola vez, con la respuesta ya escrita', async ({ api, romper, pedir, estado, cuerpo }) => {
+    const url = await arrancar({ fetchPropio: apiSimulada((api ?? (() => cuentaValida))()).fetchPropio, limites: limites({ aLaVez: 1, enCola: 0 }) })
+    let respuesta: ServerResponse | undefined
+    servidores.at(-1)?.once('request', (_req, res: ServerResponse) => {
+      respuesta = res
+    })
+    const alSoltar: boolean[] = []
+    turnos.alSoltar = () => alSoltar.push(respuesta?.writableEnded === true)
+    fallos.alRegistrar = romper === true
+
+    const primera = await pedir(url)
+
+    expect(primera.status).toBe(estado)
+    expect(await primera.text()).toMatch(cuerpo)
+    expect(alSoltar).toEqual([true])
+    fallos.alRegistrar = false
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+  })
+
+  it('si el manejador lanza, suelta el turno una sola vez, responde 500 y la siguiente responde 200', async () => {
+    const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, limites: limites({ aLaVez: 1, enCola: 0 }) })
+    let soltados = 0
+    turnos.alSoltar = () => soltados++
+    fallos.enElManejador = true
+
+    const primera = await mcp(url, TOOLS_LIST)
+
+    expect(primera.status).toBe(500)
+    expect(soltados).toBe(1)
+    fallos.enElManejador = false
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    expect(lineasDelLog().filter((linea) => linea.startsWith('Error inesperado'))).toEqual(['Error inesperado al atender una petición (Error)'])
+  })
+
+  it('si el cliente se va mientras la herramienta trabaja, el turno sigue ocupado hasta que termina, y luego se suelta', async () => {
+    const { fetchPropio, dentro, salir } = conLaHerramientaRetenida()
+    const url = await arrancar({ fetchPropio, limites: limites({ aLaVez: 1, enCola: 0 }) })
+    const soltado = aplazada()
+    turnos.alSoltar = () => soltado.resolver()
+    const corte = new AbortController()
+
+    const primera = fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: { ...CABECERAS_MCP, Authorization: `Bearer ${TOKEN}`, 'MCP-Protocol-Version': '2025-11-25' },
+      body: JSON.stringify(LLAMAR_MI_CUENTA),
+      signal: corte.signal,
+    })
+    await dentro
+    corte.abort()
+    await expect(primera).rejects.toThrow()
+
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(429)
+    salir()
+    await soltado.promesa
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    expect(lineasDelLog().filter((linea) => linea.startsWith('Error inesperado'))).toEqual([])
+  })
+
+  it('si el cliente de una petición en cola se va, al llegarle el turno no ejecuta nada ni deja un error en el log, y lo pasa a la siguiente', async () => {
+    const { fetchPropio, dentro, salir } = conLaHerramientaRetenida()
+    const url = await arrancar({ fetchPropio, limites: limites({ aLaVez: 1, enCola: 1 }) })
+    const primera = mcp(url, LLAMAR_MI_CUENTA)
+    await dentro
+    const corte = new AbortController()
+    const segunda = fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: { ...CABECERAS_MCP, Authorization: `Bearer ${TOKEN}`, 'MCP-Protocol-Version': '2025-11-25' },
+      body: JSON.stringify(LLAMAR_MI_CUENTA),
+      signal: corte.signal,
+    })
+    await vi.waitFor(() => expect(turnos.pedidos).toBe(2))
+
+    corte.abort()
+    await expect(segunda).rejects.toThrow()
+    // El servidor ha visto el corte: la línea del log se escribe al cerrarse la respuesta.
+    await lineasCon('/mcp', 1)
+    salir()
+
+    expect((await primera).status).toBe(200)
+    expect(turnos.concedidos).toBe(2)
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    // Tres comprobaciones del token y solo una llamada de mi_cuenta, la de la primera.
+    expect(fetchPropio).toHaveBeenCalledTimes(4)
+    expect(lineasDelLog().filter((linea) => linea.startsWith('Error inesperado'))).toEqual([])
+  })
+
+  it('con los límites por defecto, 6 tools/call a la vez con el mismo token responden todas 200: dos dentro y las demás en cola', async () => {
+    const salir = aplazada()
+    const { fetchPropio, peticiones } = apiSimulada(async (peticion) => {
+      if (new URL(peticion.url).pathname !== '/disenos') return cuentaValida(peticion)
+      await salir.promesa
+      return Response.json([])
+    })
+    const url = await arrancar({ fetchPropio })
+    const llamadasA = (ruta: string) => peticiones.filter((p) => new URL(p.url).pathname === ruta).length
+
+    const respuestas = Array.from({ length: 6 }, (_, i) => mcp(url, { ...LISTAR_DISENOS, id: 10 + i }))
+    // Las seis han pasado la comprobación del token y han pedido turno; dos están dentro de la herramienta.
+    await vi.waitFor(() => {
+      expect(turnos.pedidos).toBe(6)
+      expect(llamadasA('/disenos')).toBe(2)
+    })
+    expect(turnos.concedidos).toBe(2)
+    salir.resolver()
+
+    expect(await Promise.all(respuestas.map(async (respuesta) => (await respuesta).status))).toEqual([200, 200, 200, 200, 200, 200])
+    expect(llamadasA('/disenos')).toBe(6)
+  })
+
+  it('un token que la API rechaza sigue dando 401 (token-rechazado) y no cuenta para el límite', async () => {
+    let rechazar = true
+    const { fetchPropio } = apiSimulada((peticion) => (rechazar ? new Response(null, { status: 401 }) : cuentaValida(peticion)))
+    const url = await arrancar({ fetchPropio, limites: limites({ porMinuto: 1 }) })
+
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(401)
+    expect(turnos.pedidos).toBe(0)
+    rechazar = false
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+    expect((await mcp(url, TOOLS_LIST)).status).toBe(429)
+
+    const lineas = await lineasCon('/mcp', 3)
+    expect(lineas[0]).toMatch(/^POST \/mcp 401 token-rechazado \d+ ms$/)
+    expect(lineas[2]).toMatch(/^POST \/mcp 429 limite-por-minuto \d+ ms$/)
   })
 })
