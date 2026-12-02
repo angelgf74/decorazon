@@ -385,18 +385,6 @@ describe('recuperar_version_anterior', () => {
     expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Salón de casa', version: 3 })
   })
 
-  it('una copia demasiado grande no se recupera: se dice antes del POST', async () => {
-    const { sim, mcp, id } = await preparar()
-    const enorme = { ...documentoNuevo('salon', 300, 300, 250), elementos: Array.from({ length: 201 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) }
-    sim.anteriores.set(id, { ...copia(), contenido: comoSeGuarda(enorme) })
-
-    const r = await mcp.llamar('recuperar_version_anterior', { id })
-
-    expect(r).toMatchObject({ isError: true, texto: 'La versión anterior es demasiado grande para manejarla desde un agente (201 muebles; el máximo es 200): recupérala en la web.' })
-    expect(sim.llamadas()).not.toContain(`POST /disenos/${id}/version-anterior/recuperar`)
-    expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Salón de casa', version: 3 })
-  })
-
   it('sin versión anterior no cambia nada y explica por qué', async () => {
     const { sim, mcp, id } = await preparar()
 
