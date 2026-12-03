@@ -8,7 +8,7 @@ import {
 import { ErrorDeHerramienta } from '../api'
 import type { Contexto } from '../contexto'
 import { editar, type DisenoEditado } from '../diseno'
-import { resumenDeConflictos, resumenDeParedes } from '../resumen'
+import { CONFLICTOS_CON_TOPE, resumenDeConflictos, resumenDeParedes } from '../resumen'
 import { respuestaJson } from './respuesta'
 
 /*
@@ -24,6 +24,7 @@ const PAREDES = 'Las paredes se numeran desde 0 en el orden de `paredes` de leer
 const POSICION = '`posicion` se mide a lo largo de la pared, en cm, desde su extremo `desde` hasta el borde más cercano del hueco '
   + '(el hueco ocupa de `posicion` a `posicion` + `ancho` y tiene que caber en la pared). '
 const RESPUESTA = 'Devuelve lo afectado como queda, `cambiado` (false si ya estaba así: entonces no se guarda) y los `conflictos` de todo el diseño tras el cambio. '
+  + CONFLICTOS_CON_TOPE
 
 const SIN_CAMBIOS = 'No ha cambiado nada: ya estaba así, y no se ha guardado.'
 
@@ -374,7 +375,7 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
       title: 'Quitar una puerta, ventana o pieza de estructura',
       description: 'Quita del diseño una puerta, una ventana, una columna, una viga o un radiador por su `id` (el que da leer_diseno). '
         + 'Si no existe, no guarda nada y lo dice. No quita muebles: para eso, quitar_elementos. '
-        + 'Devuelve lo quitado (id y tipo), `cambiado` y los `conflictos` que quedan.',
+        + 'Devuelve lo quitado (id y tipo), `cambiado` y los `conflictos` que quedan. ' + CONFLICTOS_CON_TOPE,
       inputSchema: z.object({ disenoId, id: z.string().describe('El id de la abertura o de la pieza de estructura (leer_diseno).') }),
       annotations: { destructiveHint: true, openWorldHint: false },
     },
