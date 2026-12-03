@@ -82,7 +82,7 @@ describe('leer_diseno', () => {
 
 describe('un diseño demasiado grande', () => {
   const DEMASIADOS = 'Este diseño es demasiado grande para manejarlo desde un agente (101 muebles; el máximo es 100). Ábrelo en la web.'
-  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 101 },(_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
+  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 101 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
 
   it.each([
     ['leer_diseno', (id: string) => ({ id })],

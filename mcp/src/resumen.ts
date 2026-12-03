@@ -82,8 +82,8 @@ export function resumenDeElemento(e: Elemento): ResumenDeElemento {
  */
 export const MAXIMO_DE_CONFLICTOS = 50
 
-/** Lo que dicen de la lista de conflictos las descripciones de las herramientas que la devuelven. */
-export const CONFLICTOS_CON_TOPE = `Los conflictos son como mucho ${MAXIMO_DE_CONFLICTOS}, los errores primero; \`conflictosSinMostrar\` dice cuántos más hay. `
+/** Lo que dicen de la lista de conflictos las descripciones de las herramientas que la devuelven (sin espacio al final). */
+export const CONFLICTOS_CON_TOPE = `Los conflictos son como mucho ${MAXIMO_DE_CONFLICTOS}, los errores primero; \`conflictosSinMostrar\` dice cuántos más hay.`
 
 export interface ConflictosResumidos { conflictos: ResumenDeConflicto[]; conflictosSinMostrar?: number }
 

@@ -38,7 +38,7 @@ const IMAN = `Con el imán (como al soltar un mueble en el editor): si queda a $
   + 'pueden diferir de los pedidos: la respuesta trae los de verdad. '
 const RESPUESTA = 'Devuelve el elemento como queda (con su `id`), `cambiado` (false si ya estaba así: entonces no se guarda) y los `conflictos` '
   + 'de todo el diseño tras el cambio, cada uno con su `tipo` (como `fueraDeEstancia` o `solape`), su `gravedad`, su `mensaje` y los `ids` implicados: '
-  + 'un mueble que se sale de la estancia o pisa a otro se guarda igual, como en el editor, y aparece ahí. ' + CONFLICTOS_CON_TOPE
+  + `un mueble que se sale de la estancia o pisa a otro se guarda igual, como en el editor, y aparece ahí. ${CONFLICTOS_CON_TOPE} `
 const ANTES_VER_TIPO = 'Antes conviene llamar a ver_tipo para saber qué medidas, variantes, colores y materiales admite el tipo.'
 
 const SIN_CAMBIOS = 'No ha cambiado nada: el elemento ya estaba así, y no se ha guardado.'

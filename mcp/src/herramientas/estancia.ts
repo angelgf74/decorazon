@@ -24,7 +24,7 @@ const PAREDES = 'Las paredes se numeran desde 0 en el orden de `paredes` de leer
 const POSICION = '`posicion` se mide a lo largo de la pared, en cm, desde su extremo `desde` hasta el borde más cercano del hueco '
   + '(el hueco ocupa de `posicion` a `posicion` + `ancho` y tiene que caber en la pared). '
 const RESPUESTA = 'Devuelve lo afectado como queda, `cambiado` (false si ya estaba así: entonces no se guarda) y los `conflictos` de todo el diseño tras el cambio. '
-  + CONFLICTOS_CON_TOPE
+  + `${CONFLICTOS_CON_TOPE} `
 
 const SIN_CAMBIOS = 'No ha cambiado nada: ya estaba así, y no se ha guardado.'
 
@@ -195,8 +195,8 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         + '`partir_pared` falla si una puerta, ventana o radiador ocupa el punto medio de la pared: muévelo antes con editar_abertura o editar_estructura. '
         + 'Con `mover_vertice` y `cambiar_longitud`, un hueco (puerta, ventana o radiador) cuya pared cambia de inicio pero no de final '
         + 'cambia su `posicion` para seguir donde estaba respecto del extremo que no se mueve. '
-        + 'Las columnas, las vigas y los muebles no se mueven con la planta: revisa los `conflictos` de la respuesta. '
-        + RESPUESTA,
+        + RESPUESTA
+        + 'Las columnas, las vigas y los muebles no se mueven con la planta: revisa los `conflictos` de la respuesta.',
       inputSchema: z.object({
         disenoId,
         operacion: z.enum(['cambiar_longitud', 'mover_vertice', 'partir_pared', 'quitar_vertice']).describe('Qué hacer con la planta.'),
