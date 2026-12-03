@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { claveDeToken, crearLimitador, LIMITES_POR_TOKEN, type LimitesPorToken, type Turno } from './limites'
+import { claveDeCuenta, crearLimitador, LIMITES_POR_CUENTA, type LimitesPorCuenta, type Turno } from './limites'
 
-const LIMITES: LimitesPorToken = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 120 }
+const LIMITES: LimitesPorCuenta = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60 }
 
 // El reloj de la ventana de un minuto va aparte de los temporizadores de la espera en cola: cada test mueve el que necesita.
 let ahora = 0
-const limitador = (cambios: Partial<LimitesPorToken> = {}) => crearLimitador({ ...LIMITES, ...cambios }, () => ahora)
+const limitador = (cambios: Partial<LimitesPorCuenta> = {}) => crearLimitador({ ...LIMITES, ...cambios }, () => ahora)
 
 beforeEach(() => {
   ahora = 1_000_000
@@ -14,6 +14,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 /** Sigue una petición de turno sin esperarla: `turno` vale lo que ha recibido o, mientras espera, nada. */
@@ -40,9 +41,29 @@ async function conTurno(promesa: Promise<Turno>): Promise<Extract<Turno, { ok: t
   return turno
 }
 
-describe('LIMITES_POR_TOKEN', () => {
-  it('son 2 a la vez, 8 en cola, 30 s de espera y 120 por minuto', () => {
-    expect(LIMITES_POR_TOKEN).toEqual({ aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 120 })
+describe('LIMITES_POR_CUENTA', () => {
+  it('son 2 a la vez, 8 en cola, 30 s de espera y 60 por minuto', () => {
+    expect(LIMITES_POR_CUENTA).toEqual({ aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60 })
+  })
+})
+
+describe('reloj', () => {
+  // Con el reloj del sistema, si retrocede (un ajuste de hora), la ventana no vence a tiempo y Retry-After pasa de 60.
+  it('por defecto es monótono: si el reloj del sistema retrocede, la ventana vence a su minuto y Retry-After no pasa de 60', async () => {
+    vi.useRealTimers()
+    let monotono = 5_000
+    let sistema = Date.UTC(2026, 11, 3, 12)
+    vi.spyOn(performance, 'now').mockImplementation(() => monotono)
+    vi.spyOn(Date, 'now').mockImplementation(() => sistema)
+    const { pedirTurno } = crearLimitador({ ...LIMITES, porMinuto: 1 })
+    ;(await conTurno(pedirTurno('a'))).soltar()
+
+    sistema -= 3_600_000
+    monotono += 30_000
+    expect(await pedirTurno('a')).toEqual({ ok: false, motivo: 'limite-por-minuto', reintentarEnS: 30 })
+
+    monotono += 30_000
+    await conTurno(pedirTurno('a'))
   })
 })
 
@@ -216,15 +237,16 @@ describe('claves', () => {
     await conTurno(pedirTurno('a'))
   })
 
-  it('claveDeToken da 64 caracteres hexadecimales (SHA-256) y no contiene el token', () => {
-    const token = `dcz_${'A'.repeat(43)}`
+  it('claveDeCuenta da el SHA-256 en hexadecimal del correo sin espacios a los lados ni mayúsculas, y no contiene el correo', () => {
+    const correo = 'ana@ejemplo.com'
 
-    const clave = claveDeToken(token)
+    const clave = claveDeCuenta(correo)
 
     expect(clave).toMatch(/^[0-9a-f]{64}$/)
-    expect(clave).not.toContain(token)
-    expect(clave).not.toContain('A'.repeat(8))
-    expect(claveDeToken(token)).toBe(clave)
-    expect(claveDeToken('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+    expect(clave).not.toContain(correo)
+    expect(clave).not.toContain('ana')
+    expect(claveDeCuenta('  Ana@Ejemplo.COM ')).toBe(clave)
+    expect(claveDeCuenta('berta@ejemplo.com')).not.toBe(clave)
+    expect(claveDeCuenta(' ABC ')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
   })
 })

@@ -3,7 +3,8 @@ import { once } from 'node:events'
 import type { Server, ServerResponse } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { claveDeToken, LIMITES_POR_TOKEN, type LimitesPorToken, type Turno } from './limites'
+import { claveDeCuenta, LIMITES_POR_CUENTA, type LimitesPorCuenta, type Turno } from './limites'
+import { apiSimulada as apiDeDecorazon, CUENTA_SIMULADA } from './pruebas/apiSimulada'
 import { crearServidorHttp, type Opciones } from './servidor'
 
 // Para provocar un fallo no previsto dentro de la fábrica del McpServer: con la marca puesta, registrar las
@@ -252,6 +253,11 @@ describe('autenticación de POST /mcp', () => {
     ['la API responde 500', () => apiSimulada(() => new Response(null, { status: 500 }))],
     ['no hay red con la API', () => apiSimulada(() => { throw new TypeError('fetch failed') })],
     ['la API no responde a tiempo', () => apiSimulada(sinRespuesta)],
+    // Sin correo no hay con qué limitar por cuenta: la API ha respondido mal.
+    ['la API responde 200 sin correo', () => apiSimulada(() => Response.json({ nombre: 'Ana Pérez', esAdministrador: false }))],
+    ['la API responde 200 con el correo vacío', () => apiSimulada(() => Response.json({ ...CUENTA, correo: ' ' }))],
+    ['la API responde 200 con un correo que no es texto', () => apiSimulada(() => Response.json({ ...CUENTA, correo: 7 }))],
+    ['la API responde 200 con algo que no es JSON', () => apiSimulada(() => new Response('<html>Hola</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))],
   ])('si %s, responde 502 con un mensaje que no lleva el token', async (_caso, simular) => {
     const { fetchPropio } = simular()
     const url = await arrancar({ fetchPropio, topeDeApiMs: TOPE_CORTO_MS })
@@ -262,6 +268,8 @@ describe('autenticación de POST /mcp', () => {
     const texto = await respuesta.text()
     expect(JSON.parse(texto)).toEqual({ mensaje: expect.any(String) })
     expect(texto).not.toContain(TOKEN)
+    // Ni llega al límite ni, por tanto, a ninguna herramienta.
+    expect(turnos.pedidos).toBe(0)
   })
 })
 
@@ -600,6 +608,7 @@ describe('log', () => {
     ['no hay token', {}, (url: string) => fetch(`${url}/mcp`, { method: 'POST', headers: CABECERAS_MCP, body: JSON.stringify(INITIALIZE) }), /^POST \/mcp 401 sin-token \d+ ms$/],
     ['el Host no está en la lista', { hosts: ['decorazon-mcp.angelgf.com.es'] }, (url: string) => mcp(url, INITIALIZE), /^POST \/mcp 403 host \d+ ms$/],
     ['la API está caída', { fetchPropio: apiSimulada(() => new Response(null, { status: 503 })).fetchPropio }, (url: string) => mcp(url, INITIALIZE), /^POST \/mcp 502 api-caida \d+ ms$/],
+    ['la API no da el correo de la cuenta', { fetchPropio: apiSimulada(() => Response.json({ nombre: 'Ana Pérez' })).fetchPropio }, (url: string) => mcp(url, INITIALIZE), /^POST \/mcp 502 api-caida \d+ ms$/],
     ['llega un lote', {}, (url: string) => mcp(url, [INITIALIZE, TOOLS_LIST]), /^POST \/mcp 400 lote \d+ ms$/],
     // Del `Origin` rechazado, solo su host: para saber en la primera prueba qué manda un cliente.
     ['el Origin no está en la lista', {}, (url: string) => mcp(url, INITIALIZE, { Origin: 'https://Claude.AI:8443' }), /^POST \/mcp 403 origin claude\.ai \d+ ms$/],
@@ -661,11 +670,11 @@ describe('log', () => {
   })
 })
 
-// Un proceso atiende a todos y detectar conflictos es CPU síncrona: un token no puede acapararlo. Dos peticiones a la vez
-// por token, las demás esperan en cola (Claude Code manda varias llamadas a la vez), y 120 por minuto.
-describe('límite por token', () => {
-  const limites = (cambios: Partial<LimitesPorToken>): LimitesPorToken => ({ ...LIMITES_POR_TOKEN, ...cambios })
-  const A_LA_VEZ = 'Hay demasiadas peticiones a la vez con este token: espera a que terminen y vuelve a intentarlo.'
+// Un proceso atiende a todos y detectar conflictos es CPU síncrona: una cuenta no puede acapararlo, aunque use varios tokens.
+// Dos peticiones a la vez por cuenta, las demás esperan en cola (Claude Code manda varias llamadas a la vez), y 60 por minuto.
+describe('límite por cuenta', () => {
+  const limites = (cambios: Partial<LimitesPorCuenta>): LimitesPorCuenta => ({ ...LIMITES_POR_CUENTA, ...cambios })
+  const A_LA_VEZ = 'Hay demasiadas peticiones a la vez con esta cuenta: espera a que terminen y vuelve a intentarlo.'
   const LISTAR_DISENOS = { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'listar_disenos', arguments: {} } }
 
   /** La API simulada con la segunda llamada (la de mi_cuenta, tras la comprobación del token) retenida hasta `salir`. */
@@ -683,7 +692,7 @@ describe('límite por token', () => {
     return { fetchPropio, dentro: dentro.promesa, salir: () => salir.resolver() }
   }
 
-  it('con porMinuto 2, la tercera petición del minuto responde 429 con Retry-After y un mensaje; el log lleva el motivo y no el token', async () => {
+  it('con porMinuto 2, la tercera petición del minuto responde 429 con Retry-After y un mensaje; el log lleva el motivo y ni el token ni el correo', async () => {
     const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, limites: limites({ porMinuto: 2 }) })
 
     expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
@@ -696,12 +705,67 @@ describe('límite por token', () => {
     expect(segundos).toBeGreaterThanOrEqual(1)
     expect(segundos).toBeLessThanOrEqual(60)
     expect(await respuesta.json()).toEqual({
-      mensaje: `Has hecho demasiadas peticiones con este token en el último minuto: espera ${segundos} s y vuelve a intentarlo.`,
+      mensaje: `Has hecho demasiadas peticiones con esta cuenta en el último minuto: espera ${segundos} s y vuelve a intentarlo.`,
     })
     expect((await lineasCon(' 429 ', 1))[0]).toMatch(/^POST \/mcp 429 limite-por-minuto \d+ ms$/)
     const log = lineasDelLog().join('\n')
     expect(log).not.toContain(TOKEN.slice(4))
-    expect(log).not.toContain(claveDeToken(TOKEN).slice(0, 16))
+    expect(log).not.toContain(CUENTA.correo)
+    expect(log).not.toContain(claveDeCuenta(CUENTA.correo).slice(0, 16))
+  })
+
+  // Una cuenta puede tener hasta 10 tokens: si el límite fuera por token, serían 20 a la vez y 600 por minuto.
+  describe('varios tokens', () => {
+    const OTRO_TOKEN = `dcz_${randomBytes(32).toString('base64url')}`
+    const BERTA = { nombre: 'Berta', correo: 'berta@ejemplo.com', esAdministrador: false }
+
+    /** La API de verdad simulada, con `listar_disenos` (GET /disenos) retenido hasta `salir` la primera vez. */
+    function conListarRetenido() {
+      const sim = apiDeDecorazon()
+      const dentro = aplazada()
+      const salir = aplazada()
+      sim.forzar('GET', '/disenos', async () => {
+        dentro.resolver()
+        await salir.promesa
+        return Response.json([])
+      })
+      return { sim, dentro: dentro.promesa, salir: () => salir.resolver() }
+    }
+
+    it('dos tokens de la misma cuenta comparten el límite: con aLaVez 1 y sin cola, el segundo recibe 429', async () => {
+      const { sim, dentro, salir } = conListarRetenido()
+      sim.cuentasPorToken.set(TOKEN, CUENTA_SIMULADA)
+      sim.cuentasPorToken.set(OTRO_TOKEN, CUENTA_SIMULADA)
+      const url = await arrancar({ fetchPropio: sim.fetch, limites: limites({ aLaVez: 1, enCola: 0 }) })
+
+      const primera = mcp(url, LISTAR_DISENOS)
+      await dentro
+      const segunda = await mcp(url, TOOLS_LIST, { Authorization: `Bearer ${OTRO_TOKEN}` })
+
+      expect(segunda.status).toBe(429)
+      expect(await segunda.json()).toEqual({ mensaje: A_LA_VEZ })
+      salir()
+      expect((await primera).status).toBe(200)
+      expect((await mcp(url, TOOLS_LIST, { Authorization: `Bearer ${OTRO_TOKEN}` })).status).toBe(200)
+      expect(lineasDelLog().join('\n')).not.toContain(CUENTA_SIMULADA.correo)
+    })
+
+    it('tokens de cuentas distintas no se estorban', async () => {
+      const { sim, dentro, salir } = conListarRetenido()
+      sim.cuentasPorToken.set(TOKEN, CUENTA_SIMULADA)
+      sim.cuentasPorToken.set(OTRO_TOKEN, BERTA)
+      const url = await arrancar({ fetchPropio: sim.fetch, limites: limites({ aLaVez: 1, enCola: 0 }) })
+
+      const primera = mcp(url, LISTAR_DISENOS)
+      await dentro
+      const deBerta = await mcp(url, TOOLS_LIST, { Authorization: `Bearer ${OTRO_TOKEN}` })
+      const otraDeAna = await mcp(url, TOOLS_LIST)
+
+      expect(deBerta.status).toBe(200)
+      expect(otraDeAna.status).toBe(429)
+      salir()
+      expect((await primera).status).toBe(200)
+    })
   })
 
   it('con aLaVez 1 y sin cola, mientras una llamada está dentro de la herramienta otra responde 429; al terminar la primera, una tercera responde 200', async () => {
@@ -721,7 +785,7 @@ describe('límite por token', () => {
     expect(await lineasCon(' 429 ', 1)).toEqual([expect.stringMatching(/^POST \/mcp 429 limite-a-la-vez \d+ ms$/)])
   })
 
-  // Un camino que no soltara el turno dejaría el token bloqueado para siempre. Con `aLaVez: 1` y sin cola, la petición
+  // Un camino que no soltara el turno dejaría la cuenta bloqueada para siempre. Con `aLaVez: 1` y sin cola, la petición
   // siguiente solo responde 200 si la anterior lo ha soltado. Y lo suelta cuando la respuesta ya está escrita: el
   // manejador de Node del SDK no termina hasta haberla escrito entera.
   const laHerramientaFalla = (): Responder => {
@@ -820,7 +884,7 @@ describe('límite por token', () => {
     expect(lineasDelLog().filter((linea) => linea.startsWith('Error inesperado'))).toEqual([])
   })
 
-  it('con los límites por defecto, 6 tools/call a la vez con el mismo token responden todas 200: dos dentro y las demás en cola', async () => {
+  it('con los límites por defecto, 6 tools/call a la vez con la misma cuenta responden todas 200: dos dentro y las demás en cola', async () => {
     const salir = aplazada()
     const { fetchPropio, peticiones } = apiSimulada(async (peticion) => {
       if (new URL(peticion.url).pathname !== '/disenos') return cuentaValida(peticion)

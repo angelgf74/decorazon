@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 
 /**
- * Lo que puede pedir un token: cuántas peticiones atiende a la vez, cuántas más esperan en cola y cuánto como mucho, y
+ * Lo que puede pedir una cuenta: cuántas peticiones atiende a la vez, cuántas más esperan en cola y cuánto como mucho, y
  * cuántas admite en una ventana fija de un minuto. El proceso es uno solo y detectar conflictos es CPU síncrona: sin
- * esto, un token podría dejar sin atender a los demás.
+ * esto, una cuenta podría dejar sin atender a las demás. Es por cuenta y no por token: una cuenta puede tener 10 tokens.
  */
-export interface LimitesPorToken {
+export interface LimitesPorCuenta {
   aLaVez: number
   enCola: number
   esperaMaximaMs: number
@@ -13,8 +13,8 @@ export interface LimitesPorToken {
 }
 
 // La cola, y no un rechazo directo, porque Claude Code manda varias llamadas a la vez (6 en la prueba del 2 dic): con
-// estos valores esperan su turno y ninguna falla. 120 por minuto es el límite de escrituras de la API por usuario.
-export const LIMITES_POR_TOKEN: LimitesPorToken = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 120 }
+// estos valores esperan su turno y ninguna falla. 60 por minuto, la mitad de las escrituras que la API admite por usuario.
+export const LIMITES_POR_CUENTA: LimitesPorCuenta = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60 }
 
 export type Turno =
   | { ok: true; soltar(): void }
@@ -22,9 +22,12 @@ export type Turno =
 
 const VENTANA_MS = 60_000
 
-/** La clave de un token en el limitador: su SHA-256 en hexadecimal. Solo vive en memoria; ni ella ni el token van al log. */
-export function claveDeToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
+/**
+ * La clave de una cuenta en el limitador: el SHA-256 en hexadecimal de su correo (que no cambia), sin espacios a los lados
+ * y en minúsculas. Solo vive en memoria; ni ella ni el correo van al log.
+ */
+export function claveDeCuenta(correo: string): string {
+  return createHash('sha256').update(correo.trim().toLowerCase()).digest('hex')
 }
 
 interface EnCola {
@@ -43,14 +46,18 @@ interface Entrada {
 // Con la cola llena o la espera agotada.
 const demasiadasALaVez = (): Turno => ({ ok: false, motivo: 'limite-a-la-vez', reintentarEnS: 1 })
 
+/**
+ * El reloj, por defecto monótono: con el del sistema, si retrocede (un ajuste de hora), la ventana no vencería a su
+ * minuto y `Retry-After` podría pasar de 60.
+ */
 export function crearLimitador(
-  limites: LimitesPorToken,
-  ahora: () => number = Date.now,
+  limites: LimitesPorCuenta,
+  ahora: () => number = () => performance.now(),
 ): { pedirTurno(clave: string): Promise<Turno>; claves(): number } {
   const entradas = new Map<string, Entrada>()
 
-  // Una clave sin nada en curso ni en cola y con su ventana vencida ya no limita nada: se borra, para que muchos tokens
-  // distintos a lo largo del día no hagan crecer el mapa. Una con algo en curso se queda aunque su ventana haya vencido.
+  // Una clave sin nada en curso ni en cola y con su ventana vencida ya no limita nada: se borra, para que muchas cuentas
+  // distintas a lo largo del día no hagan crecer el mapa. Una con algo en curso se queda aunque su ventana haya vencido.
   function barrer(momento: number): void {
     for (const [clave, entrada] of entradas) {
       if (entrada.enCurso === 0 && entrada.cola.length === 0 && momento - entrada.inicioDeVentana >= VENTANA_MS) entradas.delete(clave)

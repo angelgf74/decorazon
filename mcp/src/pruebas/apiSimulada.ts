@@ -4,7 +4,8 @@ import { documentoNuevo, TIPOS_ESTANCIA, type DocumentoDiseno } from '../../../w
  * La API de Decorazon en memoria, para los tests: diseños con `ETag`, `If-Match` y 412 de verdad, y `/cuentas/yo`.
  * Rechaza lo mismo que la API real, con los mismos códigos, textos y orden (`apiSimulada.test.ts`): si fuera más
  * permisiva, un test pasaría aquí y fallaría en producción. Para ampliarla, se añade una entrada a `RUTAS`; para un
- * caso concreto (un 409, un 429, un 401), `forzar`. No comprueba el token ni el límite de peticiones.
+ * caso concreto (un 409, un 429, un 401), `forzar`. No comprueba el token (cualquiera vale) ni el límite de peticiones:
+ * `/cuentas/yo` da la cuenta que se le haya asociado al token en `cuentasPorToken` y, si no tiene, `cuenta`.
  */
 
 export interface DisenoSimulado {
@@ -27,13 +28,18 @@ export interface CopiaSimulada {
   fecha: string
 }
 
+export interface CuentaSimulada { nombre: string; correo: string; esAdministrador: boolean }
+
 export interface EstadoSimulado {
   disenos: Map<string, DisenoSimulado>
   /** La versión anterior de cada diseño, por id; los que no tienen, no están. */
   anteriores: Map<string, CopiaSimulada>
   /** Lo que se ha mandado por `POST /sugerencias`, en orden. */
   sugerencias: { texto: string; tipo: string }[]
-  cuenta: { nombre: string; correo: string; esAdministrador: boolean }
+  /** La cuenta de los tokens que no están en `cuentasPorToken`. */
+  cuenta: CuentaSimulada
+  /** La cuenta de cada token (el valor tal cual, sin «Bearer»), para los tests con varios tokens o varias cuentas. */
+  cuentasPorToken: Map<string, CuentaSimulada>
 }
 
 type Manejador = (peticion: Request, parametros: Record<string, string>, estado: EstadoSimulado) => Response | Promise<Response>
@@ -51,7 +57,7 @@ export interface ApiSimulada extends EstadoSimulado {
   guardarDesdeOtroSitio(id: string, cambiar: (doc: DocumentoDiseno) => DocumentoDiseno): void
 }
 
-export const CUENTA_SIMULADA = { nombre: 'Ana', correo: 'ana@ejemplo.com', esAdministrador: false }
+export const CUENTA_SIMULADA: CuentaSimulada = { nombre: 'Ana', correo: 'ana@ejemplo.com', esAdministrador: false }
 
 const MAXIMO_DE_DISENOS = 100
 const LIMITE_DE_SUGERENCIA = 2000
@@ -215,7 +221,13 @@ function convertir(leido: CuerpoLeido): Envoltorio | Response {
 }
 
 const RUTAS: { metodo: string; patron: string; manejador: Manejador }[] = [
-  { metodo: 'GET', patron: '/cuentas/yo', manejador: (_p, _a, estado) => Response.json(estado.cuenta) },
+  {
+    metodo: 'GET', patron: '/cuentas/yo',
+    manejador(peticion, _a, estado) {
+      const [, token] = /^Bearer (\S+)$/.exec(peticion.headers.get('Authorization') ?? '') ?? []
+      return Response.json((token !== undefined && estado.cuentasPorToken.get(token)) || estado.cuenta)
+    },
+  },
 
   {
     metodo: 'GET', patron: '/disenos',
@@ -377,7 +389,9 @@ function encajar(patron: string, ruta: string): Record<string, string> | null {
 }
 
 export function apiSimulada(disenos: DisenoSimulado[] = []): ApiSimulada {
-  const estado: EstadoSimulado = { disenos: new Map(disenos.map((d) => [d.id, d])), anteriores: new Map(), sugerencias: [], cuenta: { ...CUENTA_SIMULADA } }
+  const estado: EstadoSimulado = {
+    disenos: new Map(disenos.map((d) => [d.id, d])), anteriores: new Map(), sugerencias: [], cuenta: { ...CUENTA_SIMULADA }, cuentasPorToken: new Map(),
+  }
   const peticiones: Request[] = []
   const forzadas: { metodo: string; ruta: string; respuesta: Respuesta }[] = []
 
