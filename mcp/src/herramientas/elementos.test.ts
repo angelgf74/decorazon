@@ -58,12 +58,12 @@ const puts = (sim: ApiSimulada) => sim.llamadas().filter((l) => l.startsWith('PU
 describe('anadir_elemento', () => {
   it('si el cambio dejaría el diseño demasiado grande, no guarda', async () => {
     const { doc } = con(sala(), 'sofa')
-    const lleno = { ...doc, elementos: Array.from({ length: 200 }, (_, i) => ({ ...doc.elementos[0], id: `e${i}` })) }
+    const lleno = { ...doc, elementos: Array.from({ length: 100 }, (_, i) => ({ ...doc.elementos[0], id: `e${i}` })) }
     const { sim, mcp, disenoId } = await preparar(lleno)
 
     const r = await mcp.llamar('anadir_elemento', { disenoId, tipo: 'silla', x: 100, y: 100 })
 
-    expect(r).toMatchObject({ isError: true, texto: 'No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200).' })
+    expect(r).toMatchObject({ isError: true, texto: 'No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (101 muebles; el máximo es 100).' })
     expect(puts(sim)).toBe(0)
   })
 

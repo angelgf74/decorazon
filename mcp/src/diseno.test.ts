@@ -58,24 +58,24 @@ describe('abrirDiseno', () => {
   })
 
   // Detectar conflictos tarda segundos con cientos de muebles, con CPU síncrona en un proceso que atiende a todos.
-  it('un diseño con más de 200 muebles no se abre, y lo dice antes de validarlo', async () => {
+  it('un diseño con más de 100 muebles no se abre, y lo dice antes de validarlo', async () => {
     const base = documentoNuevo('salon', 400, 300, 250)
     // Ni siquiera son elementos válidos: si se validara antes, diría que el formato no vale.
-    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 201 }, () => ({})) } })
+    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 101 }, () => ({})) } })
 
     const error = await errorDe(abrirDiseno(api, id))
 
-    expect(error.message).toBe('Este diseño es demasiado grande para manejarlo desde un agente (201 muebles; el máximo es 200). Ábrelo en la web.')
+    expect(error.message).toBe('Este diseño es demasiado grande para manejarlo desde un agente (101 muebles; el máximo es 100). Ábrelo en la web.')
   })
 
-  it('con 200 muebles sí se abre', async () => {
+  it('con 100 muebles sí se abre', async () => {
     const base = documentoNuevo('salon', 400, 300, 250)
-    const sofas = Array.from({ length: 200 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
+    const sofas = Array.from({ length: 100 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
     const { api, id } = preparar({ contenido: { ...base, elementos: sofas } })
 
     const abierto = await abrirDiseno(api, id)
 
-    expect(abierto.documento.elementos).toHaveLength(200)
+    expect(abierto.documento.elementos).toHaveLength(100)
   })
 
   it('si lo guardado no valida, lo dice sin volcar el documento', async () => {
@@ -94,18 +94,41 @@ describe('demasiadoGrande', () => {
     ({ elementos: lista(elementos), estructura: lista(estructura), aberturas: lista(aberturas), estancia: { planta: lista(vertices) } })
 
   it('con todo en el tope cabe', () => {
-    expect(demasiadoGrande(contenido(200, 50, 50, 100))).toBeUndefined()
+    expect(demasiadoGrande(contenido(100, 50, 50, 100))).toBeUndefined()
   })
 
   it('dice qué tope se pasa, uno por caso', () => {
-    expect(demasiadoGrande(contenido(201, 50, 50, 100))).toBe('201 muebles; el máximo es 200')
-    expect(demasiadoGrande(contenido(200, 51, 50, 100))).toBe('51 piezas de estructura; el máximo es 50')
-    expect(demasiadoGrande(contenido(200, 50, 51, 100))).toBe('51 aberturas; el máximo es 50')
-    expect(demasiadoGrande(contenido(200, 50, 50, 101))).toBe('101 vértices en la planta; el máximo es 100')
+    expect(demasiadoGrande(contenido(101, 50, 50, 100))).toBe('101 muebles; el máximo es 100')
+    expect(demasiadoGrande(contenido(100, 51, 50, 100))).toBe('51 piezas de estructura; el máximo es 50')
+    expect(demasiadoGrande(contenido(100, 50, 51, 100))).toBe('51 aberturas; el máximo es 50')
+    expect(demasiadoGrande(contenido(100, 50, 50, 101))).toBe('101 vértices en la planta; el máximo es 100')
   })
 
   it('con varios pasados, dice el de muebles', () => {
-    expect(demasiadoGrande(contenido(300, 80, 80, 200))).toBe('300 muebles; el máximo es 200')
+    expect(demasiadoGrande(contenido(300, 80, 80, 200))).toBe('300 muebles; el máximo es 100')
+  })
+
+  // Cada conflicto copia los ids de lo que choca: con 50 conflictos, un id de 900 000 caracteres daba una respuesta de 45 MB.
+  it.each(['elementos', 'estructura', 'aberturas'] as const)('un id de más de 100 caracteres en %s no cabe; de 100, sí', (lista) => {
+    const con = (largo: number) => ({ ...contenido(1, 1, 1, 4), [lista]: [{}, { id: 'x'.repeat(largo) }] })
+
+    expect(demasiadoGrande(con(100))).toBeUndefined()
+    expect(demasiadoGrande(con(101))).toBe('un identificador de 101 caracteres; el máximo es 100')
+    expect(demasiadoGrande(con(900_000))).toBe('un identificador de 900000 caracteres; el máximo es 100')
+  })
+
+  // Un tipo que no está en el catálogo sale también como nombre del mueble, y editarlo lo compara con todo el catálogo para buscar parecidos.
+  it('un tipo de mueble de más de 100 caracteres no cabe; de 100, sí', () => {
+    const con = (largo: number) => ({ ...contenido(0, 0, 0, 4), elementos: [{ id: 'e1', tipo: 'x'.repeat(largo) }] })
+
+    expect(demasiadoGrande(con(100))).toBeUndefined()
+    expect(demasiadoGrande(con(101))).toBe('un tipo de mueble de 101 caracteres; el máximo es 100')
+  })
+
+  it('los topes de cantidad se dicen antes que el largo de un id', () => {
+    const muchos = { ...contenido(101, 0, 0, 4), aberturas: [{ id: 'x'.repeat(200) }] }
+
+    expect(demasiadoGrande(muchos)).toBe('101 muebles; el máximo es 100')
   })
 
   it('un contenido que no es un objeto, o sin listas, cabe', () => {

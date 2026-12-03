@@ -200,12 +200,13 @@ describe('enviar_sugerencia: no se repite a ciegas', () => {
 })
 
 describe('importar_diseno: tamaño', () => {
-  // Dentro de los topes de un diseño (200 muebles, 50 de estructura…) se puede pasar de 1 MB con un texto largo: `validarDocumento`
-  // no limita la longitud de un `id`. Eso sí llega a la API, que lo rechaza con su 400.
+  // Dentro de los topes de un diseño (100 muebles, 50 de estructura…, ids y tipos de 100 caracteres) se puede pasar de 1 MB
+  // con un texto largo: `validarDocumento` no limita el largo de los colores de la estancia, que no se copian en ningún
+  // conflicto. Eso sí llega a la API, que lo rechaza con su 400.
   it('un documento de más de 1 MB dentro de los topes devuelve el mensaje de la API y no guarda nada', async () => {
     const { sim, mcp } = await preparar()
     const doc = anadirElemento(sala(), catalogoBase, 'sofa', { x: 200, y: 245 }).documento
-    const grande = { ...doc, elementos: [{ ...doc.elementos[0], id: 'x'.repeat(1_100_000) }] }
+    const grande = { ...doc, estancia: { ...doc.estancia, colorParedes: 'x'.repeat(1_100_000) } }
     expect(serializarDocumento(grande).length).toBeGreaterThan(1_048_576)
 
     const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: JSON.parse(serializarDocumento(grande)) })

@@ -76,8 +76,8 @@ export function resumenDeElemento(e: Elemento): ResumenDeElemento {
 }
 
 /**
- * Lo más que lleva una respuesta: con 200 muebles superpuestos el núcleo da unos 25 000 conflictos (varios MB en el contexto del agente)
- * y pasados los primeros no aportan nada.
+ * Lo más que lleva una respuesta: con 100 muebles superpuestos el núcleo da casi 5 000 conflictos, y con columnas y puertas
+ * encima, decenas de miles (varios MB en el contexto del agente); pasados los primeros no aportan nada.
  */
 export const MAXIMO_DE_CONFLICTOS = 50
 

@@ -29,12 +29,26 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * Lo que cabe en un diseño que se maneja desde un agente. Detectar conflictos va en cada lectura y cada edición, con CPU
  * síncrona en un proceso que atiende a todos los usuarios, y su coste crece con lo que se superpone: medido, 1 500 muebles
  * superpuestos tardaban unos 21 s, 200 muebles con 7 000 columnas 6,8 s y una planta de 5 000 vértices 1,7 s. Con estos
- * topes (y 1 MB por diseño) el peor caso queda en una fracción de segundo.
+ * topes no baja de un segundo: lo peor medido (3 dic 2026, en el PC de desarrollo; el servidor puede ser más lento) son
+ * 100 armarios esquineros de 200 × 200 (lo que más zonas de apertura y volúmenes tiene del catálogo, con el armario y el
+ * escritorio en L) en un montón, a 45 cm de una pared partida en 97 tramos con 50 puertas y 50 columnas encima: 1,1 s.
+ * Sin estructura ni aberturas, de 0,1 a 0,65 s según el mueble y si van en uno o en dos montones.
  */
-export const MAXIMO_DE_ELEMENTOS = 200
+export const MAXIMO_DE_ELEMENTOS = 100
 export const MAXIMO_DE_ESTRUCTURA = 50
 export const MAXIMO_DE_ABERTURAS = 50
 export const MAXIMO_DE_VERTICES = 100
+
+/**
+ * El largo de un id de mueble, abertura o pieza de estructura. `validarDocumento` no lo limita, y cada conflicto copia los
+ * ids de lo que choca: con un id de 900 000 caracteres en los 50 conflictos, `leer_diseno` devolvía 45 MB.
+ */
+export const LARGO_MAXIMO_DE_ID = 100
+/**
+ * El largo del tipo de un mueble. `validarDocumento` tampoco lo limita: uno que no está en el catálogo sale también como
+ * nombre del mueble, y al editarlo se compara con todo el catálogo para buscar parecidos, con un coste que crece con su largo.
+ */
+export const LARGO_MAXIMO_DE_TIPO = 100
 
 /** El primero y, tras un 412, uno más sobre lo que haya guardado entonces. */
 const INTENTOS = 2
@@ -53,9 +67,19 @@ export function sinNoEncontrado<T extends { response: Response }>(r: T): T {
   return r
 }
 
+/** El texto de `campo` de cada objeto de la lista; lo que no es una lista, un objeto o un texto no cuenta. */
+function textosDe(lista: unknown, campo: string): string[] {
+  if (!Array.isArray(lista)) return []
+  return lista.flatMap((x: unknown) => {
+    const valor = typeof x === 'object' && x !== null ? (x as Record<string, unknown>)[campo] : undefined
+    return typeof valor === 'string' ? [valor] : []
+  })
+}
+
 /**
  * Si un contenido pasa de alguno de los topes, el detalle del primero que pasa (muebles, estructura, aberturas, vértices
- * de la planta, en ese orden); si cabe, undefined. No lo valida (puede no serlo): cuenta solo las listas que haya.
+ * de la planta, el largo de un id y el de un tipo de mueble, en ese orden); si cabe, undefined. No lo valida (puede no
+ * serlo): mira solo las listas y los textos que haya.
  */
 export function demasiadoGrande(contenido: unknown): string | undefined {
   const c = (typeof contenido === 'object' && contenido !== null ? contenido : {}) as { elementos?: unknown; estructura?: unknown; aberturas?: unknown; estancia?: unknown }
@@ -69,6 +93,11 @@ export function demasiadoGrande(contenido: unknown): string | undefined {
   for (const [lista, maximo, que] of topes) {
     if (Array.isArray(lista) && lista.length > maximo) return `${lista.length} ${que}; el máximo es ${maximo}`
   }
+  // Con las listas ya acotadas, recorrerlas cuesta poco.
+  const id = [c.elementos, c.estructura, c.aberturas].flatMap((lista) => textosDe(lista, 'id')).find((x) => x.length > LARGO_MAXIMO_DE_ID)
+  if (id !== undefined) return `un identificador de ${id.length} caracteres; el máximo es ${LARGO_MAXIMO_DE_ID}`
+  const tipo = textosDe(c.elementos, 'tipo').find((x) => x.length > LARGO_MAXIMO_DE_TIPO)
+  if (tipo !== undefined) return `un tipo de mueble de ${tipo.length} caracteres; el máximo es ${LARGO_MAXIMO_DE_TIPO}`
   return undefined
 }
 
