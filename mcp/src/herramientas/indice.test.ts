@@ -167,6 +167,36 @@ describe('tools/list', () => {
     expect(descripcion).toMatch(rodeo)
   })
 
+  it('las que devuelven conflictos dicen que son como mucho 50, los errores primero, y que conflictosSinMostrar cuenta los que faltan', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+    const herramientas = await mcp.herramientas()
+
+    for (const nombre of [
+      'leer_diseno', 'detectar_conflictos', 'importar_diseno', 'recuperar_version_anterior',
+      'anadir_elemento', 'mover_elemento', 'editar_elemento', 'duplicar_elemento', 'voltear_elemento', 'quitar_elementos',
+      'editar_estancia', 'editar_planta', 'anadir_abertura', 'editar_abertura', 'anadir_estructura', 'editar_estructura', 'quitar_de_estancia',
+    ]) {
+      const descripcion = herramientas.find((h) => h.name === nombre)!.description!
+      for (const frase of [/como mucho 50/, /los errores primero/, /`conflictosSinMostrar` dice cuántos más hay/]) expect(descripcion, nombre).toMatch(frase)
+    }
+  })
+
+  it('ninguna descripción acaba en espacio', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    for (const h of await mcp.herramientas()) expect(h.description, h.name).not.toMatch(/\s$/)
+  })
+
+  it('importar_diseno dice los topes de tamaño de un diseño que se maneja desde un agente', async () => {
+    const mcp = await clienteMcp(apiSimulada())
+
+    const descripcion = (await mcp.herramientas()).find((h) => h.name === 'importar_diseno')!.description!
+
+    for (const frase of [/100 muebles/, /50 piezas de estructura/, /50 aberturas/, /100 vértices/, /100 caracteres/, /máximo de su tipo/, /2000 cm/]) {
+      expect(descripcion).toMatch(frase)
+    }
+  })
+
   it('las que dan medidas, variantes o colores aconsejan llamar antes a ver_tipo', async () => {
     const mcp = await clienteMcp(apiSimulada())
     const herramientas = await mcp.herramientas()

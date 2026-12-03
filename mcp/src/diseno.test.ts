@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
 import { crearCliente, ErrorDeHerramienta } from './api'
-import { abrirDiseno, editar, type Cambio } from './diseno'
+import { abrirDiseno, demasiadoGrande, editar, type Cambio } from './diseno'
+import { conCuentaDeProceso } from './proceso'
 import { apiSimulada, disenoSimulado, mensaje } from './pruebas/apiSimulada'
 
 const TOKEN = `dcz_${'A'.repeat(43)}`
@@ -57,25 +58,25 @@ describe('abrirDiseno', () => {
     expect(error.message).toBe('No existe ese diseño.')
   })
 
-  // Detectar conflictos tarda segundos con miles de muebles, con CPU síncrona en un proceso que atiende a todos.
-  it('un diseño con más de 1500 elementos no se abre, y lo dice antes de validarlo', async () => {
+  // Detectar conflictos tarda segundos con cientos de muebles, con CPU síncrona en un proceso que atiende a todos.
+  it('un diseño con más de 100 muebles no se abre, y lo dice antes de validarlo', async () => {
     const base = documentoNuevo('salon', 400, 300, 250)
     // Ni siquiera son elementos válidos: si se validara antes, diría que el formato no vale.
-    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 1501 }, () => ({})) } })
+    const { api, id } = preparar({ contenido: { ...base, elementos: Array.from({ length: 101 }, () => ({})) } })
 
     const error = await errorDe(abrirDiseno(api, id))
 
-    expect(error.message).toBe('Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.')
+    expect(error.message).toBe('Este diseño es demasiado grande para manejarlo desde un agente (101 muebles; el máximo es 100). Ábrelo en la web.')
   })
 
-  it('con 1500 elementos sí se abre', async () => {
+  it('con 100 muebles sí se abre', async () => {
     const base = documentoNuevo('salon', 400, 300, 250)
-    const sofas = Array.from({ length: 1500 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
+    const sofas = Array.from({ length: 100 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 150 }, `e${i}`))
     const { api, id } = preparar({ contenido: { ...base, elementos: sofas } })
 
     const abierto = await abrirDiseno(api, id)
 
-    expect(abierto.documento.elementos).toHaveLength(1500)
+    expect(abierto.documento.elementos).toHaveLength(100)
   })
 
   it('si lo guardado no valida, lo dice sin volcar el documento', async () => {
@@ -85,6 +86,123 @@ describe('abrirDiseno', () => {
     const error = await errorDe(abrirDiseno(api, id))
 
     expect(error.message).toBe('El diseño guardado no tiene un formato válido y no se puede leer ni editar desde aquí.')
+  })
+})
+
+describe('demasiadoGrande', () => {
+  const lista = (n: number) => Array.from({ length: n }, () => ({}))
+  const contenido = (elementos: number, estructura: number, aberturas: number, vertices: number) =>
+    ({ elementos: lista(elementos), estructura: lista(estructura), aberturas: lista(aberturas), estancia: { planta: lista(vertices) } })
+
+  it('con todo en el tope cabe', () => {
+    expect(demasiadoGrande(contenido(100, 50, 50, 100))).toBeUndefined()
+  })
+
+  it('dice qué tope se pasa, uno por caso', () => {
+    expect(demasiadoGrande(contenido(101, 50, 50, 100))).toBe('101 muebles; el máximo es 100')
+    expect(demasiadoGrande(contenido(100, 51, 50, 100))).toBe('51 piezas de estructura; el máximo es 50')
+    expect(demasiadoGrande(contenido(100, 50, 51, 100))).toBe('51 aberturas; el máximo es 50')
+    expect(demasiadoGrande(contenido(100, 50, 50, 101))).toBe('101 vértices en la planta; el máximo es 100')
+  })
+
+  it('con varios pasados, dice el de muebles', () => {
+    expect(demasiadoGrande(contenido(300, 80, 80, 200))).toBe('300 muebles; el máximo es 100')
+  })
+
+  // Cada conflicto copia los ids de lo que choca: con 50 conflictos, un id de 900 000 caracteres daba una respuesta de 45 MB.
+  it.each(['elementos', 'estructura', 'aberturas'] as const)('un id de más de 100 caracteres en %s no cabe; de 100, sí', (lista) => {
+    const con = (largo: number) => ({ ...contenido(1, 1, 1, 4), [lista]: [{}, { id: 'x'.repeat(largo) }] })
+
+    expect(demasiadoGrande(con(100))).toBeUndefined()
+    expect(demasiadoGrande(con(101))).toBe('un identificador de 101 caracteres; el máximo es 100')
+    expect(demasiadoGrande(con(900_000))).toBe('un identificador de 900000 caracteres; el máximo es 100')
+  })
+
+  // Un tipo que no está en el catálogo sale también como nombre del mueble, y editarlo lo compara con todo el catálogo para buscar parecidos.
+  it('un tipo de mueble de más de 100 caracteres no cabe; de 100, sí', () => {
+    const con = (largo: number) => ({ ...contenido(0, 0, 0, 4), elementos: [{ id: 'e1', tipo: 'x'.repeat(largo) }] })
+
+    expect(demasiadoGrande(con(100))).toBeUndefined()
+    expect(demasiadoGrande(con(101))).toBe('un tipo de mueble de 101 caracteres; el máximo es 100')
+  })
+
+  // El armario esquinero pone una hoja cada 60 cm de frente: por encima de su máximo, sus zonas de apertura no tienen techo
+  // (100 de 20 000 × 20 000 tardaban 12 s en detectar conflictos). `validarDocumento` solo pide enteros positivos.
+  describe('medidas por encima del máximo del tipo', () => {
+    const conMueble = (mueble: Record<string, unknown>) => ({ ...contenido(0, 0, 0, 4), elementos: [{ id: 'e1', ...mueble }] })
+    const esquinero = (medidas: Record<string, unknown> = {}, medidasExtra: Record<string, unknown> = {}) =>
+      conMueble({ tipo: 'armario-esquinero', medidas: { ancho: 110, fondo: 110, alto: 201, ...medidas }, medidasExtra })
+
+    it('una medida en el máximo del tipo cabe; por encima, no', () => {
+      expect(demasiadoGrande(esquinero({ ancho: 200, fondo: 200, alto: 260 }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({ ancho: 201 }))).toBe('un armario esquinero de 201 cm de ancho; el máximo es 200')
+      expect(demasiadoGrande(esquinero({ fondo: 20_000 }))).toBe('un armario esquinero de 20000 cm de fondo; el máximo es 200')
+      expect(demasiadoGrande(conMueble({ tipo: 'cama', medidas: { ancho: 150, fondo: 200, alto: 71 } }))).toBe('una cama de 71 cm de alto; el máximo es 70')
+    })
+
+    it('una medida extra en el máximo del tipo cabe; por encima, no', () => {
+      expect(demasiadoGrande(esquinero({}, { anchoAla: 70 }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({}, { anchoAla: 71 }))).toBe('un armario esquinero con la medida «anchoAla» (Ancho del ala) de 71 cm; el máximo es 70')
+    })
+
+    it('no mira lo que no cuesta: por debajo del mínimo, un tipo que no está en el catálogo, una medida extra que el tipo no tiene ni lo que no es un número', () => {
+      expect(demasiadoGrande(esquinero({ ancho: 1 }))).toBeUndefined()
+      expect(demasiadoGrande(conMueble({ tipo: 'no-existe', medidas: { ancho: 99_999 } }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({}, { otra: 99_999 }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({ ancho: '99999' }))).toBeUndefined()
+      expect(demasiadoGrande(conMueble({ tipo: 'armario-esquinero', medidas: 'x', medidasExtra: null }))).toBeUndefined()
+    })
+
+    // El sector que barre una puerta tiene más vértices cuanto más ancha es, y el ancho de un hueco solo lo limita su pared.
+    it('una puerta o una ventana de más de 2000 cm de ancho (el máximo de la web) no cabe; de 2000, sí', () => {
+      const conAbertura = (tipo: string, ancho: number) => ({ ...contenido(0, 0, 0, 4), aberturas: [{ id: 'a1', tipo, ancho }] })
+
+      expect(demasiadoGrande(conAbertura('puerta', 2000))).toBeUndefined()
+      expect(demasiadoGrande(conAbertura('puerta', 2001))).toBe('una puerta de 2001 cm de ancho; el máximo es 2000')
+      expect(demasiadoGrande(conAbertura('ventana', 1_000_000))).toBe('una ventana de 1000000 cm de ancho; el máximo es 2000')
+    })
+  })
+
+  it('los topes de cantidad se dicen antes que el largo de un id', () => {
+    const muchos = { ...contenido(101, 0, 0, 4), aberturas: [{ id: 'x'.repeat(200) }] }
+
+    expect(demasiadoGrande(muchos)).toBe('101 muebles; el máximo es 100')
+  })
+
+  it('un contenido que no es un objeto, o sin listas, cabe', () => {
+    expect(demasiadoGrande(null)).toBeUndefined()
+    expect(demasiadoGrande('texto')).toBeUndefined()
+    expect(demasiadoGrande([1, 2])).toBeUndefined()
+    expect(demasiadoGrande({ elementos: 'x', estancia: 5 })).toBeUndefined()
+    expect(demasiadoGrande({ estancia: { planta: 'x' } })).toBeUndefined()
+  })
+})
+
+// Medido con un diseño de 0,8 MB: validar el leído, 5 ms; copiarlo, 13; aplicar y validar un cambio, 20. También se cobra a la
+// cuenta de la petición.
+describe('tiempo de proceso', () => {
+  function cuenta() {
+    let ahora = 0
+    const cobrado: number[] = []
+    return { cobrado, reloj: () => (ahora += 10), cobrar: (ms: number) => cobrado.push(ms) }
+  }
+
+  it('abrirDiseno cobra la validación del diseño leído', async () => {
+    const { api, id } = preparar()
+    const c = cuenta()
+
+    await conCuentaDeProceso(c, () => abrirDiseno(api, id))
+
+    expect(c.cobrado).toEqual([10])
+  })
+
+  it('editar cobra la validación del leído y el trabajo de aplicar el cambio, comprobarlo y compararlo', async () => {
+    const { api, id } = preparar()
+    const c = cuenta()
+
+    await conCuentaDeProceso(c, () => editar(api, id, subirTecho))
+
+    expect(c.cobrado).toEqual([10, 10])
   })
 })
 

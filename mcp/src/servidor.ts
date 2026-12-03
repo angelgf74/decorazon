@@ -13,6 +13,8 @@ import { z } from 'zod'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import type { Contexto } from './contexto'
 import { registrarTodas } from './herramientas/indice'
+import { claveDeCuenta, crearLimitador, LIMITES_POR_CUENTA, type LimitesPorCuenta } from './limites'
+import { conCuentaDeProceso, medirProceso } from './proceso'
 
 // Los errores de entrada de las herramientas los lee un agente que habla con una persona en español.
 z.config(z.locales.es())
@@ -28,12 +30,19 @@ export interface Opciones {
   fetchPropio?: typeof fetch
   // Tope de cada llamada a la API; por defecto, `TOPE_DE_LA_API_MS`.
   topeDeApiMs?: number
+  // Lo que puede pedir cada cuenta; por defecto, `LIMITES_POR_CUENTA`.
+  limites?: LimitesPorCuenta
+  // El reloj con que se mide el tiempo de proceso (ms, monótono); por defecto, `performance.now()`. Para los tests.
+  relojDeProceso?: () => number
 }
 
-type Comprobacion = 'valido' | 'rechazado' | 'fallo'
+/** Lo que dice la API del token: si vale, con el correo de su cuenta (la clave del límite); nunca va al log. */
+type Comprobacion = { estado: 'valido'; correo: string } | { estado: 'rechazado' } | { estado: 'fallo' }
 
 /** Por qué se ha rechazado una petición a /mcp, para su línea del log: una palabra fija, nunca nada de la petición. */
-type Motivo = 'metodo' | 'host' | 'origin' | 'sin-token' | 'token-mal-formado' | 'token-rechazado' | 'api-caida' | 'lote'
+type Motivo =
+  | 'metodo' | 'host' | 'origin' | 'sin-token' | 'token-mal-formado' | 'token-rechazado' | 'api-caida' | 'lote'
+  | 'limite-a-la-vez' | 'limite-por-minuto' | 'limite-de-proceso'
 
 // Lo que se sabe de una petición a /mcp para su línea del log. Nunca cabeceras ni cuerpos.
 interface Registro {
@@ -50,6 +59,11 @@ const DESDE_UN_NAVEGADOR = 'Este servidor MCP no atiende peticiones desde un nav
 const ERROR_INTERNO = 'Error interno del servidor MCP.'
 const SIN_SUSCRIPCIONES = 'Este servidor MCP no admite suscripciones: no avisa de cambios.'
 const SIN_LOTES = 'El servidor no admite lotes: manda las llamadas de una en una.'
+const DEMASIADAS_A_LA_VEZ = 'Hay demasiadas peticiones a la vez con esta cuenta: espera a que terminen y vuelve a intentarlo.'
+const demasiadasPorMinuto = (segundos: number) =>
+  `Has hecho demasiadas peticiones con esta cuenta en el último minuto: espera ${segundos} s y vuelve a intentarlo.`
+const demasiadoProceso = (segundos: number) =>
+  `Esta cuenta ha usado demasiado tiempo de proceso en el último minuto: espera ${segundos} s y vuelve a intentarlo.`
 
 function responderJson(res: http.ServerResponse, estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}): void {
   res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8', ...cabeceras })
@@ -163,9 +177,20 @@ function rechazarSuscripcion(cuerpo: unknown, revision2025: boolean): Response {
   )
 }
 
+/**
+ * El cuerpo de la petición como JSON, o undefined si no lo es. Se lee el texto (esperar no cuesta) y se mide el
+ * `JSON.parse`, que con 1,9 MB (un `importar_diseno` grande) son 13 ms: se llama desde `despachar`, ya dentro de
+ * `conCuentaDeProceso`, así que se cobra a la cuenta de la petición.
+ */
 async function leerJson(peticion: Request): Promise<unknown> {
+  let texto: string
   try {
-    return await peticion.clone().json()
+    texto = await peticion.clone().text()
+  } catch {
+    return undefined
+  }
+  try {
+    return medirProceso((): unknown => JSON.parse(texto))
   } catch {
     return undefined
   }
@@ -234,16 +259,20 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
   const revision2026 = createMcpHandler(fabrica, { legacy: 'reject', responseMode: 'json', maxSubscriptions: 0 })
   const validarHost = hostHeaderValidation(opciones.hosts)
   const origenes = new Set((opciones.origenes ?? []).map(normalizarOrigen).filter((origen) => origen !== ''))
+  const limitador = crearLimitador(opciones.limites ?? LIMITES_POR_CUENTA)
+  const relojDeProceso = opciones.relojDeProceso ?? (() => performance.now())
 
   async function comprobarToken(token: string): Promise<Comprobacion> {
     try {
-      const { response } = await crearCliente(opciones.urlDeApi, token, opciones.fetchPropio, opciones.topeDeApiMs).GET('/cuentas/yo')
-      if (response.ok) return 'valido'
-      return response.status === 401 ? 'rechazado' : 'fallo'
+      const { response, data } = await crearCliente(opciones.urlDeApi, token, opciones.fetchPropio, opciones.topeDeApiMs).GET('/cuentas/yo')
+      if (!response.ok) return { estado: response.status === 401 ? 'rechazado' : 'fallo' }
+      // El correo es la clave del límite por cuenta: sin él no se puede limitar, y que falte es un fallo de la API.
+      const correo: unknown = data?.correo
+      return typeof correo === 'string' && correo.trim() !== '' ? { estado: 'valido', correo } : { estado: 'fallo' }
     } catch (error) {
-      // Sin red o sin respuesta a tiempo (`crearCliente` lo traduce a ErrorDeHerramienta) es un fallo de la API: 502.
-      // Cualquier otra cosa es un fallo no previsto y llega a `responderErrorInterno`: 500.
-      if (error instanceof ErrorDeHerramienta) return 'fallo'
+      // Sin red o sin respuesta a tiempo (`crearCliente` lo traduce a ErrorDeHerramienta), o un 200 que no es JSON, es un
+      // fallo de la API: 502. Cualquier otra cosa es un fallo no previsto y llega a `responderErrorInterno`: 500.
+      if (error instanceof ErrorDeHerramienta || error instanceof SyntaxError) return { estado: 'fallo' }
       throw error
     }
   }
@@ -301,15 +330,37 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
     if ('motivo' in credencial) return rechazar(credencial.motivo, 401, SIN_TOKEN, { 'WWW-Authenticate': 'Bearer' })
     const { token } = credencial
     const comprobacion = await comprobarToken(token)
-    if (comprobacion === 'rechazado') return rechazar('token-rechazado', 401, TOKEN_RECHAZADO, { 'WWW-Authenticate': 'Bearer' })
-    if (comprobacion === 'fallo') return rechazar('api-caida', 502, API_CAIDA)
+    if (comprobacion.estado === 'rechazado') return rechazar('token-rechazado', 401, TOKEN_RECHAZADO, { 'WWW-Authenticate': 'Bearer' })
+    if (comprobacion.estado === 'fallo') return rechazar('api-caida', 502, API_CAIDA)
 
-    const auth: AuthInfo = { token, clientId: 'decorazon', scopes: [] }
-    const manejador = toNodeHandler(
-      { fetch: (peticion, extra) => despacharSinFallos(peticion, extra, registro) },
-      { onerror: avisarDeError },
-    )
-    await manejador(Object.assign(req, { auth }), res)
+    // El límite va después de la API: un token inventado no deja entradas en el limitador y uno rechazado sigue dando 401.
+    // Es por cuenta (los tokens de una cuenta lo comparten); la clave es el resumen del correo, y ni él ni el correo van al log.
+    const turno = await limitador.pedirTurno(claveDeCuenta(comprobacion.correo))
+    if (!turno.ok) {
+      const mensajes = {
+        'limite-a-la-vez': DEMASIADAS_A_LA_VEZ,
+        'limite-por-minuto': demasiadasPorMinuto(turno.reintentarEnS),
+        'limite-de-proceso': demasiadoProceso(turno.reintentarEnS),
+      }
+      return rechazar(turno.motivo, 429, mensajes[turno.motivo], { 'Retry-After': String(turno.reintentarEnS) })
+    }
+    // El manejador de Node del SDK termina cuando ha escrito la respuesta entera (o el cliente se ha ido y la herramienta
+    // ha acabado): el turno se suelta entonces, y también si lanza.
+    try {
+      // Si el cliente se ha ido mientras esperaba en la cola, no se atiende: el turno pasa al siguiente sin ejecutar
+      // nada (la llamada se canceló), y leer el cuerpo de una petición cortada dejaría un «Error inesperado» en el log.
+      if (res.destroyed) return
+      const auth: AuthInfo = { token, clientId: 'decorazon', scopes: [] }
+      const manejador = toNodeHandler(
+        { fetch: (peticion, extra) => despacharSinFallos(peticion, extra, registro) },
+        { onerror: avisarDeError },
+      )
+      // Lo que las herramientas midan con `medirProceso` (detectar conflictos, validar…) se le cobra a la cuenta en el momento.
+      const cuenta = { reloj: relojDeProceso, cobrar: (ms: number) => turno.gastar(ms) }
+      await conCuentaDeProceso(cuenta, () => manejador(Object.assign(req, { auth }), res))
+    } finally {
+      turno.soltar()
+    }
   }
 
   async function atender(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {

@@ -7,8 +7,8 @@ import {
 } from '../../../web/src/nucleo/index'
 import { ErrorDeHerramienta } from '../api'
 import type { Contexto } from '../contexto'
-import { editar, type DisenoEditado } from '../diseno'
-import { resumenDeConflictos, resumenDeParedes } from '../resumen'
+import { ANCHO_MAXIMO_DE_ABERTURA, editar, type DisenoEditado } from '../diseno'
+import { CONFLICTOS_CON_TOPE, resumenDeConflictos, resumenDeParedes } from '../resumen'
 import { respuestaJson } from './respuesta'
 
 /*
@@ -24,6 +24,7 @@ const PAREDES = 'Las paredes se numeran desde 0 en el orden de `paredes` de leer
 const POSICION = '`posicion` se mide a lo largo de la pared, en cm, desde su extremo `desde` hasta el borde más cercano del hueco '
   + '(el hueco ocupa de `posicion` a `posicion` + `ancho` y tiene que caber en la pared). '
 const RESPUESTA = 'Devuelve lo afectado como queda, `cambiado` (false si ya estaba así: entonces no se guarda) y los `conflictos` de todo el diseño tras el cambio. '
+  + `${CONFLICTOS_CON_TOPE} `
 
 const SIN_CAMBIOS = 'No ha cambiado nada: ya estaba así, y no se ha guardado.'
 
@@ -36,7 +37,7 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Un color se escribe #rrggbb
 const pared = entero(0, 1000).describe('Número de pared, desde 0 (leer_diseno).')
 const camposDeAbertura = {
   posicion: entero(0, 2000).optional().describe('Cm desde el extremo `desde` de la pared hasta el borde más cercano del hueco. Al añadir, sin ella el hueco queda centrado.'),
-  ancho: entero(10, 2000).optional().describe('Cm. De serie 82 en una puerta y 120 en una ventana.'),
+  ancho: entero(10, ANCHO_MAXIMO_DE_ABERTURA).optional().describe('Cm. De serie 82 en una puerta y 120 en una ventana.'),
   alto: entero(10, 400).optional().describe('Cm. De serie 203 en una puerta (o el alto de la estancia, si es menor) y 120 en una ventana. No puede pasar del techo.'),
   hoja: z.enum(['abatible', 'corredera']).optional().describe('Solo puertas.'),
   bisagra: z.enum(['izquierda', 'derecha']).optional().describe('Solo puertas: el lado de las bisagras visto desde el lado hacia el que abre.'),
@@ -115,7 +116,7 @@ function respuesta(editado: DisenoEditado, resto: Record<string, unknown>) {
     cambiado: editado.cambiado,
     ...(!editado.cambiado && { nota: SIN_CAMBIOS }),
     ...resto,
-    conflictos: resumenDeConflictos(editado.documento),
+    ...resumenDeConflictos(editado.documento),
   })
 }
 
@@ -194,8 +195,8 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         + '`partir_pared` falla si una puerta, ventana o radiador ocupa el punto medio de la pared: muévelo antes con editar_abertura o editar_estructura. '
         + 'Con `mover_vertice` y `cambiar_longitud`, un hueco (puerta, ventana o radiador) cuya pared cambia de inicio pero no de final '
         + 'cambia su `posicion` para seguir donde estaba respecto del extremo que no se mueve. '
-        + 'Las columnas, las vigas y los muebles no se mueven con la planta: revisa los `conflictos` de la respuesta. '
-        + RESPUESTA,
+        + RESPUESTA
+        + 'Las columnas, las vigas y los muebles no se mueven con la planta: revisa los `conflictos` de la respuesta.',
       inputSchema: z.object({
         disenoId,
         operacion: z.enum(['cambiar_longitud', 'mover_vertice', 'partir_pared', 'quitar_vertice']).describe('Qué hacer con la planta.'),
@@ -374,7 +375,7 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
       title: 'Quitar una puerta, ventana o pieza de estructura',
       description: 'Quita del diseño una puerta, una ventana, una columna, una viga o un radiador por su `id` (el que da leer_diseno). '
         + 'Si no existe, no guarda nada y lo dice. No quita muebles: para eso, quitar_elementos. '
-        + 'Devuelve lo quitado (id y tipo), `cambiado` y los `conflictos` que quedan.',
+        + 'Devuelve lo quitado (id y tipo), `cambiado` y los `conflictos` que quedan. ' + CONFLICTOS_CON_TOPE,
       inputSchema: z.object({ disenoId, id: z.string().describe('El id de la abertura o de la pieza de estructura (leer_diseno).') }),
       annotations: { destructiveHint: true, openWorldHint: false },
     },

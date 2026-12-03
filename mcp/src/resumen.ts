@@ -4,6 +4,7 @@ import {
   type Punto, type TipoConflicto, type TipoEstancia,
 } from '../../web/src/nucleo/index'
 import type { DisenoAbierto } from './diseno'
+import { medirProceso } from './proceso'
 
 /*
  * Lo que ve el agente de un diseño. Lo lee un modelo de lenguaje: campos en español y estables, los números tal cual
@@ -47,6 +48,8 @@ export interface ResumenDeDiseno {
   estructura: Estructura[]
   elementos: ResumenDeElemento[]
   conflictos: ResumenDeConflicto[]
+  /** Cuántos conflictos más hay y no se enseñan (solo si se superó `MAXIMO_DE_CONFLICTOS`). */
+  conflictosSinMostrar?: number
 }
 
 const dosDecimales = (n: number) => Math.round(n * 100) / 100
@@ -73,9 +76,27 @@ export function resumenDeElemento(e: Elemento): ResumenDeElemento {
   }
 }
 
-/** Los conflictos que enseña el editor, con su mensaje ya redactado; `ids[0]` es el elemento al que se atribuyen. */
-export function resumenDeConflictos(doc: DocumentoDiseno): ResumenDeConflicto[] {
-  return detectarConflictos(doc, catalogoBase).map(({ tipo, gravedad, mensaje, ids }) => ({ tipo, gravedad, mensaje, ids }))
+/**
+ * Lo más que lleva una respuesta: con 100 muebles superpuestos el núcleo da casi 5 000 conflictos, y con columnas y puertas
+ * encima, decenas de miles (varios MB en el contexto del agente); pasados los primeros no aportan nada.
+ */
+export const MAXIMO_DE_CONFLICTOS = 50
+
+/** Lo que dicen de la lista de conflictos las descripciones de las herramientas que la devuelven (sin espacio al final). */
+export const CONFLICTOS_CON_TOPE = `Los conflictos son como mucho ${MAXIMO_DE_CONFLICTOS}, los errores primero; \`conflictosSinMostrar\` dice cuántos más hay.`
+
+export interface ConflictosResumidos { conflictos: ResumenDeConflicto[]; conflictosSinMostrar?: number }
+
+/**
+ * Los conflictos que enseña el editor, con su mensaje ya redactado; `ids[0]` es el elemento al que se atribuyen.
+ * Como mucho `MAXIMO_DE_CONFLICTOS`: primero los errores y luego los avisos, cada grupo en el orden del núcleo.
+ */
+export function resumenDeConflictos(doc: DocumentoDiseno): ConflictosResumidos {
+  // Es lo que más CPU cuesta: se cobra a la cuenta de la petición (`proceso.ts`).
+  const todos = medirProceso(() => detectarConflictos(doc, catalogoBase)).map(({ tipo, gravedad, mensaje, ids }): ResumenDeConflicto => ({ tipo, gravedad, mensaje, ids }))
+  const ordenados = [...todos.filter((c) => c.gravedad === 'error'), ...todos.filter((c) => c.gravedad !== 'error')]
+  const sinMostrar = ordenados.length - MAXIMO_DE_CONFLICTOS
+  return { conflictos: ordenados.slice(0, MAXIMO_DE_CONFLICTOS), ...(sinMostrar > 0 && { conflictosSinMostrar: sinMostrar }) }
 }
 
 export function resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): ResumenDeDiseno {
@@ -90,6 +111,6 @@ export function resumenDeDiseno(abierto: DisenoAbierto, urlDeWeb: string): Resum
     aberturas,
     estructura,
     elementos: elementos.map(resumenDeElemento),
-    conflictos: resumenDeConflictos(abierto.documento),
+    ...resumenDeConflictos(abierto.documento),
   }
 }

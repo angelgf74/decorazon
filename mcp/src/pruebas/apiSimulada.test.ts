@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { documentoNuevo } from '../../../web/src/nucleo/index'
-import { apiSimulada, disenoSimulado } from './apiSimulada'
+import { apiSimulada, CUENTA_SIMULADA, disenoSimulado } from './apiSimulada'
 
 // La simulada tiene que rechazar lo mismo que la API real, con el mismo código y en el mismo orden: si fuera más
 // permisiva, un test de las herramientas pasaría aquí y fallaría en producción. Las reglas salen de DisenosEndpoints,
@@ -257,6 +257,19 @@ describe('API simulada: una API que no contesta', () => {
     const peticion = sim.fetch(`${API}/disenos/${id}`, { signal: AbortSignal.any([new AbortController().signal, tope]) })
 
     await expect(peticion).rejects.toMatchObject({ name: 'TimeoutError' })
+  })
+})
+
+describe('API simulada: GET /cuentas/yo', () => {
+  // El límite del MCP es por cuenta: los tests necesitan tokens de una misma cuenta y de cuentas distintas.
+  it('da la cuenta asociada al token y, con un token sin cuenta asociada, la de siempre', async () => {
+    const { sim } = preparar()
+    const berta = { nombre: 'Berta', correo: 'berta@ejemplo.com', esAdministrador: false }
+    sim.cuentasPorToken.set('dcz_berta', berta)
+    const yo = async (token: string) => (await sim.fetch(`${API}/cuentas/yo`, { headers: { Authorization: `Bearer ${token}` } })).json()
+
+    expect(await yo('dcz_berta')).toEqual(berta)
+    expect(await yo('dcz_otro')).toEqual(CUENTA_SIMULADA)
   })
 })
 

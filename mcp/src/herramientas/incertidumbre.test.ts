@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anadirElemento, catalogoBase, documentoNuevo, serializarDocumento, type DocumentoDiseno } from '../../../web/src/nucleo/index'
+import { anadirElemento, catalogoBase, documentoNuevo, serializarDocumento } from '../../../web/src/nucleo/index'
 import { apiSimulada, disenoSimulado, type ApiSimulada } from '../pruebas/apiSimulada'
 import { clienteMcp } from '../pruebas/clienteMcp'
 
@@ -200,21 +200,16 @@ describe('enviar_sugerencia: no se repite a ciegas', () => {
 })
 
 describe('importar_diseno: tamaño', () => {
-  it('un documento de más de 1 MB devuelve el mensaje de la API y no guarda nada', async () => {
+  // Dentro de los topes de un diseño (100 muebles, 50 de estructura…, ids y tipos de 100 caracteres) se puede pasar de 1 MB
+  // con un texto largo: `validarDocumento` no limita el largo de los colores de la estancia, que no se copian en ningún
+  // conflicto. Eso sí llega a la API, que lo rechaza con su 400.
+  it('un documento de más de 1 MB dentro de los topes devuelve el mensaje de la API y no guarda nada', async () => {
     const { sim, mcp } = await preparar()
-    let doc: DocumentoDiseno = sala()
-    const sofa = anadirElemento(doc, catalogoBase, 'sofa', { x: 200, y: 245 }).documento.elementos[0]
-    const columna = { id: '', tipo: 'columna' as const, centro: { x: 100, y: 100 }, ancho: 30, fondo: 30, rotacion: 0 }
-    // Cada mueble ocupa unos 300 bytes y cada columna unos 100: con 1500 muebles (el tope de un agente) y 7000 columnas se
-    // pasa del megabyte, y cada uno lleva su id.
-    doc = {
-      ...doc,
-      elementos: Array.from({ length: 1500 }, () => ({ ...sofa, id: crypto.randomUUID() })),
-      estructura: Array.from({ length: 7000 }, () => ({ ...columna, id: crypto.randomUUID() })),
-    }
-    expect(serializarDocumento(doc).length).toBeGreaterThan(1_048_576)
+    const doc = anadirElemento(sala(), catalogoBase, 'sofa', { x: 200, y: 245 }).documento
+    const grande = { ...doc, estancia: { ...doc.estancia, colorParedes: 'x'.repeat(1_100_000) } }
+    expect(serializarDocumento(grande).length).toBeGreaterThan(1_048_576)
 
-    const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: JSON.parse(serializarDocumento(doc)) })
+    const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: JSON.parse(serializarDocumento(grande)) })
 
     expect(r).toMatchObject({ isError: true, texto: 'El diseño ocupa demasiado: el máximo es 1 MB.' })
     expect(sim.disenos.size).toBe(1)

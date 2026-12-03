@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anadirElemento, catalogoBase, documentoNuevo, serializarDocumento, type DocumentoDiseno } from '../../../web/src/nucleo/index'
+import { anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, serializarDocumento, type DocumentoDiseno } from '../../../web/src/nucleo/index'
 import { apiSimulada, disenoSimulado, mensaje, type ApiSimulada } from '../pruebas/apiSimulada'
 import { clienteMcp, URL_DE_WEB } from '../pruebas/clienteMcp'
 import { resumenDeDiseno } from '../resumen'
@@ -80,9 +80,9 @@ describe('leer_diseno', () => {
   })
 })
 
-describe('un diseño con demasiados elementos', () => {
-  const DEMASIADOS = 'Este diseño tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500). Ábrelo en la web.'
-  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 1501 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
+describe('un diseño demasiado grande', () => {
+  const DEMASIADOS = 'Este diseño es demasiado grande para manejarlo desde un agente (101 muebles; el máximo es 100). Ábrelo en la web.'
+  const enorme = () => ({ ...sala(), elementos: Array.from({ length: 101 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) })
 
   it.each([
     ['leer_diseno', (id: string) => ({ id })],
@@ -97,12 +97,40 @@ describe('un diseño con demasiados elementos', () => {
     expect(delaHerramienta(sim)).toEqual([`GET /disenos/${id}`])
   })
 
+  // Cada conflicto copia los ids de lo que choca: con un id así repetido en los 50 conflictos, la respuesta pasaba de 45 MB.
+  it('leer_diseno de un diseño con un mueble de id de 900 000 caracteres da el error de tamaño, no una respuesta enorme', async () => {
+    const doc = salaConSofa()
+    const { mcp, id } = await preparar({ contenido: { ...doc, elementos: [{ ...doc.elementos[0], id: 'x'.repeat(900_000) }] } })
+
+    const r = await mcp.llamar('leer_diseno', { id })
+
+    expect(r).toMatchObject({
+      isError: true,
+      texto: 'Este diseño es demasiado grande para manejarlo desde un agente (un identificador de 900000 caracteres; el máximo es 100). Ábrelo en la web.',
+    })
+  })
+
+  // Sin el tope, 100 esquineros de 20 000 × 20 000 (35 kB de JSON) tardaban 12 s en detectar conflictos.
+  it('leer_diseno de un diseño con armarios esquineros de 20 000 × 20 000 da el error de tamaño sin tardar', async () => {
+    const esquinero = { ...elementoNuevo(catalogoBase.get('armario-esquinero')!, { x: 200, y: 150 }), medidas: { ancho: 20_000, fondo: 20_000, alto: 260 } }
+    const { mcp, id } = await preparar({ contenido: { ...sala(), elementos: Array.from({ length: 100 }, (_, i) => ({ ...esquinero, id: `e${i}` })) } })
+    const inicio = performance.now()
+
+    const r = await mcp.llamar('leer_diseno', { id })
+
+    expect(r).toMatchObject({
+      isError: true,
+      texto: 'Este diseño es demasiado grande para manejarlo desde un agente (un armario esquinero de 20000 cm de ancho; el máximo es 200). Ábrelo en la web.',
+    })
+    expect(performance.now() - inicio).toBeLessThan(3_000)
+  }, 60_000)
+
   it('importar_diseno lo rechaza antes de crearlo: no se podría abrir desde aquí', async () => {
     const { sim, mcp } = await preparar()
 
     const r = await mcp.llamar('importar_diseno', { nombre: 'Enorme', documento: comoSeGuarda(enorme()) })
 
-    expect(r).toMatchObject({ isError: true, texto: 'El documento tiene demasiados elementos para manejarlo desde un agente (1501; el máximo es 1500): impórtalo en la web.' })
+    expect(r).toMatchObject({ isError: true, texto: 'El documento es demasiado grande para manejarlo desde un agente (101 muebles; el máximo es 100): impórtalo en la web.' })
     expect(delaHerramienta(sim)).toEqual([])
     expect(sim.disenos.size).toBe(1)
   })
@@ -371,6 +399,18 @@ describe('recuperar_version_anterior', () => {
     expect(post.url).toBe(`https://api.prueba/disenos/${id}/version-anterior/recuperar`)
     expect(post.headers.get('If-Match')).toBe('"3"')
     expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Antes', version: 4 })
+  })
+
+  it('una copia demasiado grande no se recupera: se dice antes del POST', async () => {
+    const { sim, mcp, id } = await preparar()
+    const enorme = { ...documentoNuevo('salon', 300, 300, 250), elementos: Array.from({ length: 101 }, (_, i) => ({ ...salaConSofa().elementos[0], id: `e${i}` })) }
+    sim.anteriores.set(id, { ...copia(), contenido: comoSeGuarda(enorme) })
+
+    const r = await mcp.llamar('recuperar_version_anterior', { id })
+
+    expect(r).toMatchObject({ isError: true, texto: 'La versión anterior es demasiado grande para manejarla desde un agente (101 muebles; el máximo es 100): recupérala en la web.' })
+    expect(sim.llamadas()).not.toContain(`POST /disenos/${id}/version-anterior/recuperar`)
+    expect(sim.disenos.get(id)).toMatchObject({ nombre: 'Salón de casa', version: 3 })
   })
 
   it('sin versión anterior no cambia nada y explica por qué', async () => {

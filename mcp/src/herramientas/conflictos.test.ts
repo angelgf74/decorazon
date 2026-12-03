@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anadirElemento, catalogoBase, detectarConflictos, documentoNuevo, type DocumentoDiseno } from '../../../web/src/nucleo/index'
+import { anadirElemento, catalogoBase, detectarConflictos, documentoNuevo, elementoNuevo, type DocumentoDiseno } from '../../../web/src/nucleo/index'
 import { apiSimulada, disenoSimulado } from '../pruebas/apiSimulada'
 import { clienteMcp } from '../pruebas/clienteMcp'
 
@@ -30,6 +30,19 @@ describe('detectar_conflictos', () => {
     const r = await mcp.llamar('detectar_conflictos', { disenoId })
 
     expect(r.json()).toEqual({ conflictos: [] })
+  })
+
+  it('con 12 sofás superpuestos devuelve 50 conflictos y cuenta los que faltan', async () => {
+    const sofas = Array.from({ length: 12 }, (_, i) => elementoNuevo(catalogoBase.get('sofa')!, { x: 400, y: 450 }, `s${i}`))
+    const documento = { ...documentoNuevo('salon', 800, 600, 250), elementos: sofas }
+    const total = detectarConflictos(documento, catalogoBase).length
+    const { mcp, disenoId } = await preparar(documento)
+
+    const r = await mcp.llamar('detectar_conflictos', { disenoId })
+
+    const { conflictos, conflictosSinMostrar } = r.json<{ conflictos: unknown[]; conflictosSinMostrar?: number }>()
+    expect(conflictos).toHaveLength(50)
+    expect(conflictosSinMostrar).toBe(total - 50)
   })
 
   it('un diseño que no existe responde con error', async () => {

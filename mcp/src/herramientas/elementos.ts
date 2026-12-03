@@ -9,7 +9,7 @@ import {
 import { ErrorDeHerramienta } from '../api'
 import type { Contexto } from '../contexto'
 import { editar, type DisenoEditado } from '../diseno'
-import { resumenDeConflictos, resumenDeElemento, type ResumenDeElemento } from '../resumen'
+import { CONFLICTOS_CON_TOPE, resumenDeConflictos, resumenDeElemento, type ResumenDeElemento } from '../resumen'
 import { comprobarCambios, comprobarDependientes, tieneLadoQueVoltear, tipoDelCatalogo, type CambiosDeTipo } from '../tipos'
 import { respuestaJson } from './respuesta'
 
@@ -38,7 +38,7 @@ const IMAN = `Con el imán (como al soltar un mueble en el editor): si queda a $
   + 'pueden diferir de los pedidos: la respuesta trae los de verdad. '
 const RESPUESTA = 'Devuelve el elemento como queda (con su `id`), `cambiado` (false si ya estaba así: entonces no se guarda) y los `conflictos` '
   + 'de todo el diseño tras el cambio, cada uno con su `tipo` (como `fueraDeEstancia` o `solape`), su `gravedad`, su `mensaje` y los `ids` implicados: '
-  + 'un mueble que se sale de la estancia o pisa a otro se guarda igual, como en el editor, y aparece ahí. '
+  + `un mueble que se sale de la estancia o pisa a otro se guarda igual, como en el editor, y aparece ahí. ${CONFLICTOS_CON_TOPE} `
 const ANTES_VER_TIPO = 'Antes conviene llamar a ver_tipo para saber qué medidas, variantes, colores y materiales admite el tipo.'
 
 const SIN_CAMBIOS = 'No ha cambiado nada: el elemento ya estaba así, y no se ha guardado.'
@@ -103,7 +103,7 @@ function respuestaDeElemento(editado: DisenoEditado, id: string, nota: string = 
     ...(!editado.cambiado && { nota }),
     elemento: resumenDeElemento(elementoDe(editado.documento, id)),
     ...(antes && { antes }),
-    conflictos: resumenDeConflictos(editado.documento),
+    ...resumenDeConflictos(editado.documento),
   })
 }
 
@@ -298,7 +298,7 @@ export function registrarElementos(servidor: McpServer, { api }: Contexto): void
     {
       title: 'Duplicar un mueble',
       description: 'Añade una copia del elemento 20 cm a la derecha y 20 cm hacia abajo (luego actúa el imán, como en el editor), con sus medidas, '
-        + 'variantes, colores, nombre y producto, pero sin bloquear. Devuelve la copia, con su id nuevo, y los conflictos del diseño.',
+        + 'variantes, colores, nombre y producto, pero sin bloquear. Devuelve la copia, con su id nuevo, y los conflictos del diseño. ' + CONFLICTOS_CON_TOPE,
       inputSchema: z.object({ disenoId, elementoId }),
       annotations: { destructiveHint: false, openWorldHint: false },
     },
@@ -320,7 +320,7 @@ export function registrarElementos(servidor: McpServer, { api }: Contexto): void
       title: 'Voltear un mueble',
       description: 'Cambia de lado lo que el mueble tenga a la izquierda o a la derecha: la chaise longue de un sofá, el ala de un escritorio en L, '
         + 'el lado de los cajones de una cama… Solo en los tipos que lo admiten (`sePuedeVoltear` en ver_tipo) y si, con sus medidas y variantes de ahora, '
-        + 'tiene algo que pueda ir a los dos lados (una cama con base de patas, por ejemplo, no). Devuelve el elemento y los conflictos.',
+        + 'tiene algo que pueda ir a los dos lados (una cama con base de patas, por ejemplo, no). Devuelve el elemento y los conflictos. ' + CONFLICTOS_CON_TOPE,
       inputSchema: z.object({ disenoId, elementoId }),
       annotations: { destructiveHint: false, openWorldHint: false },
     },
@@ -349,7 +349,7 @@ export function registrarElementos(servidor: McpServer, { api }: Contexto): void
       description: 'Quita del diseño los elementos de la lista, todos de una vez. No se puede deshacer: con cada mueble se pierde todo lo que tenía, '
         + 'también su producto de tienda y su nombre propio; para recuperarlo habría que volver a añadirlo y editarlo (leer_diseno antes da sus datos). '
         + 'Si alguno no existe, no quita ninguno y dice cuál falta; un id repetido cuenta una vez. '
-        + 'Devuelve los quitados (id, tipo y nombre) y los conflictos que quedan.',
+        + 'Devuelve los quitados (id, tipo y nombre) y los conflictos que quedan. ' + CONFLICTOS_CON_TOPE,
       inputSchema: z.object({ disenoId, elementoIds: z.array(z.string()).min(1).describe('Los ids de los elementos (los da leer_diseno).') }),
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -368,7 +368,7 @@ export function registrarElementos(servidor: McpServer, { api }: Contexto): void
         })
         return ids.reduce((d, id) => quitarElemento(d, id), doc)
       })
-      return respuestaJson({ cambiado: editado.cambiado, quitados, conflictos: resumenDeConflictos(editado.documento) })
+      return respuestaJson({ cambiado: editado.cambiado, quitados, ...resumenDeConflictos(editado.documento) })
     },
   )
 }

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
-import { serializarDocumento, validarDocumento, type DocumentoDiseno, type ResultadoEdicion, type TipoEstancia } from '../../web/src/nucleo/index'
+import { catalogoBase, serializarDocumento, validarDocumento, type DocumentoDiseno, type ResultadoEdicion, type TipoEstancia } from '../../web/src/nucleo/index'
 import { ErrorDeHerramienta, exigir, type ClienteDeApi } from './api'
+import { medirProceso } from './proceso'
 
 /** Un diseño leído de la API y validado. `version` es la que se manda en `If-Match` al guardar. */
 export interface DisenoAbierto { id: string; nombre: string; tipoEstancia: TipoEstancia; documento: DocumentoDiseno; version: string }
@@ -26,10 +27,34 @@ const NO_SE_SABE = 'No se sabe si el cambio se ha guardado: Decorazon no ha resp
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * Los elementos que se manejan desde un agente. Detectar conflictos va en cada lectura y cada edición, con CPU síncrona en
- * un proceso que atiende a todos los usuarios, y tarda unos 3 s con 3 300 muebles (caben en 1 MB).
+ * Lo que cabe en un diseño que se maneja desde un agente. Detectar conflictos va en cada lectura y cada edición, con CPU
+ * síncrona en un proceso que atiende a todos los usuarios, y su coste crece con lo que se superpone: medido, 1 500 muebles
+ * superpuestos tardaban unos 21 s, 200 muebles con 7 000 columnas 6,8 s y una planta de 5 000 vértices 1,7 s. Con estos
+ * topes no baja de un segundo: lo peor medido (3 dic 2026, en el PC de desarrollo; el servidor puede ser más lento) son
+ * 100 armarios esquineros de 200 × 200 (lo que más zonas de apertura y volúmenes tiene del catálogo, con el armario y el
+ * escritorio en L) en un montón, a 45 cm de una pared partida en 97 tramos con 50 puertas y 50 columnas encima: 1,1 s.
+ * Sin estructura ni aberturas, de 0,1 a 0,65 s según el mueble y si van en uno o en dos montones.
  */
-export const MAXIMO_DE_ELEMENTOS = 1500
+export const MAXIMO_DE_ELEMENTOS = 100
+export const MAXIMO_DE_ESTRUCTURA = 50
+export const MAXIMO_DE_ABERTURAS = 50
+export const MAXIMO_DE_VERTICES = 100
+
+/**
+ * El largo de un id de mueble, abertura o pieza de estructura. `validarDocumento` no lo limita, y cada conflicto copia los
+ * ids de lo que choca: con un id de 900 000 caracteres en los 50 conflictos, `leer_diseno` devolvía 45 MB.
+ */
+export const LARGO_MAXIMO_DE_ID = 100
+/**
+ * El largo del tipo de un mueble. `validarDocumento` tampoco lo limita: uno que no está en el catálogo sale también como
+ * nombre del mueble, y al editarlo se compara con todo el catálogo para buscar parecidos, con un coste que crece con su largo.
+ */
+export const LARGO_MAXIMO_DE_TIPO = 100
+/**
+ * El ancho de una puerta o una ventana: el máximo de la web y de las herramientas. `validarDocumento` solo pide que quepa
+ * en su pared, y la pared no tiene largo máximo; el sector que barre una puerta lleva más vértices cuanto más ancha es.
+ */
+export const ANCHO_MAXIMO_DE_ABERTURA = 2000
 
 /** El primero y, tras un 412, uno más sobre lo que haya guardado entonces. */
 const INTENTOS = 2
@@ -48,27 +73,103 @@ export function sinNoEncontrado<T extends { response: Response }>(r: T): T {
   return r
 }
 
-/** Cuántos elementos trae un contenido, sin validarlo (puede no serlo); null si no trae una lista de elementos. */
-export function cuantosElementos(contenido: unknown): number | null {
-  const { elementos } = (typeof contenido === 'object' && contenido !== null ? contenido : {}) as { elementos?: unknown }
-  return Array.isArray(elementos) ? elementos.length : null
+/** El texto de `campo` de cada objeto de la lista; lo que no es una lista, un objeto o un texto no cuenta. */
+function textosDe(lista: unknown, campo: string): string[] {
+  if (!Array.isArray(lista)) return []
+  return lista.flatMap((x: unknown) => {
+    const valor = typeof x === 'object' && x !== null ? (x as Record<string, unknown>)[campo] : undefined
+    return typeof valor === 'string' ? [valor] : []
+  })
+}
+
+const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * El primer mueble de un tipo del catálogo con una medida o una medida extra por encima del máximo de su tipo (los rangos
+ * de `tipos.ts`), dicho para el agente. `validarDocumento` solo pide enteros positivos, e importar o un `PUT` con el token
+ * aceptan cualquiera; el armario esquinero pone una hoja cada 60 cm de frente, así que sus zonas de apertura no tendrían
+ * techo. Las medidas extra el núcleo ya las recorta a su rango antes de usarlas (`valorMedidaExtra`): su tope no acota
+ * ningún bucle, se mira por coherencia con las herramientas, que tampoco las admiten. Por debajo del mínimo no cuesta;
+ * un tipo que no está en el catálogo no entra en la detección, y lo que no es un número lo dice la validación de después.
+ */
+function medidaPorEncima(elementos: unknown): string | undefined {
+  if (!Array.isArray(elementos)) return undefined
+  for (const e of elementos) {
+    if (!esObjeto(e) || typeof e.tipo !== 'string') continue
+    const def = catalogoBase.get(e.tipo)
+    if (!def) continue
+    const mueble = `${def.genero === 'm' ? 'un' : 'una'} ${def.nombre}`
+    if (esObjeto(e.medidas)) {
+      for (const medida of ['ancho', 'fondo', 'alto'] as const) {
+        const valor = e.medidas[medida]
+        const { max } = def.medidas[medida]
+        if (typeof valor === 'number' && valor > max) return `${mueble} de ${valor} cm de ${medida}; el máximo es ${max}`
+      }
+    }
+    if (esObjeto(e.medidasExtra)) {
+      for (const m of def.medidasExtra ?? []) {
+        const valor = e.medidasExtra[m.clave]
+        if (typeof valor === 'number' && valor > m.rango.max) return `${mueble} con la medida «${m.clave}» (${m.etiqueta}) de ${valor} cm; el máximo es ${m.rango.max}`
+      }
+    }
+  }
+  return undefined
+}
+
+/** La primera puerta o ventana más ancha que `ANCHO_MAXIMO_DE_ABERTURA`, dicha para el agente. */
+function aberturaPorEncima(aberturas: unknown): string | undefined {
+  if (!Array.isArray(aberturas)) return undefined
+  for (const a of aberturas) {
+    if (!esObjeto(a) || typeof a.ancho !== 'number' || a.ancho <= ANCHO_MAXIMO_DE_ABERTURA) continue
+    const que = a.tipo === 'puerta' ? 'una puerta' : a.tipo === 'ventana' ? 'una ventana' : 'una abertura'
+    return `${que} de ${a.ancho} cm de ancho; el máximo es ${ANCHO_MAXIMO_DE_ABERTURA}`
+  }
+  return undefined
+}
+
+/**
+ * Si un contenido pasa de alguno de los topes, el detalle del primero que pasa (muebles, estructura, aberturas, vértices
+ * de la planta, el largo de un id y el de un tipo de mueble, las medidas de los muebles y el ancho de las aberturas, en
+ * ese orden); si cabe, undefined. No lo valida (puede no serlo): mira solo las listas, los textos y las medidas que haya.
+ */
+export function demasiadoGrande(contenido: unknown): string | undefined {
+  const c = (typeof contenido === 'object' && contenido !== null ? contenido : {}) as { elementos?: unknown; estructura?: unknown; aberturas?: unknown; estancia?: unknown }
+  const planta = typeof c.estancia === 'object' && c.estancia !== null ? (c.estancia as { planta?: unknown }).planta : undefined
+  const topes: [unknown, number, string][] = [
+    [c.elementos, MAXIMO_DE_ELEMENTOS, 'muebles'],
+    [c.estructura, MAXIMO_DE_ESTRUCTURA, 'piezas de estructura'],
+    [c.aberturas, MAXIMO_DE_ABERTURAS, 'aberturas'],
+    [planta, MAXIMO_DE_VERTICES, 'vértices en la planta'],
+  ]
+  for (const [lista, maximo, que] of topes) {
+    if (Array.isArray(lista) && lista.length > maximo) return `${lista.length} ${que}; el máximo es ${maximo}`
+  }
+  // Con las listas ya acotadas, recorrerlas cuesta poco.
+  const id = [c.elementos, c.estructura, c.aberturas].flatMap((lista) => textosDe(lista, 'id')).find((x) => x.length > LARGO_MAXIMO_DE_ID)
+  if (id !== undefined) return `un identificador de ${id.length} caracteres; el máximo es ${LARGO_MAXIMO_DE_ID}`
+  const tipo = textosDe(c.elementos, 'tipo').find((x) => x.length > LARGO_MAXIMO_DE_TIPO)
+  if (tipo !== undefined) return `un tipo de mueble de ${tipo.length} caracteres; el máximo es ${LARGO_MAXIMO_DE_TIPO}`
+  return medidaPorEncima(c.elementos) ?? aberturaPorEncima(c.aberturas)
 }
 
 /**
  * Lee el diseño y lo valida. La versión sale del cuerpo y no del `ETag`, como en la web: un proxy que reescriba el
  * `ETag` (lo vuelva débil, `W/"3"`) haría que cada `If-Match` diera 412. Un diseño con más de `MAXIMO_DE_ELEMENTOS`
- * se rechaza antes de validarlo: todas las herramientas que leen o editan un diseño pasan por aquí.
+ * muebles, `MAXIMO_DE_ESTRUCTURA` piezas de estructura, `MAXIMO_DE_ABERTURAS` aberturas o `MAXIMO_DE_VERTICES` vértices en la
+ * planta se rechaza antes de validarlo: todas las herramientas que leen o editan un diseño pasan por aquí.
  */
 export async function abrirDiseno(api: ClienteDeApi, id: string): Promise<DisenoAbierto> {
   exigirIdDeDiseno(id)
   const r = exigir(sinNoEncontrado(await api.GET('/disenos/{id}', { params: { path: { id } } })))
-  const elementos = cuantosElementos(r.contenido)
-  if (elementos !== null && elementos > MAXIMO_DE_ELEMENTOS) {
-    throw new ErrorDeHerramienta(`Este diseño tiene demasiados elementos para manejarlo desde un agente (${elementos}; el máximo es ${MAXIMO_DE_ELEMENTOS}). Ábrelo en la web.`)
-  }
-  const v = validarDocumento(r.contenido)
-  if (!v.valido) throw new ErrorDeHerramienta(GUARDADO_NO_VALIDO)
-  return { id: r.id, nombre: r.nombre, tipoEstancia: v.documento.estancia.tipo, documento: v.documento, version: String(r.version) }
+  // Validar el diseño leído (5 ms con 0,8 MB) se cobra a la cuenta de la petición (`proceso.ts`).
+  const documento = medirProceso(() => {
+    const exceso = demasiadoGrande(r.contenido)
+    if (exceso) throw new ErrorDeHerramienta(`Este diseño es demasiado grande para manejarlo desde un agente (${exceso}). Ábrelo en la web.`)
+    const v = validarDocumento(r.contenido)
+    if (!v.valido) throw new ErrorDeHerramienta(GUARDADO_NO_VALIDO)
+    return v.documento
+  })
+  return { id: r.id, nombre: r.nombre, tipoEstancia: documento.estancia.tipo, documento, version: String(r.version) }
 }
 
 /**
@@ -124,11 +225,18 @@ async function guardar(api: ClienteDeApi, leido: DisenoAbierto, nombre: string, 
 /** Lee, aplica y guarda con `If-Match`. Null si la versión ya no es la leída (412). */
 async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string }): Promise<DisenoEditado | null> {
   const leido = await abrirDiseno(api, id)
-  // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
-  const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
-  const documento = aplicar(cambio, leido.documento)
   const nombre = datos.nombre ?? leido.nombre
-  if (nombre === leido.nombre && mismoContenido(documento, guardadoAntes)) return { ...leido, cambiado: false }
+  // Copiar, aplicar, validar y comparar se cobra a la cuenta de la petición (`proceso.ts`): medido con un diseño de 0,8 MB,
+  // copiarlo son 13 ms, aplicar y validar el cambio 20 y comparar 5.
+  const { documento, sinCambios } = medirProceso(() => {
+    // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
+    const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
+    const aplicado = aplicar(cambio, leido.documento)
+    const exceso = demasiadoGrande(aplicado)
+    if (exceso) throw new ErrorDeHerramienta(`No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (${exceso}).`)
+    return { documento: aplicado, sinCambios: nombre === leido.nombre && mismoContenido(aplicado, guardadoAntes) }
+  })
+  if (sinCambios) return { ...leido, cambiado: false }
 
   const r = sinNoEncontrado(await guardar(api, leido, nombre, documento))
   if (r.response.status === 412) return null
