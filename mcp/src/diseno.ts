@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { serializarDocumento, validarDocumento, type DocumentoDiseno, type ResultadoEdicion, type TipoEstancia } from '../../web/src/nucleo/index'
+import { catalogoBase, serializarDocumento, validarDocumento, type DocumentoDiseno, type ResultadoEdicion, type TipoEstancia } from '../../web/src/nucleo/index'
 import { ErrorDeHerramienta, exigir, type ClienteDeApi } from './api'
 import { medirProceso } from './proceso'
 
@@ -50,6 +50,11 @@ export const LARGO_MAXIMO_DE_ID = 100
  * nombre del mueble, y al editarlo se compara con todo el catálogo para buscar parecidos, con un coste que crece con su largo.
  */
 export const LARGO_MAXIMO_DE_TIPO = 100
+/**
+ * El ancho de una puerta o una ventana: el máximo de la web y de las herramientas. `validarDocumento` solo pide que quepa
+ * en su pared, y la pared no tiene largo máximo; el sector que barre una puerta lleva más vértices cuanto más ancha es.
+ */
+export const ANCHO_MAXIMO_DE_ABERTURA = 2000
 
 /** El primero y, tras un 412, uno más sobre lo que haya guardado entonces. */
 const INTENTOS = 2
@@ -77,10 +82,54 @@ function textosDe(lista: unknown, campo: string): string[] {
   })
 }
 
+const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * El primer mueble de un tipo del catálogo con una medida o una medida extra por encima del máximo de su tipo (los rangos
+ * de `tipos.ts`), dicho para el agente. `validarDocumento` solo pide enteros positivos, e importar o un `PUT` con el token
+ * aceptan cualquiera; el armario esquinero pone una hoja cada 60 cm de frente, así que sus zonas de apertura no tendrían
+ * techo. Por debajo del mínimo no cuesta; un tipo que no está en el catálogo no entra en la detección, y lo que no es un
+ * número lo dice la validación de después.
+ */
+function medidaPorEncima(elementos: unknown): string | undefined {
+  if (!Array.isArray(elementos)) return undefined
+  for (const e of elementos) {
+    if (!esObjeto(e) || typeof e.tipo !== 'string') continue
+    const def = catalogoBase.get(e.tipo)
+    if (!def) continue
+    const mueble = `${def.genero === 'm' ? 'un' : 'una'} ${def.nombre}`
+    if (esObjeto(e.medidas)) {
+      for (const medida of ['ancho', 'fondo', 'alto'] as const) {
+        const valor = e.medidas[medida]
+        const { max } = def.medidas[medida]
+        if (typeof valor === 'number' && valor > max) return `${mueble} de ${valor} cm de ${medida}; el máximo es ${max}`
+      }
+    }
+    if (esObjeto(e.medidasExtra)) {
+      for (const m of def.medidasExtra ?? []) {
+        const valor = e.medidasExtra[m.clave]
+        if (typeof valor === 'number' && valor > m.rango.max) return `${mueble} con la medida «${m.clave}» (${m.etiqueta}) de ${valor} cm; el máximo es ${m.rango.max}`
+      }
+    }
+  }
+  return undefined
+}
+
+/** La primera puerta o ventana más ancha que `ANCHO_MAXIMO_DE_ABERTURA`, dicha para el agente. */
+function aberturaPorEncima(aberturas: unknown): string | undefined {
+  if (!Array.isArray(aberturas)) return undefined
+  for (const a of aberturas) {
+    if (!esObjeto(a) || typeof a.ancho !== 'number' || a.ancho <= ANCHO_MAXIMO_DE_ABERTURA) continue
+    const que = a.tipo === 'puerta' ? 'una puerta' : a.tipo === 'ventana' ? 'una ventana' : 'una abertura'
+    return `${que} de ${a.ancho} cm de ancho; el máximo es ${ANCHO_MAXIMO_DE_ABERTURA}`
+  }
+  return undefined
+}
+
 /**
  * Si un contenido pasa de alguno de los topes, el detalle del primero que pasa (muebles, estructura, aberturas, vértices
- * de la planta, el largo de un id y el de un tipo de mueble, en ese orden); si cabe, undefined. No lo valida (puede no
- * serlo): mira solo las listas y los textos que haya.
+ * de la planta, el largo de un id y el de un tipo de mueble, las medidas de los muebles y el ancho de las aberturas, en
+ * ese orden); si cabe, undefined. No lo valida (puede no serlo): mira solo las listas, los textos y las medidas que haya.
  */
 export function demasiadoGrande(contenido: unknown): string | undefined {
   const c = (typeof contenido === 'object' && contenido !== null ? contenido : {}) as { elementos?: unknown; estructura?: unknown; aberturas?: unknown; estancia?: unknown }
@@ -99,7 +148,7 @@ export function demasiadoGrande(contenido: unknown): string | undefined {
   if (id !== undefined) return `un identificador de ${id.length} caracteres; el máximo es ${LARGO_MAXIMO_DE_ID}`
   const tipo = textosDe(c.elementos, 'tipo').find((x) => x.length > LARGO_MAXIMO_DE_TIPO)
   if (tipo !== undefined) return `un tipo de mueble de ${tipo.length} caracteres; el máximo es ${LARGO_MAXIMO_DE_TIPO}`
-  return undefined
+  return medidaPorEncima(c.elementos) ?? aberturaPorEncima(c.aberturas)
 }
 
 /**

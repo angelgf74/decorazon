@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anadirElemento, catalogoBase, documentoNuevo, serializarDocumento, type DocumentoDiseno } from '../../../web/src/nucleo/index'
+import { anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, serializarDocumento, type DocumentoDiseno } from '../../../web/src/nucleo/index'
 import { apiSimulada, disenoSimulado, mensaje, type ApiSimulada } from '../pruebas/apiSimulada'
 import { clienteMcp, URL_DE_WEB } from '../pruebas/clienteMcp'
 import { resumenDeDiseno } from '../resumen'
@@ -109,6 +109,21 @@ describe('un diseño demasiado grande', () => {
       texto: 'Este diseño es demasiado grande para manejarlo desde un agente (un identificador de 900000 caracteres; el máximo es 100). Ábrelo en la web.',
     })
   })
+
+  // Sin el tope, 100 esquineros de 20 000 × 20 000 (35 kB de JSON) tardaban 12 s en detectar conflictos.
+  it('leer_diseno de un diseño con armarios esquineros de 20 000 × 20 000 da el error de tamaño sin tardar', async () => {
+    const esquinero = { ...elementoNuevo(catalogoBase.get('armario-esquinero')!, { x: 200, y: 150 }), medidas: { ancho: 20_000, fondo: 20_000, alto: 260 } }
+    const { mcp, id } = await preparar({ contenido: { ...sala(), elementos: Array.from({ length: 100 }, (_, i) => ({ ...esquinero, id: `e${i}` })) } })
+    const inicio = performance.now()
+
+    const r = await mcp.llamar('leer_diseno', { id })
+
+    expect(r).toMatchObject({
+      isError: true,
+      texto: 'Este diseño es demasiado grande para manejarlo desde un agente (un armario esquinero de 20000 cm de ancho; el máximo es 200). Ábrelo en la web.',
+    })
+    expect(performance.now() - inicio).toBeLessThan(3_000)
+  }, 60_000)
 
   it('importar_diseno lo rechaza antes de crearlo: no se podría abrir desde aquí', async () => {
     const { sim, mcp } = await preparar()

@@ -126,6 +126,43 @@ describe('demasiadoGrande', () => {
     expect(demasiadoGrande(con(101))).toBe('un tipo de mueble de 101 caracteres; el máximo es 100')
   })
 
+  // El armario esquinero pone una hoja cada 60 cm de frente: por encima de su máximo, sus zonas de apertura no tienen techo
+  // (100 de 20 000 × 20 000 tardaban 12 s en detectar conflictos). `validarDocumento` solo pide enteros positivos.
+  describe('medidas por encima del máximo del tipo', () => {
+    const conMueble = (mueble: Record<string, unknown>) => ({ ...contenido(0, 0, 0, 4), elementos: [{ id: 'e1', ...mueble }] })
+    const esquinero = (medidas: Record<string, unknown> = {}, medidasExtra: Record<string, unknown> = {}) =>
+      conMueble({ tipo: 'armario-esquinero', medidas: { ancho: 110, fondo: 110, alto: 201, ...medidas }, medidasExtra })
+
+    it('una medida en el máximo del tipo cabe; por encima, no', () => {
+      expect(demasiadoGrande(esquinero({ ancho: 200, fondo: 200, alto: 260 }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({ ancho: 201 }))).toBe('un armario esquinero de 201 cm de ancho; el máximo es 200')
+      expect(demasiadoGrande(esquinero({ fondo: 20_000 }))).toBe('un armario esquinero de 20000 cm de fondo; el máximo es 200')
+      expect(demasiadoGrande(conMueble({ tipo: 'cama', medidas: { ancho: 150, fondo: 200, alto: 71 } }))).toBe('una cama de 71 cm de alto; el máximo es 70')
+    })
+
+    it('una medida extra en el máximo del tipo cabe; por encima, no', () => {
+      expect(demasiadoGrande(esquinero({}, { anchoAla: 70 }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({}, { anchoAla: 71 }))).toBe('un armario esquinero con la medida «anchoAla» (Ancho del ala) de 71 cm; el máximo es 70')
+    })
+
+    it('no mira lo que no cuesta: por debajo del mínimo, un tipo que no está en el catálogo, una medida extra que el tipo no tiene ni lo que no es un número', () => {
+      expect(demasiadoGrande(esquinero({ ancho: 1 }))).toBeUndefined()
+      expect(demasiadoGrande(conMueble({ tipo: 'no-existe', medidas: { ancho: 99_999 } }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({}, { otra: 99_999 }))).toBeUndefined()
+      expect(demasiadoGrande(esquinero({ ancho: '99999' }))).toBeUndefined()
+      expect(demasiadoGrande(conMueble({ tipo: 'armario-esquinero', medidas: 'x', medidasExtra: null }))).toBeUndefined()
+    })
+
+    // El sector que barre una puerta tiene más vértices cuanto más ancha es, y el ancho de un hueco solo lo limita su pared.
+    it('una puerta o una ventana de más de 2000 cm de ancho (el máximo de la web) no cabe; de 2000, sí', () => {
+      const conAbertura = (tipo: string, ancho: number) => ({ ...contenido(0, 0, 0, 4), aberturas: [{ id: 'a1', tipo, ancho }] })
+
+      expect(demasiadoGrande(conAbertura('puerta', 2000))).toBeUndefined()
+      expect(demasiadoGrande(conAbertura('puerta', 2001))).toBe('una puerta de 2001 cm de ancho; el máximo es 2000')
+      expect(demasiadoGrande(conAbertura('ventana', 1_000_000))).toBe('una ventana de 1000000 cm de ancho; el máximo es 2000')
+    })
+  })
+
   it('los topes de cantidad se dicen antes que el largo de un id', () => {
     const muchos = { ...contenido(101, 0, 0, 4), aberturas: [{ id: 'x'.repeat(200) }] }
 
