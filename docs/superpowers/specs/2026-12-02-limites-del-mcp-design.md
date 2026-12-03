@@ -21,7 +21,7 @@ Lo que encontró el reconocimiento del código:
 - La respuesta lleva todos los conflictos (`resumenDeConflictos` en `mcp/src/resumen.ts`): con 200 superpuestos, unos 25 000 (varios MB que acaban en el contexto del agente); con 1 500, 1,4 millones.
 - `recuperar_version_anterior` aplica el tope al diseño actual (`abrirDiseno`) pero no a la copia que recupera (`abiertoDe` no cuenta), y luego detecta sus conflictos.
 - La API limita las escrituras a 120 por minuto por usuario, pero las lecturas (`GET /disenos/{id}`, `/cuentas/yo`) no tienen límite: `leer_diseno` y `detectar_conflictos` no tienen ninguno.
-- El MCP no conoce ninguna identidad estable salvo el propio token (`/cuentas/yo` no devuelve id).
+- ~~El MCP no conoce ninguna identidad estable salvo el propio token (`/cuentas/yo` no devuelve id).~~ **Corregido tras la revisión final:** era falso. `/cuentas/yo` no devuelve un id, pero sí el `correo` de la cuenta, que no cambia; el MCP ya lo pide para comprobar cada token, y sirve de identidad estable para limitar por cuenta (decisión 3).
 
 ## Objetivos
 
@@ -45,14 +45,14 @@ Lo que encontró el reconocimiento del código:
 
 ## Decisiones
 
-1. **Tope de 200 muebles** (`MAXIMO_DE_ELEMENTOS`, decisión de Angel) y, además (decisión de Claude, ver abajo), **50 piezas de estructura, 50 aberturas y 100 vértices de planta**, en todas las vías: abrir (lecturas y ediciones), importar, la copia de `recuperar_version_anterior` y el resultado de cada edición antes de guardarlo. La copia se comprueba **antes** de recuperarla: si se pasa, no se recupera nada y se dice que se haga desde la web. Una edición que dejaría el diseño por encima de un tope no se guarda.
+1. **Tope de 100 muebles** (`MAXIMO_DE_ELEMENTOS`; **cambiado tras la revisión final (decisión de Angel)**: era 200) y, además (decisión de Claude, ver abajo), **50 piezas de estructura, 50 aberturas y 100 vértices de planta**, en todas las vías: abrir (lecturas y ediciones), importar, la copia de `recuperar_version_anterior` y el resultado de cada edición antes de guardarlo. La copia se comprueba **antes** de recuperarla: si se pasa, no se recupera nada y se dice que se haga desde la web. Una edición que dejaría el diseño por encima de un tope no se guarda. Con 100 muebles, lo peor medido tras la revisión final (armarios esquineros amontonados con 50 columnas y 50 puertas encima) es 1,1 s en el PC de desarrollo, por encima de las décimas de segundo del objetivo: las cifras, en el «Resultado» del plan 33.
 2. **Tope de 50 conflictos en cada respuesta**, los errores antes que los avisos y, dentro de cada gravedad, en el orden del núcleo. Si hay más, la respuesta lleva `conflictosSinMostrar` (cuántos quedan fuera); si no, el campo no aparece. Vale para `leer_diseno`, `detectar_conflictos`, las altas y todas las ediciones.
-3. **Límite por token**, en memoria:
-   - como mucho **2 peticiones a la vez**; las siguientes esperan en una cola de hasta **8**, cada una **30 s** como mucho;
-   - como mucho **120 peticiones por minuto** (ventana fija, como las escrituras de la API);
+3. **Límite por cuenta**, en memoria (**cambiado tras la revisión final (decisión de Angel)**: era por token, y una cuenta puede tener 10 tokens, que eran 20 a la vez y 1 200 por minuto; y 60 por minuto en vez de 120):
+   - como mucho **2 peticiones a la vez** por cuenta, sumando todos sus tokens; las siguientes esperan en una cola de hasta **8**, cada una **30 s** como mucho;
+   - como mucho **60 peticiones por minuto** (ventana fija, medida con un reloj monótono);
    - con la cola llena, la espera agotada o el minuto gastado: **429** con `{ mensaje }`, como los demás rechazos, y `Retry-After` con los segundos que faltan. Motivos nuevos en el log: `limite-a-la-vez` y `limite-por-minuto`.
    - Se aplica a todo `POST /mcp` con un token ya aceptado por la API (después de `/cuentas/yo`).
-   - La clave es un resumen SHA-256 del token, solo en memoria y nunca en el log. Una entrada sin peticiones en curso ni en cola y con su ventana vencida se borra: el mapa no crece sin límite.
+   - La clave es el SHA-256 del correo de la cuenta que da `/cuentas/yo` (sin espacios a los lados y en minúsculas), solo en memoria; ni ella ni el correo van al log. Si `/cuentas/yo` responde 200 sin correo, 502 (`api-caida`). Una entrada sin peticiones en curso ni en cola y con su ventana vencida se borra: el mapa no crece sin límite.
 
 ## Decisiones mías (Claude), para revisar
 
@@ -60,6 +60,8 @@ Lo que encontró el reconocimiento del código:
 - La cola en vez de rechazar: con un rechazo directo, las llamadas en paralelo de Claude Code fallarían en un uso normal. Los valores de la cola (8 y 30 s) son míos.
 - El límite va después de comprobar el token: así un token inventado no crea entradas que duren, y un token rechazado sigue dando 401.
 - 50 conflictos: de sobra para que el agente arregle lo que hay; con más, lo útil es saber cuántos quedan.
+- Tras la revisión final, **un tope de 100 caracteres para los ids** de muebles, aberturas y piezas de estructura, en `demasiadoGrande` (vale en todas las vías del tope de muebles): `validarDocumento` no limita su largo y cada conflicto copia los ids de lo que choca; con un id de 900 000 caracteres repetido en los 50 conflictos, `leer_diseno` devolvía 45,9 MB. Por lo mismo, **100 caracteres para el tipo de un mueble**: uno que no está en el catálogo sale también como nombre y, al editarlo, se compara con todo el catálogo para buscar parecidos. Los demás textos que llegan a un conflicto (su mensaje) salen del catálogo, no del documento.
+- Tras la revisión final, **un tope de 2 MB para la respuesta de una herramienta** (`respuestaJson`): por encima no se envía y la herramienta da un error que pide hacerlo desde la web (y avisa de que, si cambiaba el diseño, el cambio puede estar ya guardado). Es la última red, por si queda alguna vía de amplificación.
 
 ## Lo que queda al constructor
 

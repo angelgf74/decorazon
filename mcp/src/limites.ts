@@ -13,7 +13,8 @@ export interface LimitesPorCuenta {
 }
 
 // La cola, y no un rechazo directo, porque Claude Code manda varias llamadas a la vez (6 en la prueba del 2 dic): con
-// estos valores esperan su turno y ninguna falla. 60 por minuto, la mitad de las escrituras que la API admite por usuario.
+// estos valores esperan su turno y ninguna falla. 60 por minuto, decidido tras la revisión del plan 33 (antes, 120: las
+// escrituras que la API admite por usuario).
 export const LIMITES_POR_CUENTA: LimitesPorCuenta = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60 }
 
 export type Turno =
