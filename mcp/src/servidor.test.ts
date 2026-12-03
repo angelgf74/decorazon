@@ -4,7 +4,7 @@ import type { Server, ServerResponse } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { claveDeCuenta, LIMITES_POR_CUENTA, type LimitesPorCuenta, type Turno } from './limites'
-import { apiSimulada as apiDeDecorazon, CUENTA_SIMULADA } from './pruebas/apiSimulada'
+import { apiSimulada as apiDeDecorazon, CUENTA_SIMULADA, disenoSimulado } from './pruebas/apiSimulada'
 import { crearServidorHttp, type Opciones } from './servidor'
 
 // Para provocar un fallo no previsto dentro de la fábrica del McpServer: con la marca puesta, registrar las
@@ -50,7 +50,7 @@ vi.mock('./limites', async (importOriginal) => {
           if (!turno.ok) return turno
           turnos.concedidos++
           return {
-            ok: true,
+            ...turno,
             soltar() {
               turnos.alSoltar?.()
               turno.soltar()
@@ -765,6 +765,53 @@ describe('límite por cuenta', () => {
       expect(otraDeAna.status).toBe(429)
       salir()
       expect((await primera).status).toBe(200)
+    })
+  })
+
+  // Con 100 muebles una llamada puede costar 1,1 s de CPU: además de las peticiones, se cuenta el tiempo de proceso de cada
+  // cuenta. El reloj de la costura avanza 1 en cada lectura, así que cada trabajo medido cuesta 1 ms: con un tope de 1 ms,
+  // una sola llamada que detecte conflictos lo gasta.
+  describe('tiempo de proceso', () => {
+    const OTRO_TOKEN = `dcz_${randomBytes(32).toString('base64url')}`
+    const BERTA = { nombre: 'Berta', correo: 'berta@ejemplo.com', esAdministrador: false }
+    const relojQueAvanza = () => {
+      let ahora = 0
+      return () => ahora++
+    }
+
+    it.each([
+      ['2025', (url: string, disenoId: string) => mcp(url, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'detectar_conflictos', arguments: { disenoId } } })],
+      ['2026-07-28', (url: string, disenoId: string) => mcp2026(url, 'tools/call', { name: 'detectar_conflictos', arguments: { disenoId } }, { 'Mcp-Name': 'detectar_conflictos' })],
+    ])('revisión %s: la cuenta que gasta su tope recibe 429 con Retry-After y el motivo en el log; otra cuenta, no', async (_revision, detectar) => {
+      const diseno = disenoSimulado()
+      const sim = apiDeDecorazon([diseno])
+      sim.cuentasPorToken.set(OTRO_TOKEN, BERTA)
+      const url = await arrancar({ fetchPropio: sim.fetch, limites: limites({ procesoPorMinutoMs: 1 }), relojDeProceso: relojQueAvanza() })
+
+      // La que gasta el tope acaba: lo que está en curso no se corta.
+      const primera = await detectar(url, diseno.id)
+      expect(primera.status).toBe(200)
+      expect((await resultadoDe(primera)).isError).toBeFalsy()
+      const segunda = await mcp(url, TOOLS_LIST)
+
+      expect(segunda.status).toBe(429)
+      const segundos = Number(segunda.headers.get('retry-after'))
+      expect(segundos).toBeGreaterThanOrEqual(1)
+      expect(segundos).toBeLessThanOrEqual(60)
+      expect(await segunda.json()).toEqual({
+        mensaje: `Esta cuenta ha usado demasiado tiempo de proceso en el último minuto: espera ${segundos} s y vuelve a intentarlo.`,
+      })
+      expect((await lineasCon(' 429 ', 1))[0]).toMatch(/^POST \/mcp 429 limite-de-proceso \d+ ms$/)
+      expect((await mcp(url, TOOLS_LIST, { Authorization: `Bearer ${OTRO_TOKEN}` })).status).toBe(200)
+    })
+
+    it('lo que no detecta conflictos ni valida un diseño (tools/list, mi_cuenta) no gasta', async () => {
+      const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, limites: limites({ procesoPorMinutoMs: 1 }), relojDeProceso: relojQueAvanza() })
+
+      for (let i = 0; i < 3; i++) {
+        expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+        expect((await mcp(url, LLAMAR_MI_CUENTA)).status).toBe(200)
+      }
     })
   })
 

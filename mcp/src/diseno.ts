@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { serializarDocumento, validarDocumento, type DocumentoDiseno, type ResultadoEdicion, type TipoEstancia } from '../../web/src/nucleo/index'
 import { ErrorDeHerramienta, exigir, type ClienteDeApi } from './api'
+import { medirProceso } from './proceso'
 
 /** Un diseño leído de la API y validado. `version` es la que se manda en `If-Match` al guardar. */
 export interface DisenoAbierto { id: string; nombre: string; tipoEstancia: TipoEstancia; documento: DocumentoDiseno; version: string }
@@ -110,11 +111,15 @@ export function demasiadoGrande(contenido: unknown): string | undefined {
 export async function abrirDiseno(api: ClienteDeApi, id: string): Promise<DisenoAbierto> {
   exigirIdDeDiseno(id)
   const r = exigir(sinNoEncontrado(await api.GET('/disenos/{id}', { params: { path: { id } } })))
-  const exceso = demasiadoGrande(r.contenido)
-  if (exceso) throw new ErrorDeHerramienta(`Este diseño es demasiado grande para manejarlo desde un agente (${exceso}). Ábrelo en la web.`)
-  const v = validarDocumento(r.contenido)
-  if (!v.valido) throw new ErrorDeHerramienta(GUARDADO_NO_VALIDO)
-  return { id: r.id, nombre: r.nombre, tipoEstancia: v.documento.estancia.tipo, documento: v.documento, version: String(r.version) }
+  // Validar un diseño de 1 MB lleva unos ms: se cobra a la cuenta de la petición (`proceso.ts`).
+  const documento = medirProceso(() => {
+    const exceso = demasiadoGrande(r.contenido)
+    if (exceso) throw new ErrorDeHerramienta(`Este diseño es demasiado grande para manejarlo desde un agente (${exceso}). Ábrelo en la web.`)
+    const v = validarDocumento(r.contenido)
+    if (!v.valido) throw new ErrorDeHerramienta(GUARDADO_NO_VALIDO)
+    return v.documento
+  })
+  return { id: r.id, nombre: r.nombre, tipoEstancia: documento.estancia.tipo, documento, version: String(r.version) }
 }
 
 /**
@@ -170,13 +175,17 @@ async function guardar(api: ClienteDeApi, leido: DisenoAbierto, nombre: string, 
 /** Lee, aplica y guarda con `If-Match`. Null si la versión ya no es la leída (412). */
 async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string }): Promise<DisenoEditado | null> {
   const leido = await abrirDiseno(api, id)
-  // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
-  const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
-  const documento = aplicar(cambio, leido.documento)
-  const exceso = demasiadoGrande(documento)
-  if (exceso) throw new ErrorDeHerramienta(`No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (${exceso}).`)
   const nombre = datos.nombre ?? leido.nombre
-  if (nombre === leido.nombre && mismoContenido(documento, guardadoAntes)) return { ...leido, cambiado: false }
+  // Copiar, aplicar, validar y comparar un diseño de 1 MB pasa de 20 ms: se cobra a la cuenta de la petición (`proceso.ts`).
+  const { documento, sinCambios } = medirProceso(() => {
+    // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
+    const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
+    const aplicado = aplicar(cambio, leido.documento)
+    const exceso = demasiadoGrande(aplicado)
+    if (exceso) throw new ErrorDeHerramienta(`No se ha guardado: el cambio dejaría el diseño demasiado grande para manejarlo desde un agente (${exceso}).`)
+    return { documento: aplicado, sinCambios: nombre === leido.nombre && mismoContenido(aplicado, guardadoAntes) }
+  })
+  if (sinCambios) return { ...leido, cambiado: false }
 
   const r = sinNoEncontrado(await guardar(api, leido, nombre, documento))
   if (r.response.status === 412) return null

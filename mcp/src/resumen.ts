@@ -4,6 +4,7 @@ import {
   type Punto, type TipoConflicto, type TipoEstancia,
 } from '../../web/src/nucleo/index'
 import type { DisenoAbierto } from './diseno'
+import { medirProceso } from './proceso'
 
 /*
  * Lo que ve el agente de un diseño. Lo lee un modelo de lenguaje: campos en español y estables, los números tal cual
@@ -91,7 +92,8 @@ export interface ConflictosResumidos { conflictos: ResumenDeConflicto[]; conflic
  * Como mucho `MAXIMO_DE_CONFLICTOS`: primero los errores y luego los avisos, cada grupo en el orden del núcleo.
  */
 export function resumenDeConflictos(doc: DocumentoDiseno): ConflictosResumidos {
-  const todos = detectarConflictos(doc, catalogoBase).map(({ tipo, gravedad, mensaje, ids }): ResumenDeConflicto => ({ tipo, gravedad, mensaje, ids }))
+  // Es lo que más CPU cuesta: se cobra a la cuenta de la petición (`proceso.ts`).
+  const todos = medirProceso(() => detectarConflictos(doc, catalogoBase)).map(({ tipo, gravedad, mensaje, ids }): ResumenDeConflicto => ({ tipo, gravedad, mensaje, ids }))
   const ordenados = [...todos.filter((c) => c.gravedad === 'error'), ...todos.filter((c) => c.gravedad !== 'error')]
   const sinMostrar = ordenados.length - MAXIMO_DE_CONFLICTOS
   return { conflictos: ordenados.slice(0, MAXIMO_DE_CONFLICTOS), ...(sinMostrar > 0 && { conflictosSinMostrar: sinMostrar }) }

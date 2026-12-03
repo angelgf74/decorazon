@@ -1,4 +1,5 @@
 import { ErrorDeHerramienta } from '../api'
+import { medirProceso } from '../proceso'
 
 /**
  * Lo más que ocupa la respuesta de una herramienta (en bytes de UTF-8): la última red, por si queda alguna vía de
@@ -10,10 +11,16 @@ export const RESPUESTA_MAXIMA_EN_BYTES = 2 * 1_048_576
 const DEMASIADO_GRANDE = 'La respuesta pasa de 2 MB y es demasiado grande para manejarla desde un agente: hazlo desde la web. '
   + 'Si la herramienta cambiaba el diseño, puede que el cambio ya se haya guardado: compruébalo en la web antes de repetirlo.'
 
-/** La respuesta de una herramienta: el dato como texto JSON, que es lo que lee el modelo. Si pasa de 2 MB, un error. */
+/**
+ * La respuesta de una herramienta: el dato como texto JSON, que es lo que lee el modelo. Si pasa de 2 MB, un error.
+ * Escribirla lleva unos ms con 1 o 2 MB: se cobra a la cuenta de la petición (`proceso.ts`).
+ */
 export function respuestaJson(dato: unknown): { content: { type: 'text'; text: string }[] } {
-  const texto = JSON.stringify(dato)
-  if (Buffer.byteLength(texto) > RESPUESTA_MAXIMA_EN_BYTES) throw new ErrorDeHerramienta(DEMASIADO_GRANDE)
+  const texto = medirProceso(() => {
+    const json = JSON.stringify(dato)
+    if (Buffer.byteLength(json) > RESPUESTA_MAXIMA_EN_BYTES) throw new ErrorDeHerramienta(DEMASIADO_GRANDE)
+    return json
+  })
   return { content: [{ type: 'text', text: texto }] }
 }
 

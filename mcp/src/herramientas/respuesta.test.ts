@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeHerramienta } from '../api'
+import { conCuentaDeProceso } from '../proceso'
 import { RESPUESTA_MAXIMA_EN_BYTES, respuestaJson } from './respuesta'
 
 const DEMASIADO_GRANDE = 'La respuesta pasa de 2 MB y es demasiado grande para manejarla desde un agente: hazlo desde la web. '
@@ -32,6 +33,16 @@ describe('respuestaJson', () => {
 
   it('con un byte más, un error de herramienta que dice que se haga desde la web', () => {
     expect(errorDe(() => respuestaJson(textoDe(RESPUESTA_MAXIMA_EN_BYTES + 1))).message).toBe(DEMASIADO_GRANDE)
+  })
+
+  // Escribir el JSON de una respuesta de 1 o 2 MB lleva varios ms: se cobra a la cuenta de la petición.
+  it('cobra a la cuenta de la petición lo que tarda en escribirla', () => {
+    let ahora = 0
+    const cobrado: number[] = []
+
+    conCuentaDeProceso({ reloj: () => (ahora += 3), cobrar: (ms) => cobrado.push(ms) }, () => respuestaJson({ a: 1 }))
+
+    expect(cobrado).toEqual([3])
   })
 
   it('cuenta bytes en UTF-8, no caracteres', () => {

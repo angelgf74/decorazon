@@ -14,6 +14,7 @@ import { crearCliente, ErrorDeHerramienta } from './api'
 import type { Contexto } from './contexto'
 import { registrarTodas } from './herramientas/indice'
 import { claveDeCuenta, crearLimitador, LIMITES_POR_CUENTA, type LimitesPorCuenta } from './limites'
+import { conCuentaDeProceso } from './proceso'
 
 // Los errores de entrada de las herramientas los lee un agente que habla con una persona en español.
 z.config(z.locales.es())
@@ -31,6 +32,8 @@ export interface Opciones {
   topeDeApiMs?: number
   // Lo que puede pedir cada cuenta; por defecto, `LIMITES_POR_CUENTA`.
   limites?: LimitesPorCuenta
+  // El reloj con que se mide el tiempo de proceso (ms, monótono); por defecto, `performance.now()`. Para los tests.
+  relojDeProceso?: () => number
 }
 
 /** Lo que dice la API del token: si vale, con el correo de su cuenta (la clave del límite); nunca va al log. */
@@ -39,7 +42,7 @@ type Comprobacion = { estado: 'valido'; correo: string } | { estado: 'rechazado'
 /** Por qué se ha rechazado una petición a /mcp, para su línea del log: una palabra fija, nunca nada de la petición. */
 type Motivo =
   | 'metodo' | 'host' | 'origin' | 'sin-token' | 'token-mal-formado' | 'token-rechazado' | 'api-caida' | 'lote'
-  | 'limite-a-la-vez' | 'limite-por-minuto'
+  | 'limite-a-la-vez' | 'limite-por-minuto' | 'limite-de-proceso'
 
 // Lo que se sabe de una petición a /mcp para su línea del log. Nunca cabeceras ni cuerpos.
 interface Registro {
@@ -59,6 +62,8 @@ const SIN_LOTES = 'El servidor no admite lotes: manda las llamadas de una en una
 const DEMASIADAS_A_LA_VEZ = 'Hay demasiadas peticiones a la vez con esta cuenta: espera a que terminen y vuelve a intentarlo.'
 const demasiadasPorMinuto = (segundos: number) =>
   `Has hecho demasiadas peticiones con esta cuenta en el último minuto: espera ${segundos} s y vuelve a intentarlo.`
+const demasiadoProceso = (segundos: number) =>
+  `Esta cuenta ha usado demasiado tiempo de proceso en el último minuto: espera ${segundos} s y vuelve a intentarlo.`
 
 function responderJson(res: http.ServerResponse, estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}): void {
   res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8', ...cabeceras })
@@ -244,6 +249,7 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
   const validarHost = hostHeaderValidation(opciones.hosts)
   const origenes = new Set((opciones.origenes ?? []).map(normalizarOrigen).filter((origen) => origen !== ''))
   const limitador = crearLimitador(opciones.limites ?? LIMITES_POR_CUENTA)
+  const relojDeProceso = opciones.relojDeProceso ?? (() => performance.now())
 
   async function comprobarToken(token: string): Promise<Comprobacion> {
     try {
@@ -320,8 +326,12 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
     // Es por cuenta (los tokens de una cuenta lo comparten); la clave es el resumen del correo, y ni él ni el correo van al log.
     const turno = await limitador.pedirTurno(claveDeCuenta(comprobacion.correo))
     if (!turno.ok) {
-      const mensaje = turno.motivo === 'limite-por-minuto' ? demasiadasPorMinuto(turno.reintentarEnS) : DEMASIADAS_A_LA_VEZ
-      return rechazar(turno.motivo, 429, mensaje, { 'Retry-After': String(turno.reintentarEnS) })
+      const mensajes = {
+        'limite-a-la-vez': DEMASIADAS_A_LA_VEZ,
+        'limite-por-minuto': demasiadasPorMinuto(turno.reintentarEnS),
+        'limite-de-proceso': demasiadoProceso(turno.reintentarEnS),
+      }
+      return rechazar(turno.motivo, 429, mensajes[turno.motivo], { 'Retry-After': String(turno.reintentarEnS) })
     }
     // El manejador de Node del SDK termina cuando ha escrito la respuesta entera (o el cliente se ha ido y la herramienta
     // ha acabado): el turno se suelta entonces, y también si lanza.
@@ -334,7 +344,9 @@ export function crearServidorHttp(opciones: Opciones): http.Server {
         { fetch: (peticion, extra) => despacharSinFallos(peticion, extra, registro) },
         { onerror: avisarDeError },
       )
-      await manejador(Object.assign(req, { auth }), res)
+      // Lo que las herramientas midan con `medirProceso` (detectar conflictos, validar…) se le cobra a la cuenta en el momento.
+      const cuenta = { reloj: relojDeProceso, cobrar: (ms: number) => turno.gastar(ms) }
+      await conCuentaDeProceso(cuenta, () => manejador(Object.assign(req, { auth }), res))
     } finally {
       turno.soltar()
     }

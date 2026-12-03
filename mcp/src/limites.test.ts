@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { claveDeCuenta, crearLimitador, LIMITES_POR_CUENTA, type LimitesPorCuenta, type Turno } from './limites'
 
-const LIMITES: LimitesPorCuenta = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60 }
+const LIMITES: LimitesPorCuenta = { aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60, procesoPorMinutoMs: 15_000 }
 
 // El reloj de la ventana de un minuto va aparte de los temporizadores de la espera en cola: cada test mueve el que necesita.
 let ahora = 0
@@ -42,8 +42,84 @@ async function conTurno(promesa: Promise<Turno>): Promise<Extract<Turno, { ok: t
 }
 
 describe('LIMITES_POR_CUENTA', () => {
-  it('son 2 a la vez, 8 en cola, 30 s de espera y 60 por minuto', () => {
-    expect(LIMITES_POR_CUENTA).toEqual({ aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60 })
+  it('son 2 a la vez, 8 en cola, 30 s de espera, 60 por minuto y 15 s de proceso por minuto', () => {
+    expect(LIMITES_POR_CUENTA).toEqual({ aLaVez: 2, enCola: 8, esperaMaximaMs: 30_000, porMinuto: 60, procesoPorMinutoMs: 15_000 })
+  })
+})
+
+// Con 100 muebles una llamada puede costar 1,1 s de CPU: 60 por minuto no bastan para que una cuenta no ocupe el proceso entero.
+describe('tiempo de proceso', () => {
+  it('gastar hasta el tope da limite-de-proceso con los segundos que faltan; al vencer la ventana vuelve a haber turno', async () => {
+    const { pedirTurno } = limitador({ procesoPorMinutoMs: 1_000 })
+    const turno = await conTurno(pedirTurno('a'))
+    turno.gastar(600)
+    turno.gastar(399)
+    turno.soltar()
+    // Con 999 ms gastados aún hay turno.
+    const otro = await conTurno(pedirTurno('a'))
+    otro.gastar(1)
+    otro.soltar()
+
+    ahora += 20_400
+    expect(await pedirTurno('a')).toEqual({ ok: false, motivo: 'limite-de-proceso', reintentarEnS: 40 })
+
+    ahora += 39_600
+    await conTurno(pedirTurno('a'))
+  })
+
+  it('lo gastado cuenta en cuanto se apunta, sin esperar a soltar el turno, y una petición en curso puede pasarse del tope', async () => {
+    const { pedirTurno } = limitador({ procesoPorMinutoMs: 1_000 })
+    const enCurso = await conTurno(pedirTurno('a'))
+
+    enCurso.gastar(5_000)
+
+    expect(await pedirTurno('a')).toMatchObject({ ok: false, motivo: 'limite-de-proceso' })
+    enCurso.soltar()
+  })
+
+  it('las peticiones en cola reciben el rechazo al llegarles el turno si el tope se gastó mientras esperaban', async () => {
+    const { pedirTurno } = limitador({ aLaVez: 1, procesoPorMinutoMs: 1_000 })
+    const primera = await conTurno(pedirTurno('a'))
+    const enCola = [seguir(pedirTurno('a')), seguir(pedirTurno('a'))]
+    await vaciar()
+
+    primera.gastar(1_000)
+    ahora += 10_000
+    primera.soltar()
+    await vaciar()
+
+    expect(enCola.map((seguida) => seguida.turno)).toEqual([
+      { ok: false, motivo: 'limite-de-proceso', reintentarEnS: 50 },
+      { ok: false, motivo: 'limite-de-proceso', reintentarEnS: 50 },
+    ])
+    expect(vi.getTimerCount()).toBe(0)
+    // Nadie se ha quedado con el turno: al vencer la ventana, hay.
+    ahora += 50_000
+    await conTurno(pedirTurno('a'))
+  })
+
+  it('si al pasar el turno la ventana ya ha vencido, lo gastado no cuenta y la de la cola lo recibe', async () => {
+    const { pedirTurno } = limitador({ aLaVez: 1, procesoPorMinutoMs: 1_000 })
+    const primera = await conTurno(pedirTurno('a'))
+    const enCola = seguir(pedirTurno('a'))
+    await vaciar()
+
+    primera.gastar(1_000)
+    ahora += 60_000
+    primera.soltar()
+    await vaciar()
+
+    expect(enCola.turno).toMatchObject({ ok: true })
+  })
+
+  it('el tope es por cuenta', async () => {
+    const { pedirTurno } = limitador({ procesoPorMinutoMs: 1_000 })
+    const deA = await conTurno(pedirTurno('a'))
+    deA.gastar(1_000)
+    deA.soltar()
+
+    expect(await pedirTurno('a')).toMatchObject({ ok: false, motivo: 'limite-de-proceso' })
+    await conTurno(pedirTurno('b'))
   })
 })
 

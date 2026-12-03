@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { anadirAbertura, anadirElemento, catalogoBase, documentoNuevo, elementoNuevo, moverElemento, type DocumentoDiseno } from '../../web/src/nucleo/index'
 import { crearCliente, ErrorDeHerramienta } from './api'
 import { abrirDiseno, demasiadoGrande, editar, type Cambio } from './diseno'
+import { conCuentaDeProceso } from './proceso'
 import { apiSimulada, disenoSimulado, mensaje } from './pruebas/apiSimulada'
 
 const TOKEN = `dcz_${'A'.repeat(43)}`
@@ -137,6 +138,33 @@ describe('demasiadoGrande', () => {
     expect(demasiadoGrande([1, 2])).toBeUndefined()
     expect(demasiadoGrande({ elementos: 'x', estancia: 5 })).toBeUndefined()
     expect(demasiadoGrande({ estancia: { planta: 'x' } })).toBeUndefined()
+  })
+})
+
+// Validar y copiar un diseño de 1 MB pasa de 10 ms (aplicar un cambio, unos 25): también se cobra a la cuenta de la petición.
+describe('tiempo de proceso', () => {
+  function cuenta() {
+    let ahora = 0
+    const cobrado: number[] = []
+    return { cobrado, reloj: () => (ahora += 10), cobrar: (ms: number) => cobrado.push(ms) }
+  }
+
+  it('abrirDiseno cobra la validación del diseño leído', async () => {
+    const { api, id } = preparar()
+    const c = cuenta()
+
+    await conCuentaDeProceso(c, () => abrirDiseno(api, id))
+
+    expect(c.cobrado).toEqual([10])
+  })
+
+  it('editar cobra la validación del leído y el trabajo de aplicar el cambio, comprobarlo y compararlo', async () => {
+    const { api, id } = preparar()
+    const c = cuenta()
+
+    await conCuentaDeProceso(c, () => editar(api, id, subirTecho))
+
+    expect(c.cobrado).toEqual([10, 10])
   })
 })
 

@@ -8,6 +8,7 @@ import type { components } from '../../../web/src/api/esquema'
 import { ErrorDeHerramienta, exigir } from '../api'
 import type { Contexto } from '../contexto'
 import { abrirDiseno, demasiadoGrande, editar, exigirIdDeDiseno, sinNoEncontrado, type DisenoAbierto } from '../diseno'
+import { medirProceso } from '../proceso'
 import { CONFLICTOS_CON_TOPE, resumenDeDiseno } from '../resumen'
 import { respuestaDeTexto, respuestaJson } from './respuesta'
 import { sinCerteza } from './sinCerteza'
@@ -40,15 +41,18 @@ const tipoEstancia = z.enum(TIPOS_ESTANCIA)
 /** Lo que dicen sobre medidas las herramientas que dan o piden un documento entero. */
 const CONVENCIONES = 'Medidas en cm; x a la derecha, y hacia abajo; giros en grados: las mismas convenciones que leer_diseno.'
 
-/** Un diseño de la API, con su contenido validado. */
+/** Un diseño de la API, con su contenido validado (validar y copiar 1 MB cuesta unos ms: se cobra a la cuenta, `proceso.ts`). */
 function abiertoDe(r: DisenoDeLaApi): DisenoAbierto {
-  const v = validarDocumento(r.contenido)
-  if (!v.valido) throw new ErrorDeHerramienta('El diseño guardado no tiene un formato válido y no se puede leer desde aquí.')
-  return { id: r.id, nombre: r.nombre, tipoEstancia: v.documento.estancia.tipo, documento: v.documento, version: String(r.version) }
+  const documento = medirProceso(() => {
+    const v = validarDocumento(r.contenido)
+    if (!v.valido) throw new ErrorDeHerramienta('El diseño guardado no tiene un formato válido y no se puede leer desde aquí.')
+    return v.documento
+  })
+  return { id: r.id, nombre: r.nombre, tipoEstancia: documento.estancia.tipo, documento, version: String(r.version) }
 }
 
 /** El contenido tal como viaja: el JSON de `serializarDocumento`, con los números redondeados, igual que manda la web. */
-const contenidoParaEnviar = (doc: DocumentoDiseno) => JSON.parse(serializarDocumento(doc)) as Record<string, never>
+const contenidoParaEnviar = (doc: DocumentoDiseno) => medirProceso(() => JSON.parse(serializarDocumento(doc)) as Record<string, never>)
 
 /**
  * El alta lleva un id propio: la API la hace idempotente con él (repetirla devuelve el diseño ya creado, sin tocarlo), así que
@@ -250,7 +254,7 @@ export function registrarDisenos(servidor: McpServer, contexto: Contexto): void 
       }),
       annotations: { destructiveHint: false, openWorldHint: false },
     },
-    async (e) => crearEnLaApi(contexto, e.nombre, documentoImportado(e.documento)),
+    async (e) => crearEnLaApi(contexto, e.nombre, medirProceso(() => documentoImportado(e.documento))),
   )
 
   servidor.registerTool(
