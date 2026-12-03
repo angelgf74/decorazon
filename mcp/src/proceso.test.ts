@@ -65,6 +65,36 @@ describe('medirProceso', () => {
     expect(c.cobrado).toHaveLength(1)
   })
 
+  it('si el reloj lanza al empezar, la medida no se queda desactivada para lo que venga después', () => {
+    let fallar = true
+    let ahora = 0
+    const cobrado: number[] = []
+    const c: CuentaDeProceso = {
+      reloj: () => {
+        if (fallar) {
+          fallar = false
+          throw new Error('reloj')
+        }
+        return (ahora += 10)
+      },
+      cobrar: (ms) => cobrado.push(ms),
+    }
+
+    expect(() => conCuentaDeProceso(c, () => medirProceso(() => 1))).toThrow('reloj')
+    conCuentaDeProceso(c, () => medirProceso(() => undefined))
+
+    expect(cobrado).toEqual([10])
+  })
+
+  it('no admite un trabajo que devuelva una promesa: solo mediría su parte síncrona', () => {
+    // Solo se comprueba el tipo (`npm run tipos`): las funciones no se llaman.
+    // @ts-expect-error Un trabajo asíncrono no se mide.
+    const asincrono = () => medirProceso(async () => 1)
+    // @ts-expect-error Tampoco uno que devuelva una promesa.
+    const promesa = () => medirProceso(() => Promise.resolve(1))
+    expect([asincrono, promesa]).toHaveLength(2)
+  })
+
   it('si el trabajo lanza, también se cobra', () => {
     const c = cuenta()
 

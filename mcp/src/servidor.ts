@@ -14,7 +14,7 @@ import { crearCliente, ErrorDeHerramienta } from './api'
 import type { Contexto } from './contexto'
 import { registrarTodas } from './herramientas/indice'
 import { claveDeCuenta, crearLimitador, LIMITES_POR_CUENTA, type LimitesPorCuenta } from './limites'
-import { conCuentaDeProceso } from './proceso'
+import { conCuentaDeProceso, medirProceso } from './proceso'
 
 // Los errores de entrada de las herramientas los lee un agente que habla con una persona en español.
 z.config(z.locales.es())
@@ -177,9 +177,20 @@ function rechazarSuscripcion(cuerpo: unknown, revision2025: boolean): Response {
   )
 }
 
+/**
+ * El cuerpo de la petición como JSON, o undefined si no lo es. Se lee el texto (esperar no cuesta) y se mide el
+ * `JSON.parse`, que con 1,9 MB (un `importar_diseno` grande) son 13 ms: se llama desde `despachar`, ya dentro de
+ * `conCuentaDeProceso`, así que se cobra a la cuenta de la petición.
+ */
 async function leerJson(peticion: Request): Promise<unknown> {
+  let texto: string
   try {
-    return await peticion.clone().json()
+    texto = await peticion.clone().text()
+  } catch {
+    return undefined
+  }
+  try {
+    return medirProceso((): unknown => JSON.parse(texto))
   } catch {
     return undefined
   }

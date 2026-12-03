@@ -33,9 +33,11 @@ vi.mock('@modelcontextprotocol/node', async (importOriginal) => {
   }
 })
 
-// El limitador de verdad, con avisos para los tests: cuántas veces se ha pedido turno, cuántas se ha dado y cada vez
-// que se suelta uno.
-const turnos = vi.hoisted(() => ({ pedidos: 0, concedidos: 0, alSoltar: undefined as (() => void) | undefined }))
+// El limitador de verdad, con avisos para los tests: cuántas veces se ha pedido turno, cuántas se ha dado, cada vez
+// que se suelta uno y lo que se le cobra a cada clave.
+const turnos = vi.hoisted(() => ({
+  pedidos: 0, concedidos: 0, alSoltar: undefined as (() => void) | undefined, gastos: [] as { clave: string; ms: number }[],
+}))
 vi.mock('./limites', async (importOriginal) => {
   const real = await importOriginal<typeof import('./limites')>()
   return {
@@ -54,6 +56,10 @@ vi.mock('./limites', async (importOriginal) => {
             soltar() {
               turnos.alSoltar?.()
               turno.soltar()
+            },
+            gastar(ms) {
+              turnos.gastos.push({ clave, ms })
+              turno.gastar(ms)
             },
           }
         },
@@ -102,6 +108,7 @@ afterEach(async () => {
   turnos.pedidos = 0
   turnos.concedidos = 0
   turnos.alSoltar = undefined
+  turnos.gastos = []
   vi.restoreAllMocks()
   await Promise.all(servidores.splice(0).map(async (servidor) => {
     servidor.closeAllConnections()
@@ -805,13 +812,46 @@ describe('límite por cuenta', () => {
       expect((await mcp(url, TOOLS_LIST, { Authorization: `Bearer ${OTRO_TOKEN}` })).status).toBe(200)
     })
 
-    it('lo que no detecta conflictos ni valida un diseño (tools/list, mi_cuenta) no gasta', async () => {
-      const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, limites: limites({ procesoPorMinutoMs: 1 }), relojDeProceso: relojQueAvanza() })
+    // Leer el JSON del cuerpo (1,9 MB en un importar_diseno grande: 13 ms) también es trabajo síncrono de la petición.
+    it('tools/list y mi_cuenta solo gastan la lectura del cuerpo de la petición', async () => {
+      const url = await arrancar({ fetchPropio: apiSimulada(cuentaValida).fetchPropio, relojDeProceso: relojQueAvanza() })
 
-      for (let i = 0; i < 3; i++) {
-        expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
-        expect((await mcp(url, LLAMAR_MI_CUENTA)).status).toBe(200)
+      expect((await mcp(url, TOOLS_LIST)).status).toBe(200)
+      expect((await mcp(url, LLAMAR_MI_CUENTA)).status).toBe(200)
+
+      expect(turnos.gastos.map((gasto) => gasto.ms)).toEqual([1, 1])
+    })
+
+    it('dos cuentas que detectan conflictos a la vez: a cada una se le cobra solo lo suyo', async () => {
+      const diseno = disenoSimulado()
+      const sim = apiDeDecorazon([diseno])
+      sim.cuentasPorToken.set(OTRO_TOKEN, BERTA)
+      // Las dos lecturas del diseño esperan a que lleguen las dos: así las dos peticiones trabajan a la vez dentro del SDK.
+      const lasDos = aplazada()
+      let dentro = 0
+      const retener = async () => {
+        if (++dentro === 2) lasDos.resolver()
+        await lasDos.promesa
+        return Response.json(diseno)
       }
+      sim.forzar('GET', '/disenos/{id}', retener)
+      sim.forzar('GET', '/disenos/{id}', retener)
+      const url = await arrancar({ fetchPropio: sim.fetch, relojDeProceso: relojQueAvanza() })
+      const detectar = (cabeceras: Record<string, string> = {}) =>
+        mcp(url, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'detectar_conflictos', arguments: { disenoId: diseno.id } } }, cabeceras)
+
+      const respuestas = await Promise.all([detectar(), detectar({ Authorization: `Bearer ${OTRO_TOKEN}` })])
+
+      for (const respuesta of respuestas) {
+        expect(respuesta.status).toBe(200)
+        expect((await resultadoDe(respuesta)).isError).toBeFalsy()
+      }
+      // A cada una, lo suyo: leer el cuerpo, validar el diseño leído, detectar conflictos y escribir la respuesta.
+      const de = (correo: string) => turnos.gastos.filter((gasto) => gasto.clave === claveDeCuenta(correo)).map((gasto) => gasto.ms)
+      expect(de(CUENTA_SIMULADA.correo)).toEqual([1, 1, 1, 1])
+      expect(de(BERTA.correo)).toEqual([1, 1, 1, 1])
+      // Sin imprimir las claves si falla: son resúmenes de correos.
+      expect(turnos.gastos.length).toBe(8)
     })
   })
 

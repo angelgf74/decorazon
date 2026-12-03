@@ -35,7 +35,7 @@ describe('respuestaJson', () => {
     expect(errorDe(() => respuestaJson(textoDe(RESPUESTA_MAXIMA_EN_BYTES + 1))).message).toBe(DEMASIADO_GRANDE)
   })
 
-  // Escribir el JSON de una respuesta de 1 o 2 MB lleva varios ms: se cobra a la cuenta de la petición.
+  // Escribir el JSON de una respuesta de 1,9 MB son 10 ms: se cobra a la cuenta de la petición.
   it('cobra a la cuenta de la petición lo que tarda en escribirla', () => {
     let ahora = 0
     const cobrado: number[] = []

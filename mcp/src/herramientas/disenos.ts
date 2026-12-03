@@ -44,7 +44,7 @@ const tipoEstancia = z.enum(TIPOS_ESTANCIA)
 /** Lo que dicen sobre medidas las herramientas que dan o piden un documento entero. */
 const CONVENCIONES = 'Medidas en cm; x a la derecha, y hacia abajo; giros en grados: las mismas convenciones que leer_diseno.'
 
-/** Un diseño de la API, con su contenido validado (validar y copiar 1 MB cuesta unos ms: se cobra a la cuenta, `proceso.ts`). */
+/** Un diseño de la API, con su contenido validado (validar 0,8 MB son 5 ms: se cobra a la cuenta, `proceso.ts`). */
 function abiertoDe(r: DisenoDeLaApi): DisenoAbierto {
   const documento = medirProceso(() => {
     const v = validarDocumento(r.contenido)

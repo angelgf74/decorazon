@@ -178,7 +178,8 @@ describe('demasiadoGrande', () => {
   })
 })
 
-// Validar y copiar un diseño de 1 MB pasa de 10 ms (aplicar un cambio, unos 25): también se cobra a la cuenta de la petición.
+// Medido con un diseño de 0,8 MB: validar el leído, 5 ms; copiarlo, 13; aplicar y validar un cambio, 20. También se cobra a la
+// cuenta de la petición.
 describe('tiempo de proceso', () => {
   function cuenta() {
     let ahora = 0

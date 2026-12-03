@@ -43,6 +43,8 @@ export function claveDeCuenta(correo: string): string {
 interface EnCola {
   // Le da el turno que suelta otra petición: quita su temporizador y resuelve su espera.
   recibir(turno: Turno): void
+  // El `inicioDeVentana` de la ventana en que se contó al llegar.
+  contadaEn: number
 }
 
 interface Entrada {
@@ -93,12 +95,15 @@ export function crearLimitador(
 
   // El turno pasa directamente al primero de la cola, sin bajar `enCurso`: así una petición que llega justo después
   // no se cuela. Pero si la cuenta ha gastado su tiempo de proceso mientras esperaba, la de la cola recibe el rechazo y
-  // el turno pasa a la siguiente: si no, las 8 de la cola trabajarían con el tope ya gastado.
+  // el turno pasa a la siguiente: si no, las 8 de la cola trabajarían con el tope ya gastado. La que recibe el turno en
+  // una ventana que no es la suya (se contó en la que venció mientras esperaba) se cuenta en esta, en la que trabaja: si
+  // no, en cada cambio de ventana hasta `enCola` peticiones trabajarían sin contar en ninguna.
   function pasarTurno(entrada: Entrada): void {
     for (let siguiente = entrada.cola.shift(); siguiente; siguiente = entrada.cola.shift()) {
       const momento = ahora()
       renovar(entrada, momento)
       if (!procesoAgotado(entrada)) {
+        if (siguiente.contadaEn !== entrada.inicioDeVentana) entrada.enVentana++
         siguiente.recibir(turnoDe(entrada))
         return
       }
@@ -108,7 +113,8 @@ export function crearLimitador(
   }
 
   // `soltar` solo cuenta la primera vez que se llama. Lo que se gasta se apunta en el momento: una petición que ya
-  // trabaja no se corta aunque pase del tope, pero las que vengan detrás lo encuentran gastado.
+  // trabaja no se corta aunque pase del tope, pero las que vengan detrás lo encuentran gastado. Si al gastar ha vencido
+  // la ventana, lo gastado abre la nueva; la petición en curso no se vuelve a contar en ella (ya contó al llegar).
   function turnoDe(entrada: Entrada): Turno {
     let soltado = false
     return {
@@ -133,6 +139,7 @@ export function crearLimitador(
           clearTimeout(temporizador)
           resolver(turno)
         },
+        contadaEn: entrada.inicioDeVentana,
       }
       // Si no le llega el turno a tiempo, sale de la cola: así no ocupa sitio ni recibe luego un turno que nadie soltaría.
       const temporizador = setTimeout(() => {

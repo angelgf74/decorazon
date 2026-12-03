@@ -7,7 +7,7 @@ import {
 } from '../../../web/src/nucleo/index'
 import { ErrorDeHerramienta } from '../api'
 import type { Contexto } from '../contexto'
-import { editar, type DisenoEditado } from '../diseno'
+import { ANCHO_MAXIMO_DE_ABERTURA, editar, type DisenoEditado } from '../diseno'
 import { CONFLICTOS_CON_TOPE, resumenDeConflictos, resumenDeParedes } from '../resumen'
 import { respuestaJson } from './respuesta'
 
@@ -37,7 +37,7 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Un color se escribe #rrggbb
 const pared = entero(0, 1000).describe('Número de pared, desde 0 (leer_diseno).')
 const camposDeAbertura = {
   posicion: entero(0, 2000).optional().describe('Cm desde el extremo `desde` de la pared hasta el borde más cercano del hueco. Al añadir, sin ella el hueco queda centrado.'),
-  ancho: entero(10, 2000).optional().describe('Cm. De serie 82 en una puerta y 120 en una ventana.'),
+  ancho: entero(10, ANCHO_MAXIMO_DE_ABERTURA).optional().describe('Cm. De serie 82 en una puerta y 120 en una ventana.'),
   alto: entero(10, 400).optional().describe('Cm. De serie 203 en una puerta (o el alto de la estancia, si es menor) y 120 en una ventana. No puede pasar del techo.'),
   hoja: z.enum(['abatible', 'corredera']).optional().describe('Solo puertas.'),
   bisagra: z.enum(['izquierda', 'derecha']).optional().describe('Solo puertas: el lado de las bisagras visto desde el lado hacia el que abre.'),

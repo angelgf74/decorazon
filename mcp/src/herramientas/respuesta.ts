@@ -13,7 +13,7 @@ const DEMASIADO_GRANDE = 'La respuesta pasa de 2 MB y es demasiado grande para m
 
 /**
  * La respuesta de una herramienta: el dato como texto JSON, que es lo que lee el modelo. Si pasa de 2 MB, un error.
- * Escribirla lleva unos ms con 1 o 2 MB: se cobra a la cuenta de la petición (`proceso.ts`).
+ * Escribirla se cobra a la cuenta de la petición (`proceso.ts`): medido, 10 ms con 1,9 MB.
  */
 export function respuestaJson(dato: unknown): { content: { type: 'text'; text: string }[] } {
   const texto = medirProceso(() => {

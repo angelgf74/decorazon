@@ -23,15 +23,19 @@ export function conCuentaDeProceso<T>(cuenta: CuentaDeProceso, trabajo: () => T)
 // Un trabajo medido dentro de otro ya lo cuenta el de fuera. Basta con una marca: lo síncrono no se intercala.
 let midiendo = false
 
+/** Lo que puede devolver un trabajo medido: cualquier cosa menos una promesa, de la que solo se mediría la parte síncrona. */
+type Sincrono<T> = T extends PromiseLike<unknown> ? never : T
+
 /**
  * Hace un trabajo síncrono y cobra lo que ha tardado a la cuenta de la petición en curso, en cuanto acaba (también si
  * lanza). Fuera de una petición (los tests que llaman directamente) solo lo hace.
  */
-export function medirProceso<T>(trabajo: () => T): T {
+export function medirProceso<T>(trabajo: () => Sincrono<T>): T {
   const cuenta = cuentaEnCurso.getStore()
   if (cuenta === undefined || midiendo) return trabajo()
-  midiendo = true
+  // El reloj se lee antes de poner la marca: si lanzara, la marca no se quedaría puesta y la medida seguiría viva.
   const inicio = cuenta.reloj()
+  midiendo = true
   try {
     return trabajo()
   } finally {

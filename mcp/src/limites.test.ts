@@ -272,6 +272,26 @@ describe('por minuto', () => {
 
     expect(await pedirTurno('a')).toMatchObject({ ok: false, motivo: 'limite-por-minuto' })
   })
+
+  // Si no, en el cambio de ventana las de la cola trabajarían sin contar en ninguna: `porMinuto` se aflojaría en hasta `enCola`.
+  it('la petición de la cola que recibe el turno en otra ventana se cuenta en esa ventana', async () => {
+    const { pedirTurno } = limitador({ aLaVez: 1, porMinuto: 2 })
+    const primera = await conTurno(pedirTurno('a'))
+    const enCola = seguir(pedirTurno('a'))
+    await vaciar()
+
+    ahora += 60_000
+    primera.soltar()
+    await vaciar()
+
+    expect(enCola.turno).toMatchObject({ ok: true })
+    // En la ventana nueva ya cuenta una: cabe otra más (a la cola) y la tercera da limite-por-minuto.
+    const segunda = seguir(pedirTurno('a'))
+    const tercera = seguir(pedirTurno('a'))
+    await vaciar()
+    expect(segunda.turno).toBeUndefined()
+    expect(tercera.turno).toEqual({ ok: false, motivo: 'limite-por-minuto', reintentarEnS: 60 })
+  })
 })
 
 describe('claves', () => {

@@ -88,8 +88,9 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
  * El primer mueble de un tipo del catálogo con una medida o una medida extra por encima del máximo de su tipo (los rangos
  * de `tipos.ts`), dicho para el agente. `validarDocumento` solo pide enteros positivos, e importar o un `PUT` con el token
  * aceptan cualquiera; el armario esquinero pone una hoja cada 60 cm de frente, así que sus zonas de apertura no tendrían
- * techo. Por debajo del mínimo no cuesta; un tipo que no está en el catálogo no entra en la detección, y lo que no es un
- * número lo dice la validación de después.
+ * techo. Las medidas extra el núcleo ya las recorta a su rango antes de usarlas (`valorMedidaExtra`): su tope no acota
+ * ningún bucle, se mira por coherencia con las herramientas, que tampoco las admiten. Por debajo del mínimo no cuesta;
+ * un tipo que no está en el catálogo no entra en la detección, y lo que no es un número lo dice la validación de después.
  */
 function medidaPorEncima(elementos: unknown): string | undefined {
   if (!Array.isArray(elementos)) return undefined
@@ -160,7 +161,7 @@ export function demasiadoGrande(contenido: unknown): string | undefined {
 export async function abrirDiseno(api: ClienteDeApi, id: string): Promise<DisenoAbierto> {
   exigirIdDeDiseno(id)
   const r = exigir(sinNoEncontrado(await api.GET('/disenos/{id}', { params: { path: { id } } })))
-  // Validar un diseño de 1 MB lleva unos ms: se cobra a la cuenta de la petición (`proceso.ts`).
+  // Validar el diseño leído (5 ms con 0,8 MB) se cobra a la cuenta de la petición (`proceso.ts`).
   const documento = medirProceso(() => {
     const exceso = demasiadoGrande(r.contenido)
     if (exceso) throw new ErrorDeHerramienta(`Este diseño es demasiado grande para manejarlo desde un agente (${exceso}). Ábrelo en la web.`)
@@ -225,7 +226,8 @@ async function guardar(api: ClienteDeApi, leido: DisenoAbierto, nombre: string, 
 async function leerCambiarYGuardar(api: ClienteDeApi, id: string, cambio: Cambio, datos: { nombre?: string }): Promise<DisenoEditado | null> {
   const leido = await abrirDiseno(api, id)
   const nombre = datos.nombre ?? leido.nombre
-  // Copiar, aplicar, validar y comparar un diseño de 1 MB pasa de 20 ms: se cobra a la cuenta de la petición (`proceso.ts`).
+  // Copiar, aplicar, validar y comparar se cobra a la cuenta de la petición (`proceso.ts`): medido con un diseño de 0,8 MB,
+  // copiarlo son 13 ms, aplicar y validar el cambio 20 y comparar 5.
   const { documento, sinCambios } = medirProceso(() => {
     // Lo guardado, antes de aplicar nada: un cambio que mute su entrada no puede falsear la comparación.
     const guardadoAntes: unknown = JSON.parse(serializarDocumento(leido.documento))
