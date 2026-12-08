@@ -554,7 +554,7 @@ export const textos = {
     correo: 'Enviamos correos con Brevo solo para los enlaces de confirmar tu cuenta y de elegir otra contraseña.',
     sugerenciasTitulo: 'Sugerencias',
     sugerencias:
-      'Si nos envías una sugerencia, su texto, de qué va y tu correo (el de tu cuenta o el que escribas) llegan a nuestro buzón de sugerencias, también en angelgf.com.es, solo para leerla y responderte. Decorazon no la guarda.',
+      'Si nos envías una sugerencia, su texto, de qué va y tu correo (el de tu cuenta o el que escribas) llegan a nuestro buzón de sugerencias, también en angelgf.com.es, solo para leerla y responderte. Decorazon no la guarda; el buzón la borra a los 12 meses, o antes si nos pides que la borremos.',
     tokensTitulo: 'Tokens de acceso',
     tokens: 'De cada token de acceso que generes guardamos su nombre y sus fechas (creación, caducidad y último uso), no su valor; se borran al revocarlo, al cambiar o restablecer tu contraseña o al borrar tu cuenta. Si conectas un agente al servidor MCP de Decorazon, este recibe el token y tus diseños solo para hacer lo que el agente pide: no guarda ni el token ni tus diseños, y en su registro no apunta ni uno ni otros.',
     anonimoTitulo: 'Sin cuenta',
