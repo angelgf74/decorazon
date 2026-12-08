@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest'
 import Privacidad from './Privacidad'
 
 describe('Privacidad', () => {
-  it('explica a dónde va una sugerencia y que Decorazon no la guarda', () => {
+  it('explica a dónde va una sugerencia, que Decorazon no la guarda y cuánto la guarda el buzón', () => {
     render(<Privacidad />, { wrapper: MemoryRouter })
 
     expect(screen.getByRole('heading', { level: 2, name: 'Sugerencias' })).toBeInTheDocument()
     expect(screen.getByText(/buzón de sugerencias/)).toHaveTextContent('Decorazon no la guarda')
+    expect(screen.getByText(/buzón de sugerencias/)).toHaveTextContent('12 meses, o antes si nos pides que la borremos')
   })
 })
 
