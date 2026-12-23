@@ -99,6 +99,8 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   // Mientras no se mueva a mano, al cambiar el tamaño (abrir una hoja en el móvil) se vuelve a encuadrar.
   const movidaAMano = useRef(false)
   const tamano = useRef<Tamano>({ ancho: 0, alto: 0 })
+  // Cambió de tamaño con un dedo en el plano: el ajuste espera a que se levante, o el mueble se iría de debajo.
+  const ajustePendiente = useRef<(() => void) | null>(null)
   // El mismo tamaño, para pintar: la barra del mueble no se sale de él.
   const [tamanoSvg, setTamanoSvg] = useState<Tamano>({ ancho: 0, alto: 0 })
   const contexto = useMemo(() => ({ plano, vista: vistaActual }), [])
@@ -151,7 +153,8 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
     const el = svg.current
     if (!el) return
     let encuadrado = encuadrarVista()
-    const observador = new ResizeObserver(() => {
+    const ajustar = () => {
+      ajustePendiente.current = null
       if (!encuadrado || !movidaAMano.current) {
         encuadrado = encuadrarVista()
         return
@@ -162,6 +165,10 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
       tamano.current = { ancho: caja.width, alto: caja.height }
       setTamanoSvg(tamano.current)
       aplicar((v) => ({ ...v, x: v.x + (caja.width - antes.ancho) / 2, y: v.y + (caja.height - antes.alto) / 2 }))
+    }
+    const observador = new ResizeObserver(() => {
+      if (toques.current.size > 0) ajustePendiente.current = ajustar
+      else ajustar()
     })
     observador.observe(el)
     // React registra la rueda como pasiva: hace falta un oyente propio para poder cancelar el desplazamiento de la página.
@@ -197,7 +204,10 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   useEffect(() => {
     const quitar = (ev: globalThis.PointerEvent) => {
       if (!toques.current.delete(ev.pointerId)) return
-      if (toques.current.size === 0) primerDedoSobre.current = null
+      if (toques.current.size === 0) {
+        primerDedoSobre.current = null
+        ajustePendiente.current?.()
+      }
       if (giroConDedos.current && toques.current.size < 2) {
         // Levantar un dedo termina el giro: un solo paso de deshacer.
         giroConDedos.current = null

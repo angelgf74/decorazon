@@ -207,3 +207,27 @@ test('una planta se arrastra también desde una esquina de su caja, donde no hay
   await page.mouse.up()
   await expect.poll(async () => (await posicionesGuardadas(page))![0]!.x).toBeGreaterThan(antes.x + 5)
 })
+
+// La columna derecha sale al elegir un mueble: si saliera al pulsar, el plano se reencuadraría y el mueble se iría del puntero.
+test('arrastrar un mueble sin seleccionar: sigue al puntero y la columna derecha sale al soltar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.editor__derecha')).toBeHidden()
+  const huella = page.locator('[data-elemento] .capa-elementos__huella')
+  const centro = async () => { const c = (await huella.boundingBox())!; return { x: c.x + c.width / 2, y: c.y + c.height / 2 } }
+  // El plano se reencuadra al ocultarse la columna: se espera a que la mesita deje de moverse.
+  await expect.poll(async () => { const a = await centro(); await page.waitForTimeout(100); return (await centro()).x - a.x }).toBe(0)
+  const { x, y } = await centro()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  for (let i = 1; i <= 15; i++) {
+    await page.mouse.move(x - 3 * i, y + 2 * i)
+    if (i < 3) continue
+    await expect.poll(async () => { const c = await centro(); return Math.hypot(c.x - (x - 3 * i), c.y - (y + 2 * i)) }, { timeout: 1000 }).toBeLessThan(12)
+  }
+  await expect(page.locator('.editor__derecha')).toBeHidden()
+  await page.mouse.up()
+  await expect(page.locator('.editor__derecha')).toBeVisible()
+})

@@ -21,6 +21,7 @@ import Lienzo from './lienzo/Lienzo'
 import AvisoVista3D from './comunes/AvisoVista3D'
 import Icono from './comunes/Icono'
 import SinFallos from './comunes/SinFallos'
+import { useAlSoltar } from './comunes/usarAlSoltar'
 import { useAtajos } from './usarAtajos'
 import { precargarVista3D } from './vista3d/precargar'
 import './editor.css'
@@ -46,7 +47,7 @@ export default function Editor() {
   // En escritorio el panel derecho solo ocupa sitio cuando tiene algo que enseñar.
   const haySeleccion = useEditor((e) => seleccionDelPaso(e.seleccion, e.paso))
   const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
-  const hayPanel = haySeleccion || avisosAbiertos
+  const hayPanel = useAlSoltar(haySeleccion || avisosAbiertos)
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [imprimiendo, setImprimiendo] = useState(false)
   // «Descargar imagen 3D»: el diseño que se está capturando fuera de la pantalla, tal como estaba al pedirlo.

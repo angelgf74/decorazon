@@ -530,6 +530,18 @@ describe('Lienzo con los dedos', () => {
       tam = { width: 390, height: 600 }
       act(() => avisar())
       expect(vistaDe(container)).toEqual({ ...movida, y: movida.y + 150 })
+
+      // Con un dedo en el plano no se toca la vista (el mueble se iría de debajo): se ajusta al levantarlo.
+      fireEvent.click(screen.getByRole('button', { name: 'Encuadrar' }))
+      for (const [alto, final] of [[300, fireEvent.pointerUp], [500, fireEvent.pointerCancel]] as const) {
+        const antes = vistaDe(container)
+        fireEvent.pointerDown(svg, { pointerId: 1, clientX: 5, clientY: 5 })
+        tam = { width: 390, height: alto }
+        act(() => avisar())
+        expect(vistaDe(container)).toEqual(antes)
+        final(svg, { pointerId: 1, clientX: 5, clientY: 5 })
+        expect(vistaDe(container)).toEqual(esperada(390, alto))
+      }
     } finally {
       espia.mockRestore()
       globalThis.ResizeObserver = original
