@@ -299,6 +299,7 @@ export const textos = {
   avisos: {
     titulo: 'Avisos',
     todoBien: 'Todo cabe y se abre',
+    cerrar: 'Cerrar avisos',
   },
   vista3d: {
     cargando: 'Cargando la vista 3D…',

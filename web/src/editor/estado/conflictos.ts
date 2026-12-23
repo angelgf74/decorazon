@@ -14,6 +14,11 @@ export function conflictosDe(doc: DocumentoDiseno | null): Conflicto[] {
   return ultimoResultado
 }
 
+/** Los errores primero; dentro de cada gravedad, como salen. Da el número de cada aviso, en la lista y en el plano. */
+export function ordenarConflictos(cs: Conflicto[]): Conflicto[] {
+  return [...cs.filter((c) => c.gravedad === 'error'), ...cs.filter((c) => c.gravedad === 'aviso')]
+}
+
 export function useConflictos(): Conflicto[] {
   return conflictosDe(useEditor((e) => e.documento))
 }

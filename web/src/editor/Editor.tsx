@@ -13,6 +13,7 @@ import { exportarDiseno } from './persistencia/fichero'
 import BarraSuperior from './paneles/BarraSuperior'
 import NuevaEstancia from './paneles/NuevaEstancia'
 import AvisosDelPlano from './paneles/AvisosDelPlano'
+import ListaDeAvisos from './paneles/ListaDeAvisos'
 import PanelCatalogo from './paneles/PanelCatalogo'
 import PanelEstancia from './paneles/PanelEstancia'
 import PanelPropiedades from './paneles/PanelPropiedades'
@@ -43,7 +44,9 @@ export default function Editor() {
   const aviso = useEditor((e) => e.aviso)
   const vista = useEditor((e) => e.vista)
   // En escritorio el panel derecho solo ocupa sitio cuando tiene algo que enseñar.
-  const hayPanel = useEditor((e) => seleccionDelPaso(e.seleccion, e.paso))
+  const haySeleccion = useEditor((e) => seleccionDelPaso(e.seleccion, e.paso))
+  const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
+  const hayPanel = haySeleccion || avisosAbiertos
   const [hoja, setHoja] = useState<Hoja | null>(null)
   const [imprimiendo, setImprimiendo] = useState(false)
   // «Descargar imagen 3D»: el diseño que se está capturando fuera de la pantalla, tal como estaba al pedirlo.
@@ -82,7 +85,12 @@ export default function Editor() {
 
   if (!hayDocumento) return <NuevaEstancia />
 
-  const alternar = (h: Hoja) => setHoja((actual) => (actual === h ? null : h))
+  const alternar = (h: Hoja) => {
+    const siguiente = hoja === h ? null : h
+    setHoja(siguiente)
+    // Los avisos están en la hoja derecha: sin ella, el chip debe volver a abrirlos con un solo toque.
+    if (siguiente !== 'derecha') almacen.getState().abrirAvisos(false)
+  }
   const abrirImpresion = () => {
     focoAntes.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setImprimiendo(true)
@@ -125,11 +133,12 @@ export default function Editor() {
               <Suspense fallback={textos.vista3d.cargando}><Vista3D /></Suspense>
             </SinFallos>
           ) : <Lienzo sinPistas={guia} />}
-          <div className="editor__avisos"><AvisosDelPlano /></div>
+          <div className="editor__avisos"><AvisosDelPlano alAbrir={() => setHoja('derecha')} /></div>
           <SelectorDeVista />
         </div>
         <aside className={`editor__derecha hoja${hoja === 'derecha' ? ' hoja--abierta' : ''}${hayPanel ? '' : ' editor__derecha--oculta'}`}>
-          <PanelPropiedades />
+          {avisosAbiertos && <ListaDeAvisos alCerrar={() => setHoja(null)} />}
+          {(haySeleccion || !avisosAbiertos) && <PanelPropiedades />}
         </aside>
       </div>
       <PestanasDeHojas paso={paso} hoja={hoja} alAlternar={alternar} />
