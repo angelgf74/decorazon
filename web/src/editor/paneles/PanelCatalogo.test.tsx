@@ -7,7 +7,7 @@ import { textos } from '../../textos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import Lienzo from '../lienzo/Lienzo'
 import { anadirTipo } from '../estado/elementos'
-import { reiniciarCatalogoLocal } from './catalogoLocal'
+import { alternarFavorito, reiniciarCatalogoLocal } from './catalogoLocal'
 import PanelCatalogo from './PanelCatalogo'
 
 beforeEach(() => {
@@ -16,6 +16,12 @@ beforeEach(() => {
   localStorage.clear()
   reiniciarCatalogoLocal()
 })
+
+const tp = textos.catalogo.pestanas
+const pestanas = () => within(screen.getByRole('group', { name: textos.catalogo.grupos })).getAllByRole('button')
+const pulsadas = () => pestanas().filter((p) => p.getAttribute('aria-pressed') === 'true').map((p) => p.getAttribute('aria-label') ?? p.textContent)
+const irA = (nombre: string) => userEvent.click(screen.getByRole('button', { name: nombre }))
+const titulos = () => screen.getAllByRole('region').map((x) => within(x).getByRole('heading').textContent)
 
 describe('PanelCatalogo', () => {
   it('en una cocina, el primer grupo es "Para tu cocina" y contiene el módulo bajo', () => {
@@ -36,7 +42,7 @@ describe('PanelCatalogo', () => {
     }
   })
 
-  it('en un baño, el primer grupo es "Para tu baño" con los sanitarios, y el espejo va en la decoración', () => {
+  it('en un baño, el primer grupo es "Para tu baño" con los sanitarios, y el espejo va en la decoración', async () => {
     almacen.getState().crear('bano', 250, 200, 250)
     render(<PanelCatalogo />)
     const grupos = screen.getAllByRole('region')
@@ -44,6 +50,7 @@ describe('PanelCatalogo', () => {
     for (const nombre of [/^Inodoro/, /^Bidé/, /^Lavabo/, /^Plato de ducha/, /^Bañera/, /^Lavadora/, /^Columna de baño/, /^Armario de espejo/]) {
       expect(within(grupos[0]!).getByRole('button', { name: nombre })).toBeTruthy()
     }
+    await irA(tp.decoracion)
     expect(within(screen.getByRole('region', { name: 'Decoración' })).getByRole('button', { name: /^Espejo/ })).toBeTruthy()
   })
 
@@ -51,6 +58,7 @@ describe('PanelCatalogo', () => {
     almacen.getState().crear('salon', 400, 330, 250)
     almacen.getState().irAPaso(2)
     render(<PanelCatalogo />)
+    await irA(tp.otros)
     const otros = screen.getByRole('region', { name: 'Otros muebles' })
     const boton = within(otros).getByRole('button', { name: /^Armario(?! de espejo| esquinero)/ })
     expect(boton.getAttribute('draggable')).toBe('true')
@@ -71,38 +79,61 @@ describe('PanelCatalogo en una L', () => {
     almacen.getState().cambiar((d) => ({ ...d, estancia: { ...d.estancia, planta: ele } }))
     almacen.getState().irAPaso(2)
     render(<PanelCatalogo />)
+    await irA(tp.otros)
     await userEvent.click(within(screen.getByRole('region', { name: 'Otros muebles' })).getByRole('button', { name: /^Armario(?! de espejo| esquinero)/ }))
     const armario = almacen.getState().documento!.elementos[0]!
     expect(contienePunto(ele, armario.posicion)).toBe(true)
   })
 
-  it('los chips dejan un solo grupo a la vista; volver a pulsarlo enseña todos', async () => {
+  it('siempre hay cuatro pestañas y una elegida: al entrar, la de la estancia', async () => {
     almacen.getState().crear('dormitorio', 400, 330, 250)
     render(<PanelCatalogo />)
-    const chips = within(screen.getByRole('group', { name: textos.catalogo.grupos })).getAllByRole('button')
-    expect(chips.map((c) => c.textContent)).toEqual(['Para tu dormitorio', 'Decoración', 'Otros muebles'])
-    expect(chips.every((c) => c.getAttribute('aria-pressed') === 'false')).toBe(true)
-    expect(screen.getAllByRole('region')).toHaveLength(3)
-
-    await userEvent.click(chips[1]!)
-    expect(chips[1]).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getAllByRole('region')).toHaveLength(1)
-    expect(screen.getByRole('region', { name: 'Decoración' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Armario(?! de espejo| esquinero)/ })).toBeNull()
-
-    await userEvent.click(chips[1]!)
-    expect(chips[1]).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getAllByRole('region')).toHaveLength(3)
+    expect(pestanas().map((p) => p.getAttribute('aria-label') ?? p.textContent)).toEqual(['Dormitorio', tp.decoracion, tp.otros, tp.favoritos])
+    expect(pulsadas()).toEqual(['Dormitorio'])
+    expect(titulos()).toEqual(['Para tu dormitorio'])
+    await irA(tp.decoracion)
+    // Volver a pulsarla no la suelta: siempre hay una.
+    await irA(tp.decoracion)
+    expect(pulsadas()).toEqual([tp.decoracion])
+    expect(titulos()).toEqual(['Decoración'])
+    // La pestaña ya lo dice: el título queda para el lector de pantalla.
+    expect(screen.getByRole('heading', { name: 'Decoración' })).toHaveClass('solo-lectores')
   })
 
-  it('el buscador filtra dentro del grupo elegido', async () => {
+  it('busca en todo el catálogo desde cualquier pestaña y cada mueble sale una vez, bajo el título de su grupo', async () => {
+    almacen.getState().crear('dormitorio', 400, 330, 250)
+    alternarFavorito('lampara-pie')
+    render(<PanelCatalogo />)
+    act(() => anadirTipo('lampara-pie', { x: 100, y: 100 }))
+    await irA(tp.otros)
+    await userEvent.type(screen.getByRole('searchbox'), 'lampara')
+    expect(screen.getAllByRole('button', { name: /^Lámpara de pie/ })).toHaveLength(1)
+    expect(titulos()).toEqual(['Decoración'])
+    expect(screen.getByRole('heading', { name: 'Decoración' })).not.toHaveClass('solo-lectores')
+    expect(pulsadas()).toEqual([])
+    await userEvent.clear(screen.getByRole('searchbox'))
+    expect(pulsadas()).toEqual([tp.otros])
+  })
+
+  it('pulsar una pestaña con una búsqueda la borra y enseña la pestaña', async () => {
     almacen.getState().crear('dormitorio', 400, 330, 250)
     render(<PanelCatalogo />)
-    await userEvent.click(screen.getByRole('button', { name: 'Otros muebles' }))
-    await userEvent.type(screen.getByRole('searchbox', { name: textos.catalogo.buscar }), 'lampara')
-    expect(screen.getByText(textos.catalogo.sinResultados)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Otros muebles' }))
-    expect(screen.getByRole('button', { name: /^Lámpara de pie/ })).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz')
+    await irA(tp.decoracion)
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    expect(titulos()).toEqual(['Decoración'])
+  })
+
+  it('cambiar de pestaña o buscar vuelve arriba de la lista', async () => {
+    almacen.getState().crear('dormitorio', 400, 330, 250)
+    const { container } = render(<div className="editor__izquierda"><PanelCatalogo /></div>)
+    const panel = container.querySelector('.editor__izquierda')!
+    panel.scrollTop = 500
+    await irA(tp.otros)
+    expect(panel.scrollTop).toBe(0)
+    panel.scrollTop = 500
+    await userEvent.type(screen.getByRole('searchbox'), 'm')
+    expect(panel.scrollTop).toBe(0)
   })
 
   it('el buscador filtra sin distinguir mayúsculas ni tildes', async () => {
@@ -243,7 +274,6 @@ describe('PanelCatalogo con el dedo', () => {
 describe('PanelCatalogo: miniaturas, favoritos y usados hace poco', () => {
   const armario = /^Armario(?! de espejo| esquinero)/
   const region = (nombre: string) => screen.getByRole('region', { name: nombre })
-  const chips = () => within(screen.getByRole('group', { name: textos.catalogo.grupos })).getAllByRole('button').map((c) => c.textContent)
   // Los recientes se ponen al día cuando el puntero sale del panel (userEvent.click lo deja dentro).
   const salir = () => fireEvent.pointerLeave(document.querySelector('.panel-catalogo')!)
   const estrellaDe = (grupo: string, nombre: string) =>
@@ -255,57 +285,60 @@ describe('PanelCatalogo: miniaturas, favoritos y usados hace poco', () => {
     almacen.getState().irAPaso(2)
   })
 
-  it('cada tarjeta lleva la miniatura 3D del tipo y conserva su nombre accesible', () => {
+  it('cada tarjeta lleva la miniatura 3D del tipo y conserva su nombre accesible', async () => {
     render(<PanelCatalogo />)
+    await irA(tp.otros)
     const tarjetas = document.querySelectorAll('.panel-catalogo__tipo')
     expect(tarjetas.length).toBeGreaterThan(10)
     for (const t of tarjetas) expect(t.querySelector('img.panel-catalogo__miniatura')).not.toBeNull()
     expect(screen.getByRole('button', { name: armario }).textContent).toContain('100 × 60 cm')
   })
 
-  it('la estrella de "Armario" crea el grupo "Favoritos" con esa tarjeta, marcada; volver a pulsarla lo quita', async () => {
+  it('la estrella de "Armario" lo lleva a la pestaña de favoritos, marcado; volver a pulsarla lo quita', async () => {
     render(<PanelCatalogo />)
-    expect(screen.queryByRole('region', { name: textos.catalogo.favoritos })).toBeNull()
+    await irA(tp.otros)
     const estrella = estrellaDe('Otros muebles', 'Armario')
     expect(estrella).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(estrella)
     expect(estrella).toHaveAttribute('aria-pressed', 'true')
-    const favoritos = region(textos.catalogo.favoritos)
-    expect(screen.getAllByRole('region')[0]).toBe(favoritos)
-    expect(within(favoritos).getByRole('button', { name: armario })).toBeInTheDocument()
-    expect(within(favoritos).getByRole('button', { name: textos.catalogo.marcarFavorito('Armario') })).toHaveAttribute('aria-pressed', 'true')
-    expect(chips()[0]).toBe(textos.catalogo.favoritos)
-    // La estrella no añade el mueble al plano.
+    // La estrella no añade el mueble al plano ni cambia de pestaña.
     expect(almacen.getState().documento!.elementos).toHaveLength(0)
+    expect(pulsadas()).toEqual([tp.otros])
     expect(JSON.parse(localStorage.getItem('decorazon.catalogo.favoritos')!)).toEqual(['armario'])
-
-    await userEvent.click(estrella)
-    expect(estrella).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByRole('region', { name: textos.catalogo.favoritos })).toBeNull()
-    expect(chips()).toEqual(['Para tu salón', 'Decoración', 'Otros muebles'])
+    await irA(tp.favoritos)
+    expect(titulos()).toEqual([textos.catalogo.favoritos])
+    expect(within(region(textos.catalogo.favoritos)).getByRole('button', { name: armario })).toBeInTheDocument()
+    await userEvent.click(estrellaDe(textos.catalogo.favoritos, 'Armario'))
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.getByText(textos.catalogo.sinFavoritos)).toBeInTheDocument()
   })
 
-  it('los favoritos se recuerdan entre visitas', () => {
+  it('los favoritos se recuerdan entre visitas', async () => {
     localStorage.setItem('decorazon.catalogo.favoritos', JSON.stringify(['cama', 'armario']))
     render(<PanelCatalogo />)
+    await irA(tp.favoritos)
     const favoritos = region(textos.catalogo.favoritos)
     expect(within(favoritos).getAllByRole('button').filter((b) => b.classList.contains('panel-catalogo__tipo'))).toHaveLength(2)
   })
 
   it('añadir un tipo lo pone en "Usados hace poco", el más reciente primero y como mucho seis', async () => {
     render(<PanelCatalogo />)
-    expect(screen.queryByRole('region', { name: textos.catalogo.recientes })).toBeNull()
+    await irA(tp.otros)
     await userEvent.click(within(region('Otros muebles')).getByRole('button', { name: armario }))
     salir()
+    await irA(tp.favoritos)
+    // Sin favoritos, la explicación y debajo los usados.
+    expect(screen.getByText(textos.catalogo.sinFavoritos)).toBeInTheDocument()
     let recientes = region(textos.catalogo.recientes)
     expect(within(recientes).getByRole('button', { name: armario })).toBeInTheDocument()
-    expect(chips()).toContain(textos.catalogo.recientes)
 
+    await irA(tp.otros)
     const otros = region('Otros muebles')
     for (const nombre of [/^Archivador/, /^Cama/, /^Cajonera/, /^Escritorio en L/, /^Inodoro/, /^Lavabo/]) {
       await userEvent.click(within(otros).getByRole('button', { name: nombre }))
     }
     salir()
+    await irA(tp.favoritos)
     recientes = region(textos.catalogo.recientes)
     const nombres = within(recientes).getAllByRole('button').filter((b) => b.classList.contains('panel-catalogo__tipo')).map((b) => b.querySelector('.panel-catalogo__nombre')!.textContent)
     expect(nombres).toHaveLength(6)
@@ -316,37 +349,34 @@ describe('PanelCatalogo: miniaturas, favoritos y usados hace poco', () => {
 
   it('volver a añadir un tipo lo sube al principio sin repetirlo', async () => {
     render(<PanelCatalogo />)
+    await irA(tp.otros)
     const otros = region('Otros muebles')
     await userEvent.click(within(otros).getByRole('button', { name: armario }))
     await userEvent.click(within(otros).getByRole('button', { name: /^Cama/ }))
     await userEvent.click(within(otros).getByRole('button', { name: armario }))
     salir()
+    await irA(tp.favoritos)
     const nombres = within(region(textos.catalogo.recientes)).getAllByRole('button').filter((b) => b.classList.contains('panel-catalogo__tipo')).map((b) => b.querySelector('.panel-catalogo__nombre')!.textContent)
     expect(nombres).toEqual(['Armario', 'Cama'])
   })
 
-  it('el buscador filtra también dentro de favoritos y recientes', async () => {
-    localStorage.setItem('decorazon.catalogo.favoritos', JSON.stringify(['cama', 'armario']))
-    render(<PanelCatalogo />)
-    await userEvent.type(screen.getByRole('searchbox', { name: textos.catalogo.buscar }), 'arma')
-    const favoritos = region(textos.catalogo.favoritos)
-    expect(within(favoritos).getByRole('button', { name: armario })).toBeInTheDocument()
-    expect(within(favoritos).queryByRole('button', { name: /^Cama/ })).toBeNull()
-  })
-
-  it('un favorito que ya no existe en el catálogo se ignora', () => {
+  it('un favorito que ya no existe en el catálogo se ignora', async () => {
     localStorage.setItem('decorazon.catalogo.favoritos', JSON.stringify(['tipo-que-no-existe']))
     render(<PanelCatalogo />)
-    expect(screen.queryByRole('region', { name: textos.catalogo.favoritos })).toBeNull()
+    await irA(tp.favoritos)
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.getByText(textos.catalogo.sinFavoritos)).toBeInTheDocument()
   })
 
-  it('con un localStorage que lanza, el catálogo se pinta igual, sin esos grupos, y la estrella sigue funcionando en la pestaña', async () => {
+  it('con un localStorage que lanza, el catálogo se pinta igual y la estrella sigue funcionando en la pestaña', async () => {
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('bloqueado') })
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('bloqueado') })
     try {
       render(<PanelCatalogo />)
-      expect(chips()).toEqual(['Para tu salón', 'Decoración', 'Otros muebles'])
+      expect(titulos()).toEqual(['Para tu salón'])
+      await irA(tp.otros)
       await userEvent.click(estrellaDe('Otros muebles', 'Armario'))
+      await irA(tp.favoritos)
       expect(within(region(textos.catalogo.favoritos)).getByRole('button', { name: armario })).toBeInTheDocument()
     } finally {
       getItem.mockRestore()
@@ -372,57 +402,56 @@ describe('PanelCatalogo: lo que salió en la revisión', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
     try {
       render(<PanelCatalogo />)
+      await irA(tp.otros)
       await userEvent.click(estrellaDe('Otros muebles', 'Armario'))
       expect(estrellaDe('Otros muebles', 'Armario')).toHaveAttribute('aria-pressed', 'true')
-      expect(within(region(textos.catalogo.favoritos)).getByRole('button', { name: armario })).toBeInTheDocument()
       await userEvent.click(within(region('Otros muebles')).getByRole('button', { name: /^Cama/ }))
       salirDelPanel()
+      await irA(tp.favoritos)
+      expect(within(region(textos.catalogo.favoritos)).getByRole('button', { name: armario })).toBeInTheDocument()
       expect(within(region(textos.catalogo.recientes)).getByRole('button', { name: /^Cama/ })).toBeInTheDocument()
     } finally {
       setItem.mockRestore()
     }
   })
 
-  it('con el chip "Favoritos" pulsado, quitar el último favorito vuelve a enseñar todos los grupos sin ningún chip pulsado', async () => {
-    render(<PanelCatalogo />)
-    await userEvent.click(estrellaDe('Otros muebles', 'Armario'))
-    await userEvent.click(screen.getByRole('button', { name: textos.catalogo.favoritos }))
-    expect(screen.getAllByRole('region')).toHaveLength(1)
-    await userEvent.click(estrellaDe(textos.catalogo.favoritos, 'Armario'))
-    expect(screen.getAllByRole('region')).toHaveLength(3)
-    expect(screen.queryByText(textos.catalogo.sinResultados)).toBeNull()
-    const chips = within(screen.getByRole('group', { name: textos.catalogo.grupos })).getAllByRole('button')
-    expect(chips.every((c) => c.getAttribute('aria-pressed') === 'false')).toBe(true)
-  })
-
   it('"Usados hace poco" no cambia mientras el puntero está en el panel: la lista no salta bajo el puntero', async () => {
+    localStorage.setItem('decorazon.catalogo.recientes', JSON.stringify(['cama', 'armario']))
     render(<PanelCatalogo />)
-    const otros = region('Otros muebles')
-    await userEvent.click(within(otros).getByRole('button', { name: armario }))
-    expect(screen.queryByRole('region', { name: textos.catalogo.recientes })).toBeNull()
-    await userEvent.click(within(otros).getByRole('button', { name: /^Cama/ }))
-    expect(screen.queryByRole('region', { name: textos.catalogo.recientes })).toBeNull()
+    await irA(tp.favoritos)
+    const nombres = () => [...region(textos.catalogo.recientes).querySelectorAll('.panel-catalogo__nombre')].map((n) => n.textContent)
+    await userEvent.click(within(region(textos.catalogo.recientes)).getByRole('button', { name: armario }))
+    expect(nombres()).toEqual(['Cama', 'Armario'])
     salirDelPanel()
-    const nombres = within(region(textos.catalogo.recientes)).getAllByRole('button').filter((b) => b.classList.contains('panel-catalogo__tipo')).map((b) => b.querySelector('.panel-catalogo__nombre')!.textContent)
-    expect(nombres).toEqual(['Cama', 'Armario'])
+    expect(nombres()).toEqual(['Armario', 'Cama'])
   })
 
-  it('un cambio de recientes que llega sin el puntero en el panel (soltar en el plano) se enseña al momento', () => {
+  it('al ir a la estrella sin sacar el puntero del panel, lo recién añadido ya está', async () => {
     render(<PanelCatalogo />)
+    await irA(tp.otros)
+    await userEvent.click(screen.getByRole('button', { name: armario }))
+    await irA(tp.favoritos)
+    expect(within(region(textos.catalogo.recientes)).getByRole('button', { name: armario })).toBeInTheDocument()
+  })
+
+  it('un cambio de recientes que llega sin el puntero en el panel (soltar en el plano) se enseña al momento', async () => {
+    render(<PanelCatalogo />)
+    await irA(tp.favoritos)
+    salirDelPanel()
     act(() => anadirTipo('armario', { x: 100, y: 100 }))
     expect(within(region(textos.catalogo.recientes)).getByRole('button', { name: armario })).toBeInTheDocument()
   })
 
-  it('al quitar un favorito desde "Favoritos", el foco va al siguiente del grupo o, si era el último, a su estrella de siempre', async () => {
+  it('al quitar un favorito con el teclado, el foco va al siguiente o, si era el último, a la pestaña: ni a `body` ni al buscador', async () => {
+    alternarFavorito('armario')
+    alternarFavorito('cama')
     render(<PanelCatalogo />)
-    await userEvent.click(estrellaDe('Otros muebles', 'Armario'))
-    await userEvent.click(estrellaDe('Otros muebles', 'Cama'))
-    const primera = estrellaDe(textos.catalogo.favoritos, 'Armario')
-    primera.focus()
+    await irA(tp.favoritos)
+    estrellaDe(textos.catalogo.favoritos, 'Armario').focus()
     await userEvent.keyboard('{Enter}')
-    expect(document.activeElement).toBe(estrellaDe(textos.catalogo.favoritos, 'Cama'))
+    expect(estrellaDe(textos.catalogo.favoritos, 'Cama')).toHaveFocus()
     await userEvent.keyboard('{Enter}')
-    expect(screen.queryByRole('region', { name: textos.catalogo.favoritos })).toBeNull()
-    expect(document.activeElement).toBe(estrellaDe('Otros muebles', 'Cama'))
+    expect(screen.getByText(textos.catalogo.sinFavoritos)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: tp.favoritos })).toHaveFocus()
   })
 })
