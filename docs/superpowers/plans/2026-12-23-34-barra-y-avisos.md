@@ -59,10 +59,10 @@
 **Interfaces:**
 - Produces: unos 1,1 kB de CSS libres. Solo afecta a la página de administración.
 
-- [ ] **Step 1:** en `App.tsx`, cargar `Administracion` con `lazy` + `Suspense` (`fallback={null}`), llamando a `versionCargada()` al llegar, como `vista3dPerezosa` en `Editor.tsx`. Envolverla en `SinFallos` con `<p>{textos.administracion.sinCarga}</p>`: «No se pudo cargar la página. Vuelve a intentarlo.».
-- [ ] **Step 2:** ejecutar `npm test`. Donde un test monte la ruta, esperar con `findBy…`; no cambiar lo que comprueba.
-- [ ] **Step 3:** `npm run build && npx vitest run pruebas-build/presupuesto.test.ts`: PASS. CSS de arranque: 46.932 bytes (antes 47.979).
-- [ ] **Step 4:** commit `perf(web): la página de administración se carga aparte`.
+- [x] **Step 1:** en `App.tsx`, cargar `Administracion` con `lazy` + `Suspense` (`fallback={null}`), llamando a `versionCargada()` al llegar, como `vista3dPerezosa` en `Editor.tsx`. Envolverla en `SinFallos` con `<p>{textos.administracion.sinCarga}</p>`: «No se pudo cargar la página. Vuelve a intentarlo.».
+- [x] **Step 2:** ejecutar `npm test`. Donde un test monte la ruta, esperar con `findBy…`; no cambiar lo que comprueba.
+- [x] **Step 3:** `npm run build && npx vitest run pruebas-build/presupuesto.test.ts`: PASS. CSS de arranque: 46.932 bytes (antes 47.979).
+- [x] **Step 4:** commit `perf(web): la página de administración se carga aparte`.
 
 ### Task 2: barra de acciones junto al mueble
 
@@ -94,7 +94,7 @@ export default function BarraDeMueble(p: { e: Elemento; planta: Punto[]; vista: 
 
 Regla de `colocarBarra`: centrada en la caja y recortada a los márgenes laterales. Candidatos: encima y debajo, a `SEPARACION_BARRA_PX`. Vale el primero que cabe entre las reservas y no contiene el tirador (con 12 px de holgura); se prueba antes el lado contrario al tirador y, sin él, encima. Si no vale ninguno, la vertical de encima recortada a las reservas.
 
-- [ ] **Step 1: tests de `colocarBarra`** con lienzo de 800 × 600 y barra de 200 × 44:
+- [x] **Step 1: tests de `colocarBarra`** con lienzo de 800 × 600 y barra de 200 × 44:
 
 ```ts
 const L = { ancho: 800, alto: 600 }, B = { ancho: 200, alto: 44 }
@@ -111,14 +111,14 @@ it('un mueble mayor que el plano: dentro, bajo la franja de arriba', () =>
   expect(colocarBarra(caja(-200, -200, 1000, 900), B, L, null)).toEqual({ x: 300, y: 60 }))
 ```
 
-- [ ] **Step 2:** ejecutarlos (FAIL), implementar la función, ejecutarlos (PASS).
-- [ ] **Step 3: tests de `AccionesDeMueble`** con el almacén real, como `PanelPropiedades.test.tsx`:
+- [x] **Step 2:** ejecutarlos (FAIL), implementar la función, ejecutarlos (PASS).
+- [x] **Step 3: tests de `AccionesDeMueble`** con el almacén real, como `PanelPropiedades.test.tsx`:
   - «Girar 90°» en un armario con `rotacion: 0` lo deja en 90; un «Deshacer» lo devuelve a 0.
   - Bloqueado: «Girar 90°» está `disabled`, y «Desbloquear» lleva `aria-pressed="true"` y lo libera.
   - «Voltear» existe en un sofá y no en un armario.
   - Con `en3d` solo hay «Bloquear» y «Borrar».
   - Con `compacta`, los nombres accesibles son los mismos y `title` lleva el atajo: «Girar 90° (R)», «Duplicar (Ctrl+D)», «Borrar (Supr)».
-- [ ] **Step 4:** implementarlo como `<div role="group" aria-label={textos.propiedades.acciones} className="acciones-mueble">`. Textos nuevos: `acciones: 'Acciones del mueble'`, `girar90: 'Girar 90°'`. Iconos nuevos:
+- [x] **Step 4:** implementarlo como `<div role="group" aria-label={textos.propiedades.acciones} className="acciones-mueble">`. Textos nuevos: `acciones: 'Acciones del mueble'`, `girar90: 'Girar 90°'`. Iconos nuevos:
 
 ```ts
 girar: ['M20 12a8 8 0 1 1-2.5-5.8', 'M20 3v4.5h-4.5'],
@@ -126,16 +126,16 @@ duplicar: ['M8 8h12v12H8z', 'M16 4H4v12'],
 borrar: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
 ```
 
-- [ ] **Step 5:** en `PropiedadesElemento`, quitar esos cuatro botones del pie y poner `<AccionesDeMueble>` tras el subtítulo, con la clase `panel__acciones-2d` en el contenedor cuando `!en3d`. «Seleccionar varios» y su nota se quedan. Los tests actuales de `PanelPropiedades` pasan sin cambios.
-- [ ] **Step 6: tests en `Lienzo.test.tsx`:**
+- [x] **Step 5:** en `PropiedadesElemento`, quitar esos cuatro botones del pie y poner `<AccionesDeMueble>` tras el subtítulo, con la clase `panel__acciones-2d` en el contenedor cuando `!en3d`. «Seleccionar varios» y su nota se quedan. Los tests actuales de `PanelPropiedades` pasan sin cambios.
+- [x] **Step 6: tests en `Lienzo.test.tsx`:**
   - Con un mueble en el paso 2 hay un grupo «Acciones del mueble»; sin selección, con dos muebles, en el paso 1 o midiendo, no.
   - Durante un arrastre no está y al soltar vuelve.
   - «Duplicar» en la barra deja seleccionada la copia, la barra sigue y el foco se queda en «Duplicar».
-- [ ] **Step 7:** implementar `BarraDeMueble`. Mide su `offsetWidth`/`offsetHeight` en `useLayoutEffect` y se coloca con `transform: translate(x, y)`. La caja sale de `rectangulo(…)` llevado a px con `aPantalla`; el tirador, de `tiradorDeGiro(planta, e, SEPARACION_GIRO_CM)` (exportar esa constante de `CapaTiradores.tsx`), o null si está bloqueado. En `Lienzo`, el tamaño del svg pasa también a estado, junto a cada escritura de `tamano.current`. Va después del `<svg>` y no antes: dentro, sus toques llegarían a los manejadores del plano.
-- [ ] **Step 8: CSS.** `.lienzo__barra` (posición absoluta arriba a la izquierda, `z-index: 1`, por debajo de chip y controles) comparte la píldora de `.lienzo__controles` añadiéndose a sus selectores, sin repetir reglas. Con `pointer: coarse`, botones de 2,75rem. En `editor.css`: `.panel__acciones-2d { display: none }` desde 768 px, y `.lienzo__barra` se suma a la regla `:has(.hoja--abierta)` del móvil.
-- [ ] **Step 9: e2e en `arrastre.spec.ts`:** añadir una cama; la caja de la barra queda dentro de `.lienzo` y no corta la de `[data-giro]`. «Girar 90°» cambia la `rotacion` guardada. Con viewport de 390 × 844, la barra se ve; al abrir «Propiedades», desaparece y «Duplicar» está en la hoja.
-- [ ] **Step 10:** `npm test`, `npm run lint`, `npm run e2e` y presupuesto: PASS. Si un e2e pulsa un mueble que ahora queda bajo la barra, soltar antes la selección con Escape; no moverla para contentar al test.
-- [ ] **Step 11:** commit `feat(web): acciones del mueble junto a él en el plano`.
+- [x] **Step 7:** implementar `BarraDeMueble`. Mide su `offsetWidth`/`offsetHeight` en `useLayoutEffect` y se coloca con `transform: translate(x, y)`. La caja sale de `rectangulo(…)` llevado a px con `aPantalla`; el tirador, de `tiradorDeGiro(planta, e, SEPARACION_GIRO_CM)` (exportar esa constante de `CapaTiradores.tsx`), o null si está bloqueado. En `Lienzo`, el tamaño del svg pasa también a estado, junto a cada escritura de `tamano.current`. Va después del `<svg>` y no antes: dentro, sus toques llegarían a los manejadores del plano.
+- [x] **Step 8: CSS.** `.lienzo__barra` (posición absoluta arriba a la izquierda, `z-index: 1`, por debajo de chip y controles) comparte la píldora de `.lienzo__controles` añadiéndose a sus selectores, sin repetir reglas. Con `pointer: coarse`, botones de 2,75rem. En `editor.css`: `.panel__acciones-2d { display: none }` desde 768 px, y `.lienzo__barra` se suma a la regla `:has(.hoja--abierta)` del móvil.
+- [x] **Step 9: e2e en `arrastre.spec.ts`:** añadir una cama; la caja de la barra queda dentro de `.lienzo` y no corta la de `[data-giro]`. «Girar 90°» cambia la `rotacion` guardada. Con viewport de 390 × 844, la barra se ve; al abrir «Propiedades», desaparece y «Duplicar» está en la hoja.
+- [x] **Step 10:** `npm test`, `npm run lint`, `npm run e2e` y presupuesto: PASS. Si un e2e pulsa un mueble que ahora queda bajo la barra, soltar antes la selección con Escape; no moverla para contentar al test.
+- [x] **Step 11:** commit `feat(web): acciones del mueble junto a él en el plano`.
 
 ### Task 3: avisos en la columna derecha
 
@@ -161,7 +161,7 @@ export default function AvisosDelPlano(p: { alAbrir?(): void }): ReactNode
 export default function ListaDeAvisos(p: { alCerrar?(): void }): ReactNode
 ```
 
-- [ ] **Step 1: tests.**
+- [x] **Step 1: tests.**
   - Almacén: `abrirAvisos(true)` y después `descartar()` deja `avisosAbiertos` en false; `irAPaso`, `cambiarVista` y `seleccionar` no lo tocan.
   - Chip: alterna `aria-expanded` y `avisosAbiertos`; llama a `alAbrir` solo al abrir; Escape con el foco en él cierra sin soltar la selección.
   - Lista: `region` «Avisos» con un `<ol>`, el solape antes que el paso estrecho, y el nombre accesible de cada botón igual a `c.mensaje` (el número va con `aria-hidden`).
@@ -172,11 +172,11 @@ export default function ListaDeAvisos(p: { alCerrar?(): void }): ReactNode
   - Editor: deshacer los conflictos con la lista abierta no oculta la columna.
   - Editor: el chip abre la hoja derecha (`hoja--abierta`); cerrarla desde las pestañas, o pasar a la izquierda, pone `avisosAbiertos` en false.
   - Se sustituyen los dos casos del desplegable que ya no valen: «pulsar fuera la cierra» y «si los conflictos desaparecen… se cierra».
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar. `destino` e `ir` pasan a `ListaDeAvisos.tsx`; `useAnuncio` se queda en el chip. En `Editor`, `hayPanel` es `seleccionDelPaso(…) || avisosAbiertos`, y `PanelPropiedades` no se monta con la lista abierta y sin selección del paso. Cerrar desde la lista hace también `setHoja(null)`. `useDesplegable` no se toca: lo usa el menú. Texto nuevo: `avisos.cerrar: 'Cerrar avisos'`.
-- [ ] **Step 4: CSS.** `.lista-avisos` pierde posición absoluta, ancho, borde y sombra, y queda con `max-height: 40vh; overflow: auto; flex: none`. El punto de color pasa a `.lista-avisos__numero`: círculo de 1,5rem, `--conflicto` con texto `--sobre-peligro`, y en los avisos `--aviso` con texto `#2b2622`. Añadir `['sobre-peligro', 'conflicto', 4.5]` a `PARES` en `contraste.test.ts`. Se conserva la regla del chip abierto que vigila `estilos.test.ts`.
-- [ ] **Step 5:** `npm test`, `npm run lint`, `npm run e2e` y presupuesto: PASS. `anonimo.spec.ts` arrastra después de abrir la lista: las cajas se miden tras esperar a que la región «Avisos» sea visible.
-- [ ] **Step 6:** commit `feat(web): los avisos van en la columna derecha y no tapan el plano`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar. `destino` e `ir` pasan a `ListaDeAvisos.tsx`; `useAnuncio` se queda en el chip. En `Editor`, `hayPanel` es `seleccionDelPaso(…) || avisosAbiertos`, y `PanelPropiedades` no se monta con la lista abierta y sin selección del paso. Cerrar desde la lista hace también `setHoja(null)`. `useDesplegable` no se toca: lo usa el menú. Texto nuevo: `avisos.cerrar: 'Cerrar avisos'`.
+- [x] **Step 4: CSS.** `.lista-avisos` pierde posición absoluta, ancho, borde y sombra, y queda con `max-height: 40vh; overflow: auto; flex: none`. El punto de color pasa a `.lista-avisos__numero`: círculo de 1,5rem, `--conflicto` con texto `--sobre-peligro`, y en los avisos `--aviso` con texto `#2b2622`. Añadir `['sobre-peligro', 'conflicto', 4.5]` a `PARES` en `contraste.test.ts`. Se conserva la regla del chip abierto que vigila `estilos.test.ts`.
+- [x] **Step 5:** `npm test`, `npm run lint`, `npm run e2e` y presupuesto: PASS. `anonimo.spec.ts` arrastra después de abrir la lista: las cajas se miden tras esperar a que la región «Avisos» sea visible.
+- [x] **Step 6:** commit `feat(web): los avisos van en la columna derecha y no tapan el plano`.
 
 ### Task 4: números de los avisos en el plano
 
@@ -199,26 +199,26 @@ export function separarPines<T extends { punto: Punto }>(pines: T[], escala: num
 
 `puntoDeConflicto`: con `zona`, la media de sus vértices. Sin ella, el punto medio del par más cercano entre la huella de `ids[0]` y la de `ids[1]` (la caja del elemento, la huella del obstáculo o, con `pared:<i>`, el segmento de esa pared), probando cada vértice de una contra cada lado de la otra. Con un solo id, el centro del mueble. `separarPines`: en orden, cada pin que quede a menos de `DIAMETRO_PIN_PX + 2` de uno ya colocado se desplaza a la derecha esa distancia hasta quedar libre.
 
-- [ ] **Step 1: tests de `pines.ts`:**
+- [x] **Step 1: tests de `pines.ts`:**
   - Zona (0,0) (40,0) (40,20) (0,20): `{ x: 20, y: 10 }`.
   - Paso estrecho entre dos muebles de 100 × 50 con centros en (100, 100) y (100, 200): `y` es 150.
   - Paso estrecho con `pared:3` en una estancia de 400 × 330 y un mueble con el borde izquierdo en x = 40: `x` es 20.
   - `ids` de un mueble borrado: null.
   - Tres pines en el mismo punto a escala 2: x, x + 13 y x + 26 cm.
-- [ ] **Step 2:** FAIL, implementar, PASS.
-- [ ] **Step 3: tests en `Lienzo.test.tsx`:** con dos camas superpuestas y `avisosAbiertos`, hay un `[data-pin]` por conflicto y el «1» es de un error; con la lista cerrada, ninguno; un `pointerdown` donde está el pin sigue arrastrando el mueble.
-- [ ] **Step 4:** implementar `CapaPines` (`aria-hidden`, `pointer-events: none`, tamaño constante con `scale(1/escala)` como `Candado`), después de `CapaConflictos` y antes de los tiradores. Mismos colores que `.lista-avisos__numero`.
-- [ ] **Step 5:** `npm test`, `npm run lint` y presupuesto: PASS.
-- [ ] **Step 6:** commit `feat(web): cada aviso lleva su número en el plano`.
+- [x] **Step 2:** FAIL, implementar, PASS.
+- [x] **Step 3: tests en `Lienzo.test.tsx`:** con dos camas superpuestas y `avisosAbiertos`, hay un `[data-pin]` por conflicto y el «1» es de un error; con la lista cerrada, ninguno; un `pointerdown` donde está el pin sigue arrastrando el mueble.
+- [x] **Step 4:** implementar `CapaPines` (`aria-hidden`, `pointer-events: none`, tamaño constante con `scale(1/escala)` como `Candado`), después de `CapaConflictos` y antes de los tiradores. Mismos colores que `.lista-avisos__numero`.
+- [x] **Step 5:** `npm test`, `npm run lint` y presupuesto: PASS.
+- [x] **Step 6:** commit `feat(web): cada aviso lleva su número en el plano`.
 
 ### Task 5: recorrido completo, capturas y documentación
 
 **Files:**
 - Modify: `web/e2e/arrastre.spec.ts`, `web/public/capturas/amueblar.webp`, `web/public/capturas/avisos.webp`, `CLAUDE.md`
 
-- [ ] **Step 1: e2e:** dos muebles superpuestos y la lista abierta; en un solo gesto se arrastra uno hasta que no queda ningún aviso y se sigue moviendo 50 px. La posición guardada es la del final del gesto, `.editor__derecha` no lleva `editor__derecha--oculta` en ningún momento y la columna dice «Todo cabe y se abre».
-- [ ] **Step 2:** `npm run e2e` y `npm run e2e:cuentas` (pide `docker compose up -d` y los puertos 5320, 5322 y 5323 libres): PASS.
-- [ ] **Step 3:** mirar en el navegador, en local, a 1440, 1024 y 390 px, de día y de noche: barra en las cuatro esquinas, mueble girado 45°, zoom máximo, lista larga, móvil con y sin hoja.
-- [ ] **Step 4:** rehacer las dos capturas de «Cómo funciona» (1000 px de ancho, con los ejemplos) y revisar `vista-3d.webp`, que también enseña el editor.
-- [ ] **Step 5:** en `CLAUDE.md`, corregir la lección de la barra del editor (el chip ya no despliega: abre la columna; el panel derecho existe también con la lista abierta) y añadir por qué la lista no se cierra sola, dónde salen las acciones según vista y ancho, y que `Administracion` se carga aparte por el tope de CSS.
-- [ ] **Step 6:** commit `docs: barra del mueble y avisos en columna (plan 34)`. El PR se abre con el visto bueno de Angel.
+- [x] **Step 1: e2e:** dos muebles superpuestos y la lista abierta; en un solo gesto se arrastra uno hasta que no queda ningún aviso y se sigue moviendo 50 px. La posición guardada es la del final del gesto, `.editor__derecha` no lleva `editor__derecha--oculta` en ningún momento y la columna dice «Todo cabe y se abre».
+- [x] **Step 2:** `npm run e2e` y `npm run e2e:cuentas` (pide `docker compose up -d` y los puertos 5320, 5322 y 5323 libres): PASS.
+- [x] **Step 3:** mirar en el navegador, en local, a 1440, 1024 y 390 px, de día y de noche: barra en las cuatro esquinas, mueble girado 45°, zoom máximo, lista larga, móvil con y sin hoja.
+- [x] **Step 4:** rehacer las dos capturas de «Cómo funciona» (1000 px de ancho, con los ejemplos) y revisar `vista-3d.webp`, que también enseña el editor.
+- [x] **Step 5:** en `CLAUDE.md`, corregir la lección de la barra del editor (el chip ya no despliega: abre la columna; el panel derecho existe también con la lista abierta) y añadir por qué la lista no se cierra sola, dónde salen las acciones según vista y ancho, y que `Administracion` se carga aparte por el tope de CSS.
+- [x] **Step 6:** commit `docs: barra del mueble y avisos en columna (plan 34)`. El PR se abre con el visto bueno de Angel.

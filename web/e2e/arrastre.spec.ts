@@ -120,3 +120,31 @@ test('en móvil la barra se quita con la hoja abierta y sus acciones pasan a la 
   await expect(barra).toBeHidden()
   await expect(page.locator('.editor__derecha').getByRole('button', { name: 'Duplicar', exact: true })).toBeVisible()
 })
+
+// Si la lista se cerrara sola al resolver el último aviso, la columna desaparecería y el plano se reencuadraría bajo el puntero.
+test('resolver el último aviso a mitad de un arrastre no corta el arrastre ni cierra la columna', async ({ page }) => {
+  await dormitorioConCama(page)
+  for (let i = 0; i < 2; i++) await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  await page.locator('.avisos__chip--mal').click()
+  const lista = page.getByRole('region', { name: 'Avisos' })
+  await expect(lista).toBeVisible()
+  await expect(page.locator('[data-pin]').first()).toBeAttached()
+
+  // La segunda nace sobre la primera: se lleva hasta la pared de la derecha (ahí ya no hay aviso) y, sin soltar, hacia abajo.
+  const suelo = (await page.locator('.capa-planta polygon').first().boundingBox())!
+  const pieza = page.locator('[data-elemento]').last()
+  const caja = (await pieza.boundingBox())!
+  const desde = { x: caja.x + caja.width / 2, y: caja.y + caja.height / 2 }
+  const enPared = suelo.x + suelo.width - caja.width / 2
+  await page.mouse.move(desde.x, desde.y)
+  await page.mouse.down()
+  await page.mouse.move(enPared, desde.y, { steps: 30 })
+  await expect(lista.getByText('Todo cabe y se abre')).toBeVisible()
+  await expect(page.locator('.editor__derecha--oculta')).toHaveCount(0)
+  expect(await page.locator('.capa-planta polygon').first().boundingBox()).toEqual(suelo)
+  const aMitad = (await pieza.boundingBox())!
+  await page.mouse.move(enPared, desde.y + 50, { steps: 10 })
+  await page.mouse.up()
+  expect((await pieza.boundingBox())!.y - aMitad.y).toBeGreaterThan(40)
+  await expect(lista).toBeVisible()
+})
