@@ -1,7 +1,7 @@
 import type { PointerEvent } from 'react'
 import { desplazarPoligono, type DocumentoDiseno, type Punto } from '../../../nucleo'
 import type { Seleccion } from '../../estado/almacen'
-import { esBotonPrincipal, puntos } from './comun'
+import { esBotonPrincipal, puntos, sueloEnPlano } from './comun'
 
 interface Props {
   documento: DocumentoDiseno
@@ -18,7 +18,7 @@ export default function CapaPlanta({ documento, seleccion, alPulsarPared }: Prop
   const n = planta.length
   return (
     <g className="capa-planta">
-      <polygon points={puntos(planta)} fill={colorSuelo} />
+      <polygon points={puntos(planta)} fill={sueloEnPlano(colorSuelo)} />
       <path className="capa-planta__muros" d={`${trazado(exterior)} ${trazado(planta)}`} fillRule="evenodd" />
       {alPulsarPared && planta.map((p, i) => {
         const j = (i + 1) % n

@@ -193,3 +193,17 @@ test('en móvil el foco entra en la lista de avisos al abrirla y vuelve al chip 
     await expect(chip).toBeFocused()
   }
 })
+
+test('una planta se arrastra también desde una esquina de su caja, donde no hay dibujo', async ({ page }) => {
+  await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Planta/ }).click()
+  await page.keyboard.press('Escape')
+  const antes = (await expect.poll(() => posicionesGuardadas(page)).toHaveLength(1), (await posicionesGuardadas(page))![0]!)
+  const caja = (await page.locator('[data-elemento] .capa-elementos__huella').boundingBox())!
+  const [x, y] = [caja.x + 3, caja.y + 3]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y + 40, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await posicionesGuardadas(page))![0]!.x).toBeGreaterThan(antes.x + 5)
+})

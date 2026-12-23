@@ -84,9 +84,9 @@
 :is(.capa-elementos__pieza, .capa-aberturas__pieza, [data-estructura]):not(.lienzo--pulsable) { pointer-events: none; }
 .lienzo--seleccionado .capa-estructura__contorno { stroke: var(--terracota); stroke-width: 2; }
 
-.capa-elementos__huella { stroke: var(--tinta); stroke-width: 1; }
+.capa-elementos__contorno { fill: none; stroke: var(--tinta); stroke-width: 1; pointer-events: none; }
 .capa-elementos__apertura { fill: none; stroke: var(--gris); stroke-width: 1; pointer-events: none; }
-[data-conflicto] .capa-elementos__huella { stroke: var(--conflicto); stroke-width: 2; }
+[data-conflicto] .capa-elementos__contorno { stroke: var(--conflicto); stroke-width: 2; stroke-opacity: 1; }
 /* Encima de las piezas, con un borde claro para leerse también sobre una pieza oscura. */
 .capa-elementos__nombres .lienzo__texto {
   paint-order: stroke;

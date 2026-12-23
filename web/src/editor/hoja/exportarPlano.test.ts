@@ -26,13 +26,24 @@ describe('svgDelPlano', () => {
     expect(estilo).not.toBeNull()
     expect(raiz.firstElementChild).toBe(estilo)
     // Lo que sin CSS saldría mal: las paredes pulsables (negras), el texto, las cotas y las huellas.
-    for (const regla of ['.capa-planta__pared', '.lienzo__texto', '.capa-cotas__cota line', '.capa-elementos__huella', 'font-family']) {
+    for (const regla of ['.capa-planta__pared', '.lienzo__texto', '.capa-cotas__cota line', '.capa-elementos__contorno', 'font-family']) {
       expect(estilo.textContent).toContain(regla)
     }
     // Sin variables de CSS sin resolver (solo --escala, que va en línea en el propio svg).
     expect(estilo.textContent).not.toMatch(/var\(--(?!escala)/)
     expect(raiz.querySelectorAll('[data-elemento="a"]')).toHaveLength(1)
     expect(raiz.querySelectorAll('text').length).toBeGreaterThan(0)
+  })
+})
+
+describe('svgDelPlano: el suelo', () => {
+  it('va más claro que el elegido, también en el vano de la puerta', () => {
+    const doc = cocina()
+    doc.estancia.colorSuelo = '#c8a77d'
+    const svg = svgDelPlano(doc)
+    // El suelo y el vano.
+    expect(svg.match(/#e9dccb/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(svg).not.toContain('#c8a77d')
   })
 })
 

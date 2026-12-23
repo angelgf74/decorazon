@@ -18,7 +18,7 @@ export const ESTILOS_DEL_PLANO = `
   .capa-estructura__contorno { stroke: #2b2622; stroke-width: 1; }
   .capa-estructura__radiador .capa-estructura__contorno { fill: #b9b4ae; }
   .capa-estructura__viga .capa-estructura__contorno { fill: rgb(43 38 34 / 0.12); }
-  .capa-elementos__huella { stroke: #2b2622; stroke-width: 1; }
+  .capa-elementos__contorno { fill: none; stroke: #2b2622; stroke-width: 1; }
   .capa-elementos__apertura { fill: none; stroke: #6f6862; stroke-width: 1; }
   .capa-elementos__nombres .lienzo__texto { paint-order: stroke; stroke: rgb(255 255 255 / 0.85); stroke-width: calc(3px / var(--escala, 1)); stroke-linejoin: round; }
   .capa-elementos__candado rect { fill: #2b2622; }
