@@ -42,6 +42,8 @@
  * acciones y la cuenta (derecha). Las dos de los lados reparten el sitio a partes iguales para que el centro quede centrado.
  */
 .barra {
+  /* Que recorte su texto en vez de ensanchar la página: con otra letra no cabe a 768 px. */
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--esp-3);

@@ -43,3 +43,17 @@ test('desde 1024 px la ficha sigue en su columna, a la derecha', async ({ page }
   expect(f.x).toBeGreaterThanOrEqual(plano.x + plano.width - 1)
   expect(f.y).toBeCloseTo(plano.y, 0)
 })
+
+test('con una letra más ancha, la cabecera se recorta y no ensancha la página', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/')
+  await page.getByRole('button', { name: /Abrir una copia/ }).nth(1).click()
+  // La letra del sistema cambia de ancho con cada equipo: en Linux el texto del guardado ya no cabía.
+  await page.addStyleTag({ content: '.barra { letter-spacing: 0.15em; }' })
+  await expect(page.locator('.barra__guardado')).toHaveText('Guardado en este navegador')
+  for (const zona of ['.barra', '.editor__cuerpo']) expect((await page.locator(zona).boundingBox())!.width, zona).toBe(768)
+  await page.screenshot({ path: 'test-results/cabecera-768.png', clip: { x: 0, y: 0, width: 768, height: 120 } })
+  const pasos = (await page.locator('.barra__centro').boundingBox())!, deshacer = (await page.getByRole('button', { name: 'Deshacer' }).boundingBox())!
+  expect(deshacer.x).toBeGreaterThanOrEqual(pasos.x + pasos.width)
+  await expect(page.getByRole('link', { name: 'Entrar' })).toBeInViewport({ ratio: 1 })
+})
