@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aPantalla, aPlano, encuadrar, ESCALA_MAX, MARGEN_ENCUADRE_PX, pellizcar, zoomEn } from './vista'
+import { aPantalla, aPlano, asomar, encuadrar, ESCALA_MAX, MARGEN_ENCUADRE_PX, pellizcar, zoomEn } from './vista'
 
 const planta = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 330 }, { x: 0, y: 330 }]
 
@@ -60,5 +60,21 @@ describe('vista', () => {
     expect(v.escala).toBe(ESCALA_MAX)
     const juntos = pellizcar({ x: 0, y: 0, escala: 1 }, [{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 0, y: 0 }, { x: 10, y: 0 }])
     expect(Number.isFinite(juntos.escala)).toBe(true)
+  })
+})
+
+describe('asomar', () => {
+  const v = { x: 10, y: 0, escala: 1 }
+  it.each([
+    ['ya se ve: no se mueve', 100, 200, 0],
+    ['por debajo: sube lo justo', 300, 380, -44],
+    ['por encima: baja lo justo', -20, 40, 84],
+    ['no cabe en la franja: se centra', 0, 390, 5],
+  ])('%s', (_, minY, maxY, y) => {
+    expect(asomar(v, minY, maxY, 400)).toEqual({ ...v, y })
+  })
+
+  it('en un plano bajo el margen se reduce', () => {
+    expect(asomar(v, 150, 170, 200)).toEqual({ ...v, y: -20 })
   })
 })

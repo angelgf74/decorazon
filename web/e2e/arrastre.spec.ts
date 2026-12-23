@@ -255,3 +255,24 @@ test('arrastrar un mueble sin seleccionar: sigue al puntero y la columna derecha
   await page.mouse.up()
   await expect(page.locator('.editor__derecha')).toBeVisible()
 })
+
+test('en móvil, en una estancia alargada, elegir un mueble no lo encoge y lo deja a la vista', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/disenar')
+  await page.getByRole('radio', { name: 'Dormitorio' }).check()
+  await page.getByLabel('Ancho').fill('250')
+  await page.getByLabel('Largo').fill('600')
+  await page.getByRole('button', { name: 'Crear estancia' }).click()
+  await anadirEnMovil(page, /^Mesita/)
+  const huella = page.locator('[data-elemento] .capa-elementos__huella')
+  const ladoCorto = async () => { const c = (await huella.boundingBox())!; return Math.min(c.width, c.height) }
+  await expect(page.locator('.editor__derecha')).toBeVisible()
+  await expect.poll(ladoCorto).toBeGreaterThanOrEqual(24)
+  const plano = (await page.locator('.lienzo__svg').boundingBox())!
+  const caja = (await huella.boundingBox())!
+  expect(caja.y).toBeGreaterThan(plano.y)
+  expect(caja.y + caja.height).toBeLessThan(plano.y + plano.height)
+  // Al soltarla, la estancia vuelve a caber entera.
+  await page.getByRole('button', { name: 'Soltar la selección' }).click()
+  await expect.poll(async () => { const s = (await page.locator('.capa-planta polygon').first().boundingBox())!, p = (await page.locator('.lienzo__svg').boundingBox())!; return s.y > p.y && s.y + s.height < p.y + p.height }).toBe(true)
+})

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react'
-import { catalogoBase, desplazarPoligono, moverElemento, type Punto } from '../../nucleo'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react'
+import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, rectangulo, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
 import { useConflictos } from '../estado/conflictos'
 import { almacen, useEditor, type Seleccion } from '../estado/almacen'
-import { alternarSeleccion, anadirTipo } from '../estado/elementos'
+import { alternarSeleccion, anadirTipo, idsSeleccionados } from '../estado/elementos'
 import { cortarArrastre, EVENTO_SOLTAR_TIPO, MIME_TIPO, pulsarAbertura, pulsarElemento, pulsarEstructura, UMBRAL_ARRASTRE_PX, type APlano, type DetalleSoltarTipo } from './arrastres'
 import CapaAberturas from './capas/CapaAberturas'
 import CapaCotas, { CotaLibre, CotasElemento, CotasEnPared } from './capas/CapaCotas'
@@ -18,7 +18,7 @@ import { ContextoLienzo, puntoDelPlano } from './usarPuntoDelPlano'
 import BarraDeMueble from './BarraDeMueble'
 import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
-import { encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
+import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
 import Icono from '../comunes/Icono'
 import './lienzo.css'
 
@@ -56,13 +56,22 @@ const alternarDesde = (id: string, previa: Seleccion) => {
   alternarSeleccion(id)
 }
 
+/** El alto que tiene el plano sin ninguna hoja abierta (móvil). En escritorio, el suyo. */
+function altoSinHoja(el: Element): number {
+  const cuerpo = el.closest('.editor__cuerpo')
+  return cuerpo === null ? 0 : cuerpo.clientHeight - (parseFloat(getComputedStyle(cuerpo).paddingBottom) || 0)
+}
+
 /**
  * Plano 2D en SVG. Todo se dibuja en cm dentro del `<g>` transformado. En el paso 1 lleva las cotas y los tiradores de la estancia;
  * en el paso 2, los muebles se mueven y giran, y recibe los tipos que se sueltan desde el catálogo.
  * `children` va encima de las capas, en las mismas coordenadas (el punto del puntero sale de `usePuntoDelPlano`).
  */
-/** `sinPistas`: con la guía del primer uso abierta, la píldora de pistas sobraría. */
-export default function Lienzo({ children, sinPistas = false }: { children?: ReactNode; sinPistas?: boolean }) {
+/**
+ * `sinPistas`: con la guía del primer uso abierta, la píldora de pistas sobraría.
+ * `conFicha`: está abierta la ficha de lo elegido; en el móvil le quita alto al plano.
+ */
+export default function Lienzo({ children, sinPistas = false, conFicha = false }: { children?: ReactNode; sinPistas?: boolean; conFicha?: boolean }) {
   const documento = useEditor((e) => e.documento)
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
@@ -101,6 +110,11 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   const tamano = useRef<Tamano>({ ancho: 0, alto: 0 })
   // Cambió de tamaño con un dedo en el plano: el ajuste espera a que se levante, o el mueble se iría de debajo.
   const ajustePendiente = useRef<(() => void) | null>(null)
+  // Con la ficha de un mueble abierta se conserva el zoom de sin ella: encuadrar en lo que queda lo dejaría diminuto.
+  const elegidos = conFicha ? idsSeleccionados(seleccion).join() : ''
+  const fichaAbierta = useRef(conFicha)
+  const enFicha = useRef(false)
+  const pedirAjuste = useRef<(() => void) | null>(null)
   // El mismo tamaño, para pintar: la barra del mueble no se sale de él.
   const [tamanoSvg, setTamanoSvg] = useState<Tamano>({ ancho: 0, alto: 0 })
   const contexto = useMemo(() => ({ plano, vista: vistaActual }), [])
@@ -129,13 +143,17 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
     setVista(vistaActual.current)
   }, [])
 
-  /** Encuadra la estancia con sus muros; false si el svg aún no tiene tamaño. */
-  const encuadrarVista = useCallback((): boolean => {
+  /** Encuadra la estancia con sus muros, con el zoom de un plano de `altoDelZoom` px si se da; false si el svg aún no tiene tamaño. */
+  const encuadrarVista = useCallback((altoDelZoom?: number): boolean => {
     const doc = almacen.getState().documento
     const caja = svg.current?.getBoundingClientRect()
     if (!doc || !caja || caja.width === 0 || caja.height === 0) return false
     const { planta, grosorPared } = doc.estancia
-    aplicar(() => encuadrar(desplazarPoligono(planta, grosorPared), caja.width, caja.height))
+    const alto = Math.max(altoDelZoom ?? 0, caja.height)
+    aplicar(() => {
+      const v = encuadrar(desplazarPoligono(planta, grosorPared), caja.width, alto)
+      return { ...v, y: v.y - (alto - caja.height) / 2 }
+    })
     movidaAMano.current = false
     tamano.current = { ancho: caja.width, alto: caja.height }
     setTamanoSvg(tamano.current)
@@ -155,21 +173,34 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
     let encuadrado = encuadrarVista()
     const ajustar = () => {
       ajustePendiente.current = null
-      if (!encuadrado || !movidaAMano.current) {
-        encuadrado = encuadrarVista()
-        return
-      }
-      // Movido a mano: se conserva lo que había en el centro.
+      const { documento: doc, seleccion: s } = almacen.getState()
+      const ids = fichaAbierta.current ? idsSeleccionados(s) : []
       const caja = el.getBoundingClientRect()
       const antes = tamano.current
-      tamano.current = { ancho: caja.width, alto: caja.height }
-      setTamanoSvg(tamano.current)
-      aplicar((v) => ({ ...v, x: v.x + (caja.width - antes.ancho) / 2, y: v.y + (caja.height - antes.alto) / 2 }))
+      const cambia = caja.width !== antes.ancho || caja.height !== antes.alto || ids.length > 0 !== enFicha.current
+      enFicha.current = ids.length > 0
+      if (!encuadrado || (cambia && !movidaAMano.current)) {
+        encuadrado = encuadrarVista(enFicha.current ? altoSinHoja(el) : undefined)
+      } else if (cambia) {
+        // Movido a mano: se conserva lo que había en el centro.
+        tamano.current = { ancho: caja.width, alto: caja.height }
+        setTamanoSvg(tamano.current)
+        aplicar((v) => ({ ...v, x: v.x + (caja.width - antes.ancho) / 2, y: v.y + (caja.height - antes.alto) / 2 }))
+      }
+      // Solo si una hoja le quita alto al plano: en escritorio no se mueve al elegir.
+      const puntos = doc?.elementos.filter((e) => ids.includes(e.id)).flatMap((e) => rectangulo(e.posicion, e.medidas.ancho, e.medidas.fondo, e.rotacion)) ?? []
+      if (!encuadrado || puntos.length === 0 || altoSinHoja(el) <= caja.height + 1) return
+      aplicar((v) => {
+        const { minY, maxY } = cajaPlanta(puntos.map((p) => aPantalla(v, p)))
+        return asomar(v, minY, maxY, caja.height)
+      })
     }
-    const observador = new ResizeObserver(() => {
+    const pedir = () => {
       if (toques.current.size > 0) ajustePendiente.current = ajustar
       else ajustar()
-    })
+    }
+    pedirAjuste.current = pedir
+    const observador = new ResizeObserver(pedir)
     observador.observe(el)
     // React registra la rueda como pasiva: hace falta un oyente propio para poder cancelar el desplazamiento de la página.
     const rueda = (ev: WheelEvent) => {
@@ -187,6 +218,12 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
       zona.removeEventListener('wheel', rueda)
     }
   }, [aplicar, encuadrarVista])
+
+  // La ficha puede abrirse, o cambiar de mueble, sin que cambie el tamaño del plano.
+  useLayoutEffect(() => {
+    fichaAbierta.current = conFicha
+    pedirAjuste.current?.()
+  }, [conFicha, elegidos])
 
   // Paso 2: lo mismo que `alSoltarTipo`, para el tipo que el catálogo arrastra con el dedo desde su asa.
   useEffect(() => {

@@ -26,6 +26,15 @@ export function encuadrar(planta: Punto[], anchoPx: number, altoPx: number, marg
 export const aPantalla = (v: Vista2D, p: Punto): Punto => ({ x: v.x + p.x * v.escala, y: v.y + p.y * v.escala })
 export const aPlano = (v: Vista2D, px: Punto): Punto => ({ x: (px.x - v.x) / v.escala, y: (px.y - v.y) / v.escala })
 
+/** Sube o baja el plano lo justo para que lo que va de `minY` a `maxY` (px) se vea; si no cabe, lo centra. El zoom no cambia. */
+export function asomar(v: Vista2D, minY: number, maxY: number, altoPx: number): Vista2D {
+  const margen = Math.min(MARGEN_ENCUADRE_PX, altoPx / 4)
+  const arriba = margen - minY, abajo = altoPx - margen - maxY
+  // Moverse entre `arriba` y `abajo` lo deja dentro; si se cruzan, no cabe.
+  const dy = arriba > abajo ? (arriba + abajo) / 2 : Math.min(Math.max(0, arriba), abajo)
+  return dy === 0 ? v : { ...v, y: v.y + dy }
+}
+
 /** Zoom que deja quieto el punto del plano bajo `px`. */
 export function zoomEn(v: Vista2D, factor: number, px: Punto): Vista2D {
   const escala = recortar(v.escala * factor)

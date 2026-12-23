@@ -136,7 +136,7 @@ export default function Editor() {
             <SinFallos alternativa={<AvisoVista3D texto={textos.vista3d.sinCarga} />} alFallar={() => setVista3D(vista3dPerezosa)}>
               <Suspense fallback={textos.vista3d.cargando}><Vista3D /></Suspense>
             </SinFallos>
-          ) : <Lienzo sinPistas={guia} />}
+          ) : <Lienzo sinPistas={guia} conFicha={hayPanel && !hojaDelPaso} />}
           <div className="editor__avisos"><AvisosDelPlano /></div>
           <SelectorDeVista />
         </div>

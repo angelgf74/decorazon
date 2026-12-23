@@ -460,12 +460,13 @@ describe('Lienzo: solo el botón principal toma las piezas', () => {
   })
 })
 
+const vistaDe = (container: HTMLElement) => {
+  const [x, y, escala] = container.querySelector('svg > g')!.getAttribute('transform')!.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)!.map(Number)
+  return { x: x!, y: y!, escala: escala! }
+}
+
 describe('Lienzo con los dedos', () => {
   const svgDe = (container: HTMLElement) => container.querySelector('svg')!
-  const vistaDe = (container: HTMLElement) => {
-    const [x, y, escala] = container.querySelector('svg > g')!.getAttribute('transform')!.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)!.map(Number)
-    return { x: x!, y: y!, escala: escala! }
-  }
 
   it('pellizcar el fondo amplía alrededor del punto medio; el dedo que queda no desplaza ni anula la selección', () => {
     colocar('armario', 'a', { x: 80, y: 50 })
@@ -544,6 +545,64 @@ describe('Lienzo con los dedos', () => {
       }
     } finally {
       espia.mockRestore()
+      globalThis.ResizeObserver = original
+    }
+  })
+})
+
+describe('Lienzo con la ficha del mueble abierta (móvil)', () => {
+  it('conserva el zoom de antes y sube el plano lo justo; al cerrarla, vuelve a encuadrar', () => {
+    let avisar = () => {}
+    const original = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) { avisar = () => cb([], this as unknown as ResizeObserver) }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    let tam = { width: 390, height: 735 }
+    const espias = [
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+        () => ({ x: 0, y: 0, left: 0, top: 0, right: tam.width, bottom: tam.height, width: tam.width, height: tam.height, toJSON: () => ({}) }) as DOMRect),
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) { return this.classList.contains('editor__cuerpo') ? 735 : 0 }),
+    ]
+    try {
+      almacen.getState().crear('dormitorio', 250, 600, 250)
+      almacen.getState().irAPaso(2)
+      const mesita = catalogoBase.get('mesita')!
+      almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(mesita, { x: 100, y: 40 }, 'arriba'), elementoNuevo(mesita, { x: 100, y: 570 }, 'abajo')] }))
+      const { estancia } = almacen.getState().documento!
+      const encuadre = (alto: number) => encuadrar(desplazarPoligono(estancia.planta, estancia.grosorPared), 390, alto)
+      const montado = (conFicha: boolean) => <div className="editor__cuerpo"><Lienzo conFicha={conFicha} /></div>
+      const { container, rerender } = render(montado(false))
+      const seVe = (y: number) => {
+        const v = vistaDe(container)
+        expect(v.y + (y - 20) * v.escala).toBeGreaterThanOrEqual(60)
+        expect(v.y + (y + 20) * v.escala).toBeLessThanOrEqual(tam.height - 60)
+      }
+      expect(vistaDe(container)).toEqual(encuadre(735))
+
+      act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'abajo' }))
+      tam = { width: 390, height: 462 }
+      rerender(montado(true))
+      act(() => avisar())
+      expect(vistaDe(container).escala).toBeCloseTo(encuadre(735).escala)
+      seVe(570)
+      // Con la ficha abierta, elegir otro que no se ve también lo enseña, sin tocar el zoom.
+      act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'arriba' }))
+      expect(vistaDe(container).escala).toBeCloseTo(encuadre(735).escala)
+      seVe(40)
+      // «Encuadrar» enseña la estancia entera en lo que queda.
+      fireEvent.click(screen.getByRole('button', { name: 'Encuadrar' }))
+      expect(vistaDe(container)).toEqual(encuadre(462))
+
+      act(() => almacen.getState().seleccionar(null))
+      tam = { width: 390, height: 735 }
+      rerender(montado(false))
+      act(() => avisar())
+      expect(vistaDe(container)).toEqual(encuadre(735))
+    } finally {
+      for (const e of espias) e.mockRestore()
       globalThis.ResizeObserver = original
     }
   })
