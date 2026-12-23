@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react'
-import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, rectangulo, type Punto } from '../../nucleo'
+import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
 import { useConflictos } from '../estado/conflictos'
 import { almacen, useEditor, type Seleccion } from '../estado/almacen'
-import { alternarSeleccion, anadirTipo, idsSeleccionados } from '../estado/elementos'
+import { alternarSeleccion, anadirTipo } from '../estado/elementos'
 import { cortarArrastre, EVENTO_SOLTAR_TIPO, MIME_TIPO, pulsarAbertura, pulsarElemento, pulsarEstructura, UMBRAL_ARRASTRE_PX, type APlano, type DetalleSoltarTipo } from './arrastres'
 import CapaAberturas from './capas/CapaAberturas'
 import CapaCotas, { CotaLibre, CotasElemento, CotasEnPared } from './capas/CapaCotas'
@@ -18,6 +18,7 @@ import { ContextoLienzo, puntoDelPlano } from './usarPuntoDelPlano'
 import BarraDeMueble from './BarraDeMueble'
 import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
+import { puntosDeSeleccion } from './puntosDeSeleccion'
 import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
 import Icono from '../comunes/Icono'
 import './lienzo.css'
@@ -112,8 +113,8 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
   const tamano = useRef<Tamano>({ ancho: 0, alto: 0 })
   // Cambió de tamaño con un dedo en el plano: el ajuste espera a que se levante, o el mueble se iría de debajo.
   const ajustePendiente = useRef<(() => void) | null>(null)
-  // Con la ficha de un mueble abierta se conserva el zoom de sin ella: encuadrar en lo que queda lo dejaría diminuto.
-  const elegidos = conFicha ? idsSeleccionados(seleccion).join() : ''
+  // Con la ficha de algo elegido abierta se conserva el zoom de sin ella: encuadrar en lo que queda lo dejaría diminuto.
+  const claveElegido = conFicha ? JSON.stringify(seleccion) : ''
   const fichaAbierta = useRef(conFicha)
   const enFicha = useRef(false)
   const pedirAjuste = useRef<(() => void) | null>(null)
@@ -176,11 +177,11 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
     const ajustar = () => {
       ajustePendiente.current = null
       const { documento: doc, seleccion: s } = almacen.getState()
-      const ids = fichaAbierta.current ? idsSeleccionados(s) : []
+      const puntos = doc && fichaAbierta.current ? puntosDeSeleccion(doc, s) : []
       const caja = el.getBoundingClientRect()
       const antes = tamano.current
-      const cambia = caja.width !== antes.ancho || caja.height !== antes.alto || ids.length > 0 !== enFicha.current
-      enFicha.current = ids.length > 0
+      const cambia = caja.width !== antes.ancho || caja.height !== antes.alto || puntos.length > 0 !== enFicha.current
+      enFicha.current = puntos.length > 0
       if (!encuadrado || (cambia && !movidaAMano.current)) {
         encuadrado = encuadrarVista(enFicha.current ? altoSinHoja(el) : undefined)
       } else if (cambia) {
@@ -190,7 +191,6 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
         aplicar((v) => ({ ...v, x: v.x + (caja.width - antes.ancho) / 2, y: v.y + (caja.height - antes.alto) / 2 }))
       }
       // Solo si una hoja le quita alto al plano: en escritorio no se mueve al elegir.
-      const puntos = doc?.elementos.filter((e) => ids.includes(e.id)).flatMap((e) => rectangulo(e.posicion, e.medidas.ancho, e.medidas.fondo, e.rotacion)) ?? []
       if (!encuadrado || puntos.length === 0 || altoSinHoja(el) <= caja.height + 1) return
       aplicar((v) => {
         const { minY, maxY } = cajaPlanta(puntos.map((p) => aPantalla(v, p)))
@@ -225,7 +225,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
   useLayoutEffect(() => {
     fichaAbierta.current = conFicha
     pedirAjuste.current?.()
-  }, [conFicha, elegidos])
+  }, [conFicha, claveElegido])
 
   // Paso 2: lo mismo que `alSoltarTipo`, para el tipo que el catálogo arrastra con el dedo desde su asa.
   useEffect(() => {
