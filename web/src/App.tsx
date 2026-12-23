@@ -1,5 +1,5 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import Administracion from './administracion/Administracion'
 import NavegacionDeSesion from './cuenta/NavegacionDeSesion'
 import ConfirmarRegistro from './cuenta/paginas/ConfirmarRegistro'
 import MiCuenta from './cuenta/paginas/MiCuenta'
@@ -12,10 +12,21 @@ import MisDisenos from './disenos/paginas/MisDisenos'
 import VistaCompartida from './disenos/paginas/VistaCompartida'
 import AnfitrionDeVistasPrevias from './disenos/vistaPrevia/AnfitrionDeVistasPrevias'
 import Editor from './editor/Editor'
+import SinFallos from './editor/comunes/SinFallos'
 import Inicio from './paginas/Inicio'
 import ComoFunciona from './paginas/ComoFunciona'
 import Privacidad from './paginas/Privacidad'
 import Metadatos from './Metadatos'
+import { versionCargada } from './recargaPorVersion'
+import { textos } from './textos'
+
+// Solo la abre quien administra: su código y su CSS no van en el arranque de todos (pruebas-build/presupuesto.test.ts).
+const Administracion = lazy(() =>
+  import('./administracion/Administracion').then((modulo) => {
+    versionCargada()
+    return modulo
+  }),
+)
 
 export default function App() {
   return (
@@ -37,7 +48,11 @@ export default function App() {
         <Route path="/cuenta" element={<><Metadatos pagina="cuenta" /><MiCuenta /></>} />
         <Route path="/como-funciona" element={<><Metadatos pagina="comoFunciona" /><ComoFunciona /></>} />
         <Route path="/privacidad" element={<><Metadatos pagina="privacidad" /><Privacidad /></>} />
-        <Route path="/administracion" element={<Administracion />} />
+        <Route path="/administracion" element={
+          <SinFallos alternativa={<p>{textos.administracion.sinCarga}</p>}>
+            <Suspense fallback={null}><Administracion /></Suspense>
+          </SinFallos>
+        } />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </BrowserRouter>

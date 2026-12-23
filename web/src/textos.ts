@@ -248,6 +248,8 @@ export const textos = {
     bloquear: 'Bloquear',
     desbloquear: 'Desbloquear',
     voltear: 'Voltear',
+    girar90: 'Girar 90°',
+    acciones: 'Acciones del mueble',
     nombre: 'Nombre',
     materialDe: (zona: string) => `Material de ${zona}`,
     materiales: { tela: 'Tela', madera: 'Madera', lacado: 'Lacado', metal: 'Metal', vidrio: 'Vidrio', ceramica: 'Cerámica' },
@@ -297,6 +299,7 @@ export const textos = {
   avisos: {
     titulo: 'Avisos',
     todoBien: 'Todo cabe y se abre',
+    cerrar: 'Cerrar avisos',
   },
   vista3d: {
     cargando: 'Cargando la vista 3D…',
@@ -383,6 +386,7 @@ export const textos = {
   administracion: {
     titulo: 'Administración',
     enlace: 'Administración',
+    sinCarga: 'No se pudo cargar la página. Vuelve a intentarlo.',
     resumen: 'Cuentas, cuántos diseños guardan y cuánto ocupan en el servidor (diseños, vistas previas y versiones anteriores), de más a menos espacio.',
     cargando: 'Cargando…',
     vacio: 'Aún no hay cuentas',

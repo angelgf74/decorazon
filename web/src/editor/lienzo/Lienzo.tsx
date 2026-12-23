@@ -10,10 +10,13 @@ import CapaCotas, { CotaLibre, CotasElemento, CotasEnPared } from './capas/CapaC
 import CapaConflictos from './capas/CapaConflictos'
 import CapaElementos from './capas/CapaElementos'
 import CapaEstructura, { PatronRayado } from './capas/CapaEstructura'
+import CapaPines from './capas/CapaPines'
 import CapaPlanta from './capas/CapaPlanta'
 import CapaTiradores, { TiradorGiro } from './capas/CapaTiradores'
 import type { AlPulsar } from './capas/comun'
 import { ContextoLienzo, puntoDelPlano } from './usarPuntoDelPlano'
+import BarraDeMueble from './BarraDeMueble'
+import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
 import { encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
 import Icono from '../comunes/Icono'
@@ -64,6 +67,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
   const conflictos = useConflictos()
+  const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
   const svg = useRef<SVGSVGElement>(null)
   const plano = useRef<SVGGElement>(null)
   const vistaActual = useRef<Vista2D>(VISTA_INICIAL)
@@ -94,7 +98,9 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   const primerDedoSobre = useRef<string | null>(null)
   // Mientras no se mueva a mano, al cambiar el tamaño (abrir una hoja en el móvil) se vuelve a encuadrar.
   const movidaAMano = useRef(false)
-  const tamano = useRef({ ancho: 0, alto: 0 })
+  const tamano = useRef<Tamano>({ ancho: 0, alto: 0 })
+  // El mismo tamaño, para pintar: la barra del mueble no se sale de él.
+  const [tamanoSvg, setTamanoSvg] = useState<Tamano>({ ancho: 0, alto: 0 })
   const contexto = useMemo(() => ({ plano, vista: vistaActual }), [])
   // Paso 1: pulsar una abertura o una pieza de estructura la selecciona y empieza a arrastrarla.
   const aPlano: APlano = (ev) => puntoDelPlano(contexto, ev)
@@ -130,6 +136,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
     aplicar(() => encuadrar(desplazarPoligono(planta, grosorPared), caja.width, caja.height))
     movidaAMano.current = false
     tamano.current = { ancho: caja.width, alto: caja.height }
+    setTamanoSvg(tamano.current)
     return true
   }, [aplicar])
 
@@ -153,6 +160,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
       const caja = el.getBoundingClientRect()
       const antes = tamano.current
       tamano.current = { ancho: caja.width, alto: caja.height }
+      setTamanoSvg(tamano.current)
       aplicar((v) => ({ ...v, x: v.x + (caja.width - antes.ancho) / 2, y: v.y + (caja.height - antes.alto) / 2 }))
     })
     observador.observe(el)
@@ -294,12 +302,12 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   }
 
   // Paso 2: un tipo arrastrado desde el catálogo se añade donde se suelta.
-  const alPasarPorEncima = (ev: DragEvent<SVGSVGElement>) => {
+  const alPasarPorEncima = (ev: DragEvent) => {
     if (paso !== 2 || !ev.dataTransfer.types.includes(MIME_TIPO)) return
     ev.preventDefault()
     ev.dataTransfer.dropEffect = 'copy'
   }
-  const alSoltarTipo = (ev: DragEvent<SVGSVGElement>) => {
+  const alSoltarTipo = (ev: DragEvent) => {
     const tipo = ev.dataTransfer.getData(MIME_TIPO)
     if (paso !== 2 || !tipo) return
     ev.preventDefault()
@@ -311,7 +319,8 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   const enArrastre = arrastrado === null ? undefined : documento.elementos.find((e) => e.id === arrastrado)
 
   return (
-    <div className="lienzo">
+    // Soltar un tipo vale en todo el plano, también sobre la barra del mueble y los controles que flotan en él.
+    <div className="lienzo" onDragOver={alPasarPorEncima} onDrop={alSoltarTipo}>
       <svg
         ref={svg}
         className={`lienzo__svg${arrastrando ? ' lienzo__svg--arrastrando' : ''}${midiendo ? ' lienzo__svg--midiendo' : ''}`}
@@ -323,8 +332,6 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
         onPointerMove={alMover}
         onPointerUp={(ev) => alSoltar(ev, false)}
         onPointerCancel={(ev) => alSoltar(ev, true)}
-        onDragOver={alPasarPorEncima}
-        onDrop={alSoltarTipo}
       >
         <defs><PatronRayado id="lienzo-rayado" /></defs>
         {/* --escala deja el texto del plano a tamaño constante en pantalla (lienzo.css). */}
@@ -340,6 +347,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
             {/* Las vigas van por el techo: encima de los muebles. */}
             <CapaEstructura documento={documento} seleccion={seleccion} vigas alPulsar={paso === 1 && !midiendo ? pulsar.estructura : undefined} />
             <CapaConflictos conflictos={conflictos} />
+            {avisosAbiertos && <CapaPines documento={documento} conflictos={conflictos} escala={vista.escala} />}
             {paso === 1 && (
               <>
                 <CapaCotas documento={documento} seleccion={seleccion} escala={vista.escala} soloVer={midiendo} />
@@ -354,6 +362,10 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
           </ContextoLienzo.Provider>
         </g>
       </svg>
+      {/* Arrastrando o girando se quita: taparía el sitio al que va el mueble. */}
+      {paso === 2 && elegido && arrastrado === null && !midiendo && (
+        <BarraDeMueble e={elegido} planta={documento.estancia.planta} vista={vista} lienzo={tamanoSvg} />
+      )}
       <div className="lienzo__controles" role="group" aria-label={textos.lienzo.controles}>
         <button type="button" className="boton-icono lienzo__medir" aria-label={textos.lienzo.medir} title={textos.lienzo.medirPista}
           aria-pressed={midiendo} onClick={alternarMedir}>

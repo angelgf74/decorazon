@@ -37,6 +37,9 @@ export const TRAZADOS = {
   candado: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   candadoAbierto: ['M5 11h14v10H5z', 'M8 11V7a4 4 0 0 1 7.5-2'],
   voltear: ['M12 3v18', 'M9 7H4v10h5', 'M15 7h5v10h-5', 'M4 7l5 10', 'M20 7l-5 10'],
+  girar: ['M20 12a8 8 0 1 1-2.5-5.8', 'M20 3v4.5h-4.5'],
+  duplicar: ['M8 8h12v12H8z', 'M16 4H4v12'],
+  borrar: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
   regla: ['M3 17 17 3l4 4L7 21z', 'm7 13 2 2', 'm10 10 2 2', 'm13 7 2 2'],
 } satisfies Record<string, string[]>
 

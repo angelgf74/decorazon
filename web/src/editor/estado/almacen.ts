@@ -33,6 +33,9 @@ export interface EstadoEditor {
   /** «Seleccionar varios» del móvil (M-02): cada toque en un mueble lo añade o lo quita, como Mayúsculas+clic. */
   variosActivo: boolean
   activarVarios(activo: boolean): void
+  /** La lista de avisos de la columna derecha: solo la abre y la cierra quien usa el editor (o cambiar de diseño). */
+  avisosAbiertos: boolean
+  abrirAvisos(abiertos: boolean): void
   crear(tipo: TipoEstancia, ancho: number, largo: number, alto: number, forma?: FormaDePlanta): void
   cargar(doc: DocumentoDiseno): void
   cambiar(f: (d: DocumentoDiseno) => DocumentoDiseno, grupo?: string): void
@@ -76,7 +79,7 @@ const pasoDe = (s: NonNullable<Seleccion>): Paso => (s.tipo === 'elemento' || s.
 /** Si lo seleccionado es de este paso: pared, esquina, abertura o estructura en el 1; elemento en el 2. */
 export const seleccionDelPaso = (s: Seleccion | null, paso: Paso): boolean => s !== null && pasoDe(s) === paso
 
-const vacio = () => ({ pasado: [], futuro: [], grupo: null, seleccion: null, aviso: null, variosActivo: false })
+const vacio = () => ({ pasado: [], futuro: [], grupo: null, seleccion: null, aviso: null, variosActivo: false, avisosAbiertos: false })
 
 const pasoDeDocumento = (doc: DocumentoDiseno | null): Paso => (doc !== null && doc.elementos.length > 0 ? 2 : 1)
 
@@ -97,6 +100,7 @@ export function crearAlmacen(): StoreApi<EstadoEditor> {
     origen: ORIGEN_ANONIMO,
     versionRemota: null,
     variosActivo: false,
+    avisosAbiertos: false,
 
     crear: (tipo, ancho, largo, alto, forma) => {
       set({ ...vacio(), documento: redondearNumeros(documentoNuevo(tipo, ancho, largo, alto, forma)), paso: 1 })
@@ -165,6 +169,7 @@ export function crearAlmacen(): StoreApi<EstadoEditor> {
     // Soltar la selección (tocar el fondo, Escape) también termina el modo «Seleccionar varios».
     seleccionar: (s) => set({ seleccion: seleccionValida(s, get().documento), ...(s === null && { variosActivo: false }) }),
     activarVarios: (variosActivo) => set({ variosActivo }),
+    abrirAvisos: (avisosAbiertos) => set({ avisosAbiertos }),
     irAPaso: (paso) => set((e) => ({ paso, seleccion: e.seleccion !== null && pasoDe(e.seleccion) !== paso ? null : e.seleccion, variosActivo: paso === 2 && e.variosActivo })),
     cambiarVista: (vista) => {
       const entra = vista === '3d' && get().vista !== '3d'

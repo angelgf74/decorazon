@@ -159,6 +159,55 @@ describe('Editor: panel derecho contextual', () => {
   })
 })
 
+describe('Editor: avisos en la columna derecha', () => {
+  const columna = () => document.querySelector<HTMLElement>('.editor__derecha')!
+  const chip = () => document.querySelector<HTMLElement>('.avisos__chip--mal')!
+  const region = () => within(columna()).queryByRole('region', { name: textos.avisos.titulo })
+  beforeEach(() => {
+    almacen.getState().cambiarVista('2d')
+    almacen.getState().irAPaso(2)
+    almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(catalogoBase.get('armario')!, { x: 1000, y: 100 }, 'a')] }))
+  })
+
+  it('el chip abre la columna con la lista, sin «Nada seleccionado»; con un mueble, sus propiedades van debajo', async () => {
+    render(<Editor />, { wrapper: MemoryRouter })
+    expect(columna()).toHaveClass('editor__derecha--oculta')
+    await userEvent.click(chip())
+    expect(document.querySelector('.editor__cuerpo')).not.toHaveClass('editor__cuerpo--sin-panel')
+    expect(columna()).not.toHaveClass('editor__derecha--oculta')
+    expect(region()).not.toBeNull()
+    expect(within(columna()).queryByText(textos.propiedades.nadaSeleccionado)).toBeNull()
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'a' }))
+    const propiedades = within(columna()).getByRole('heading', { name: 'Armario' })
+    expect(region()!.compareDocumentPosition(propiedades) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('resolver el último aviso no quita la columna (a mitad de un arrastre, el plano cambiaría de tamaño)', async () => {
+    render(<Editor />, { wrapper: MemoryRouter })
+    await userEvent.click(chip())
+    act(() => almacen.getState().cambiar((d) => ({ ...d, elementos: [] })))
+    expect(columna()).not.toHaveClass('editor__derecha--oculta')
+    expect(within(region()!).getByText(textos.avisos.todoBien)).toBeInTheDocument()
+  })
+
+  it('en móvil el chip abre la hoja, y cerrarla o cambiar de hoja cierra la lista', async () => {
+    render(<Editor />, { wrapper: MemoryRouter })
+    const pestana = (nombre: string) => within(pestanas()).getByText(nombre).closest('button')!
+    await userEvent.click(chip())
+    expect(columna()).toHaveClass('hoja--abierta')
+    await userEvent.click(pestana(textos.barra.propiedades))
+    expect(columna()).not.toHaveClass('hoja--abierta')
+    expect(almacen.getState().avisosAbiertos).toBe(false)
+    await userEvent.click(chip())
+    expect(columna()).toHaveClass('hoja--abierta')
+    await userEvent.click(pestana(textos.barra.catalogo))
+    expect(almacen.getState().avisosAbiertos).toBe(false)
+    await userEvent.click(chip())
+    await userEvent.click(within(columna()).getByRole('button', { name: 'Cerrar avisos' }))
+    expect(columna()).not.toHaveClass('hoja--abierta')
+  })
+})
+
 describe('Editor: hoja para imprimir', () => {
   it('"Imprimir" (en el menú Más acciones) abre la hoja y "Cerrar" vuelve al editor con el foco en "Más acciones"', async () => {
     almacen.getState().cambiarVista('2d')

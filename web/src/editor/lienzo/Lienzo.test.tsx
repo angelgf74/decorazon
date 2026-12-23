@@ -3,7 +3,8 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bloquearElemento, catalogoBase, desplazarPoligono, elementoNuevo, longitudPared, type Abertura, type Punto } from '../../nucleo'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
-import { hayArrastre } from './arrastres'
+import { conflictosDe } from '../estado/conflictos'
+import { hayArrastre, MIME_TIPO } from './arrastres'
 import Lienzo from './Lienzo'
 import { encuadrar, ESCALA_MAX } from './vista'
 import { usePuntoDelPlano } from './usarPuntoDelPlano'
@@ -868,5 +869,86 @@ describe('Lienzo: girar con dos dedos (M-27)', () => {
     fireEvent.pointerDown(svg, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 165 })
     fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 265 })
     expect(rotacion()).toBe(0)
+  })
+})
+
+describe('Lienzo: barra de acciones junto al mueble', () => {
+  const barra = () => screen.queryByRole('group', { name: 'Acciones del mueble' })
+  beforeEach(() => {
+    colocar('cama', 'c', { x: 200, y: 165 })
+    colocar('mesita', 'm', { x: 50, y: 50 })
+  })
+
+  it('solo con un mueble seleccionado, en el paso 2 y sin medir', () => {
+    render(<Lienzo />)
+    expect(barra()).toBeNull()
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    expect(barra()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(barra()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    act(() => almacen.getState().seleccionar({ tipo: 'elementos', ids: ['c', 'm'] }))
+    expect(barra()).toBeNull()
+    act(() => almacen.getState().irAPaso(1))
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }))
+    expect(barra()).toBeNull()
+  })
+
+  it('se quita mientras se arrastra y vuelve al soltar', () => {
+    const { container } = render(<Lienzo />)
+    const pieza = container.querySelector('[data-elemento="c"]')!
+    fireEvent.pointerDown(pieza, { pointerId: 1, clientX: 200, clientY: 165 })
+    expect(barra()).not.toBeNull()
+    fireEvent.pointerMove(pieza, { pointerId: 1, clientX: 230, clientY: 165 })
+    expect(barra()).toBeNull()
+    fireEvent.pointerUp(pieza, { pointerId: 1, clientX: 230, clientY: 165 })
+    expect(barra()).not.toBeNull()
+  })
+
+  it('«Duplicar» selecciona la copia y el foco sigue en el botón', () => {
+    render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    const duplicar = screen.getByRole('button', { name: 'Duplicar' })
+    duplicar.focus()
+    fireEvent.click(duplicar)
+    const { documento, seleccion } = almacen.getState()
+    expect(documento!.elementos).toHaveLength(3)
+    expect(seleccion).toEqual({ tipo: 'elemento', id: documento!.elementos[2]!.id })
+    expect(screen.getByRole('button', { name: 'Duplicar' })).toHaveFocus()
+  })
+})
+
+describe('Lienzo: números de los avisos', () => {
+  it('con la lista abierta hay uno por aviso, el 1 es de un error, y dejan pasar el toque', () => {
+    colocar('cama', 'c', { x: 100, y: 200 })
+    colocar('cama', 'd', { x: 100, y: 200 })
+    const { container } = render(<Lienzo />)
+    const pines = () => [...container.querySelectorAll('[data-pin]')]
+    expect(pines()).toHaveLength(0)
+    act(() => almacen.getState().abrirAvisos(true))
+    const conflictos = conflictosDe(almacen.getState().documento)
+    expect(pines().map((p) => p.textContent)).toEqual(conflictos.map((_, i) => String(i + 1)))
+    expect(pines()[0]).toHaveAttribute('data-pin', 'error')
+    expect(pines().at(-1)).toHaveAttribute('data-pin', 'aviso')
+    expect(container.querySelector('.capa-pines')).toHaveAttribute('pointer-events', 'none')
+    expect(container.querySelector('.capa-pines')).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('Lienzo: barra y números, revisión', () => {
+  it('con muchísimos avisos en el mismo sitio pinta los 50 primeros números', () => {
+    for (let i = 0; i < 14; i++) colocar('comoda', `k${i}`, { x: 200, y: 165 })
+    expect(conflictosDe(almacen.getState().documento).length).toBeGreaterThan(50)
+    act(() => almacen.getState().abrirAvisos(true))
+    const { container } = render(<Lienzo />)
+    expect(container.querySelectorAll('[data-pin]')).toHaveLength(50)
+  })
+
+  it('un tipo del catálogo soltado sobre la barra también se añade', () => {
+    colocar('cama', 'c', { x: 200, y: 165 })
+    render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    fireEvent.drop(screen.getByRole('group', { name: 'Acciones del mueble' }), { dataTransfer: { types: [MIME_TIPO], getData: () => 'mesita' } })
+    expect(almacen.getState().documento!.elementos).toHaveLength(2)
   })
 })

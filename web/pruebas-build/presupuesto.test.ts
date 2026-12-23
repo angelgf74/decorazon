@@ -56,6 +56,11 @@ describe.skipIf(!hay('index.html') && !process.env.EXIGIR_DIST)('presupuesto de 
     expect(kB(css[0]!)).toBeLessThanOrEqual(PRESUPUESTO_CSS_KB)
   })
 
+  it('la página de administración se carga aparte: el arranque no lleva su CSS', () => {
+    const { css } = arranque()
+    expect(readFileSync(new URL(css[0]!, dist), 'utf8')).not.toContain('.administracion')
+  })
+
   it(`el fragmento 3D pesa como mucho ${PRESUPUESTO_3D_KB} kB`, () => {
     // Por los ficheros de dist, no por sw.js: si un día no se precarga la 3D, el test no debe fallar por eso.
     const fragmento = readdirSync(new URL('assets/', dist)).map((f) => `assets/${f}`).find((f) => /^assets\/Escena3D-.*\.js$/.test(f))

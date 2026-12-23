@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { anadirElemento, catalogoBase, type Abertura, type DocumentoDiseno } from '../../nucleo'
+import { anadirElemento, catalogoBase, type DocumentoDiseno } from '../../nucleo'
 import { textos } from '../../textos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import { conflictosDe } from '../estado/conflictos'
 import AvisosDelPlano from './AvisosDelPlano'
-
-const puerta: Abertura = { id: 'p', tipo: 'puerta', pared: 0, posicion: 20, ancho: 80, alto: 210, hoja: 'abatible', bisagra: 'izquierda', abreHacia: 'dentro' }
 
 function poner(doc: DocumentoDiseno, tipo: string, x: number, y: number): DocumentoDiseno {
   return anadirElemento(doc, catalogoBase, tipo, { x, y }).documento
@@ -24,7 +22,6 @@ function dosCamas(): DocumentoDiseno {
 }
 
 const chip = () => screen.getByRole('button', { name: /avisos?$/ })
-const lista = () => screen.getByRole('region', { name: textos.avisos.titulo })
 
 beforeEach(() => {
   reiniciarAlmacen()
@@ -38,68 +35,32 @@ describe('AvisosDelPlano', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('con conflictos el chip dice cuántos y, al abrirlo, el solape va antes que el paso estrecho', async () => {
+  it('con conflictos el chip dice cuántos y abre y cierra la lista; avisa solo al abrir', async () => {
     const doc = dosCamas()
-    const gravedades = conflictosDe(doc).map((c) => c.gravedad)
-    expect(gravedades).toContain('error')
-    expect(gravedades).toContain('aviso')
-    render(<AvisosDelPlano />)
-    expect(chip()).toHaveTextContent(textos.barra.avisos(gravedades.length))
+    const alAbrir = vi.fn()
+    render(<AvisosDelPlano alAbrir={alAbrir} />)
+    expect(chip()).toHaveTextContent(textos.barra.avisos(conflictosDe(doc).length))
     expect(chip()).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('region', { name: textos.avisos.titulo })).toBeNull()
-
     await userEvent.click(chip())
     expect(chip()).toHaveAttribute('aria-expanded', 'true')
-    const botones = within(lista()).getAllByRole('button')
-    expect(botones[0]!.textContent).toContain('se solapan')
-    expect(botones[botones.length - 1]!.textContent).toContain('Paso estrecho')
-    expect(botones).toHaveLength(gravedades.length)
-  })
-
-  it('elegir el aviso de una puerta va al paso 1, la selecciona y cierra la lista', async () => {
-    let doc: DocumentoDiseno = { ...almacen.getState().documento!, aberturas: [puerta] }
-    doc = poner(doc, 'armario', 60, 40)
-    const c = conflictosDe(doc).find((x) => x.ids[0] === 'p')
-    expect(c).toBeTruthy()
-    almacen.getState().cambiar(() => doc)
-    almacen.getState().irAPaso(2)
-    render(<AvisosDelPlano />)
+    expect(almacen.getState().avisosAbiertos).toBe(true)
     await userEvent.click(chip())
-    await userEvent.click(within(lista()).getByRole('button', { name: c!.mensaje }))
-    expect(almacen.getState().paso).toBe(1)
-    expect(almacen.getState().seleccion).toEqual({ tipo: 'abertura', id: 'p' })
-    expect(screen.queryByRole('region', { name: textos.avisos.titulo })).toBeNull()
+    expect(almacen.getState().avisosAbiertos).toBe(false)
+    expect(alAbrir).toHaveBeenCalledTimes(1)
   })
 
-  it('elegir el aviso de un mueble va al paso 2 y lo selecciona', async () => {
-    const doc = dosCamas()
-    almacen.getState().irAPaso(1)
-    render(<AvisosDelPlano />)
-    await userEvent.click(chip())
-    await userEvent.click(within(lista()).getAllByRole('button')[0]!)
-    expect(almacen.getState().paso).toBe(2)
-    expect(almacen.getState().seleccion).toEqual({ tipo: 'elemento', id: doc.elementos[0]!.id })
-  })
-
-  it('Escape cierra la lista y devuelve el foco al chip; pulsar fuera también la cierra', async () => {
+  it('Escape con el foco en el chip cierra la lista y no llega a la ventana (soltaría la selección)', async () => {
     dosCamas()
-    render(<><AvisosDelPlano /><button type="button">fuera</button></>)
+    const enVentana = vi.fn()
+    window.addEventListener('keydown', enVentana)
+    render(<AvisosDelPlano />)
     await userEvent.click(chip())
     await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('region', { name: textos.avisos.titulo })).toBeNull()
-    expect(chip()).toHaveFocus()
-    await userEvent.click(chip())
-    await userEvent.click(screen.getByRole('button', { name: 'fuera' }))
-    expect(screen.queryByRole('region', { name: textos.avisos.titulo })).toBeNull()
-  })
-
-  it('si los conflictos desaparecen con la lista abierta, vuelve el estado verde', async () => {
-    dosCamas()
-    render(<AvisosDelPlano />)
-    await userEvent.click(chip())
-    act(() => almacen.getState().deshacer())
-    expect(screen.getByText('Todo cabe y se abre')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: textos.avisos.titulo })).toBeNull()
+    expect(almacen.getState().avisosAbiertos).toBe(false)
+    expect(enVentana).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    expect(enVentana).toHaveBeenCalledTimes(1)
+    window.removeEventListener('keydown', enVentana)
   })
 })
 

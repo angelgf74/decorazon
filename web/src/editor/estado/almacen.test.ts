@@ -175,3 +175,17 @@ describe('almacén del editor', () => {
     expect(a.getState().documento).toBe(anonimo)
   })
 })
+
+describe('lista de avisos abierta', () => {
+  it('sobrevive a cambiar de paso, vista y selección, y se cierra con el diseño', () => {
+    const a = crearAlmacen()
+    a.getState().crear('dormitorio', 400, 330, 250)
+    a.getState().abrirAvisos(true)
+    a.getState().irAPaso(2)
+    a.getState().cambiarVista('3d')
+    a.getState().seleccionar(null)
+    expect(a.getState().avisosAbiertos).toBe(true)
+    a.getState().descartar()
+    expect(a.getState().avisosAbiertos).toBe(false)
+  })
+})

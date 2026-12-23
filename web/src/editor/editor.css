@@ -31,6 +31,8 @@
 @media (min-width: 768px) {
   .editor__cuerpo--sin-panel { grid-template-columns: 18rem 1fr; }
   .editor__derecha--oculta { display: none; }
+  /* En el plano 2D las acciones del mueble van a su lado (.lienzo__barra). */
+  .panel__acciones-2d { display: none; }
 }
 
 /* --- Barra superior --- */
@@ -245,6 +247,7 @@
   border-top: 1px solid var(--borde-suave);
 }
 .panel__acciones .peligro { margin-left: auto; }
+.acciones-mueble { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-3) 0; }
 
 .panel-propiedades h2 { margin: 0 0 var(--esp-2); font-size: 1.05rem; }
 .panel__cabecera { display: flex; align-items: center; gap: var(--esp-2); }
@@ -413,10 +416,9 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   transform: translate(-50%, calc(-100% - var(--esp-6)));
 }
 
-/* --- Avisos: chip arriba a la izquierda del plano, con la lista colgando --- */
+/* --- Avisos: chip arriba a la izquierda del plano, que abre la lista en la columna derecha --- */
 
 .editor__avisos { position: absolute; top: 0.75rem; left: 0.75rem; z-index: 2; }
-.avisos { position: relative; }
 .avisos__chip {
   display: inline-flex;
   align-items: center;
@@ -438,33 +440,24 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
 .avisos__chip--mal:hover:not(:disabled, [aria-expanded='true']) { background: var(--peligro-suave); }
 .avisos__chip--mal[aria-expanded='true'],
 .avisos__chip--mal[aria-expanded='true']:hover:not(:disabled) { background: var(--peligro); border-color: var(--peligro); color: var(--sobre-peligro); }
-.lista-avisos {
-  position: absolute;
-  top: calc(100% + var(--esp-1));
-  left: 0;
-  width: 20rem;
-  max-width: calc(100vw - 1.5rem);
-  max-height: 50vh;
-  overflow: auto;
-  padding: var(--esp-1);
-  border: 1px solid var(--borde-suave);
-  border-radius: var(--radio);
-  background: var(--superficie);
-  box-shadow: 0 8px 24px rgb(var(--sombra) / 0.14);
+.lista-avisos { flex: none; max-height: 40vh; overflow: auto; }
+.lista-avisos__cabecera { display: flex; align-items: center; justify-content: space-between; }
+.lista-avisos h2 { margin: 0; font-size: 1.05rem; }
+.lista-avisos .boton-icono { border-color: transparent; background: none; }
+.lista-avisos ol { display: grid; gap: var(--esp-1); margin: 0; padding: 0; list-style: none; }
+.lista-avisos__aviso { justify-content: flex-start; width: 100%; padding: var(--esp-2); border-color: var(--borde-suave); font-size: var(--texto-s); text-align: left; }
+.lista-avisos__numero {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--conflicto);
+  color: var(--sobre-peligro);
+  font-weight: 700;
 }
-.lista-avisos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--esp-1); }
-.lista-avisos__aviso {
-  justify-content: flex-start;
-  align-items: baseline;
-  gap: var(--esp-2);
-  width: 100%;
-  padding: var(--esp-2);
-  border-color: var(--borde-suave);
-  font-size: var(--texto-s);
-  text-align: left;
-}
-.lista-avisos__punto { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--conflicto); }
-.lista-avisos__punto--aviso { background: var(--aviso); }
+.lista-avisos__numero--aviso { background: var(--aviso); color: #2b2622; }
 
 /* --- Tableta --- */
 
@@ -507,7 +500,7 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__cuerpo { display: flex; flex-direction: column; padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
   .editor__lienzo { flex: 1 1 auto; min-height: 8rem; }
   /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. */
-  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas, .editor__avisos) { display: none; }
+  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas, .lienzo__barra, .editor__avisos) { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }
   .editor__pestanas {
     position: fixed;
