@@ -1,6 +1,6 @@
 import { escalar, hueco, sumar, type Abertura, type DocumentoDiseno, type Punto } from '../../../nucleo'
 import type { Seleccion } from '../../estado/almacen'
-import { manejador, puntos, type AlPulsar } from './comun'
+import { manejador, puntos, sueloEnPlano, type AlPulsar } from './comun'
 
 interface Props { documento: DocumentoDiseno; seleccion: Seleccion; alPulsar?: AlPulsar }
 
@@ -42,7 +42,7 @@ function Pieza({ a, documento }: { a: Abertura; documento: DocumentoDiseno }) {
   if (a.hoja === 'corredera') {
     return (
       <>
-        <polygon className="capa-aberturas__vano" points={puntos(vano)} fill={colorSuelo} />
+        <polygon className="capa-aberturas__vano" points={puntos(vano)} fill={sueloEnPlano(colorSuelo)} />
         {jambas}
         {linea(p(0, -g / 3), p(w * 0.6, -g / 3), 'capa-aberturas__trazo')}
         {linea(p(w * 0.4, (-2 * g) / 3), p(w, (-2 * g) / 3), 'capa-aberturas__trazo')}
@@ -62,7 +62,7 @@ function Pieza({ a, documento }: { a: Abertura; documento: DocumentoDiseno }) {
   const giro = (punta.x - bisagra.x) * (cierre.y - bisagra.y) - (punta.y - bisagra.y) * (cierre.x - bisagra.x) > 0 ? 1 : 0
   return (
     <>
-      <polygon className="capa-aberturas__vano" points={puntos(vano)} fill={colorSuelo} />
+      <polygon className="capa-aberturas__vano" points={puntos(vano)} fill={sueloEnPlano(colorSuelo)} />
       {jambas}
       {linea(bisagra, punta, 'capa-aberturas__hoja')}
       <path

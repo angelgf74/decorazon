@@ -36,6 +36,17 @@ describe('svgDelPlano', () => {
   })
 })
 
+describe('svgDelPlano: el suelo', () => {
+  it('va más claro que el elegido, también en el vano de la puerta', () => {
+    const doc = cocina()
+    doc.estancia.colorSuelo = '#c8a77d'
+    const svg = svgDelPlano(doc)
+    // El suelo y el vano.
+    expect(svg.match(/#e9dccb/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(svg).not.toContain('#c8a77d')
+  })
+})
+
 describe('exportarPlano', () => {
   it('sin canvas (jsdom) devuelve el svg como imagen svg', async () => {
     const imagen = await exportarPlano(cocina())
