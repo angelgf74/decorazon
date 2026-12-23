@@ -9,12 +9,10 @@
 .lienzo__svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; }
 .lienzo__svg--arrastrando { cursor: grabbing; }
 .lienzo__svg--midiendo { cursor: crosshair; }
-/* Zoom y Encuadrar, abajo a la derecha, en una sola píldora. */
-.lienzo__controles { right: 0.75rem; bottom: 0.75rem; z-index: 2; display: flex; align-items: center; gap: 2px; }
 /* La barra de acciones del mueble, a su lado (colocarBarra.ts), por debajo del chip y los controles. */
 .lienzo__barra { top: 0; left: 0; z-index: 1; }
 .lienzo__barra .acciones-mueble { flex-wrap: nowrap; gap: 2px; margin: 0; }
-:is(.lienzo__controles, .lienzo__barra) {
+:is(.editor__controles, .lienzo__barra) {
   position: absolute;
   padding: 3px;
   border: 1px solid var(--borde-suave);
@@ -22,11 +20,8 @@
   background: var(--superficie);
   box-shadow: 0 4px 16px rgb(var(--sombra) / 0.1);
 }
-:is(.lienzo__controles, .lienzo__barra) .boton-icono { width: 2.25rem; height: 2.25rem; min-height: 2.25rem; border-color: transparent; background: transparent; }
-:is(.lienzo__controles, .lienzo__barra) .boton-icono:hover:not(:disabled) { background: var(--crema-oscura); }
-/* «Medir» pulsado, también con el ratón encima (si no, la regla de hover lo dejaba crema con el icono blanco). */
-.lienzo__controles .lienzo__medir[aria-pressed='true'],
-.lienzo__controles .lienzo__medir[aria-pressed='true']:hover:not(:disabled) { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
+.lienzo__barra .boton-icono { width: 2.25rem; height: 2.25rem; min-height: 2.25rem; border-color: transparent; background: transparent; }
+.lienzo__barra .boton-icono:hover:not(:disabled) { background: var(--crema-oscura); }
 .lienzo__separador { width: 1px; height: 1.4rem; margin: 0 0.25rem; background: var(--borde-suave); }
 
 /* Las pistas: una línea oscura abajo a la izquierda que no tapa el plano y se puede cerrar. */

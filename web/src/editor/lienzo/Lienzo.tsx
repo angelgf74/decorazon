@@ -441,7 +441,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
           <span className="lienzo__separador" aria-hidden="true" />
           <button type="button" className="boton-icono lienzo__medir" aria-label={textos.lienzo.medir} title={textos.lienzo.medirPista}
             aria-pressed={midiendo} onClick={alternarMedir}>
-            <Icono nombre="regla" />
+            <Icono nombre="regla" /><span className="controles__texto">{textos.lienzo.medir}</span>
           </button>
           <span className="lienzo__separador" aria-hidden="true" />
           <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.alejar} title={textos.lienzo.alejar}
@@ -454,7 +454,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
           </button>
           <span className="lienzo__separador" aria-hidden="true" />
           <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
-            <Icono nombre="encuadrar" />
+            <Icono nombre="encuadrar" /><span className="controles__texto">{textos.lienzo.encuadrar}</span>
           </button>
         </div>
       </ControlesDeVista>
