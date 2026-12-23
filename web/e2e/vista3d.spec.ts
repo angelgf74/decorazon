@@ -43,7 +43,7 @@ test('vista 3D: canvas con contenido, sin errores y paredes alternables', async 
     }, png.toString('base64'))
   }, { timeout: 15000 }).toBeGreaterThanOrEqual(30)
 
-  const paredes = page.getByRole('button', { name: 'Ocultar paredes delante' })
+  const paredes = page.getByRole('button', { name: 'Ocultar paredes' })
   const antes = await paredes.getAttribute('aria-pressed')
   await paredes.click()
   await expect(paredes).not.toHaveAttribute('aria-pressed', antes!)

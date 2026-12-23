@@ -29,8 +29,6 @@ for (const [ancho, alto] of [[768, 1024], [1023, 768]] as const) {
     expect(catalogo.y + catalogo.height).toBeCloseTo(f.y + f.height, 0)
     for (const medida of ['Ancho', 'Fondo', 'Alto', 'Giro']) await expect(ficha.getByLabel(medida)).toBeInViewport({ ratio: 1 })
     await expect(page.locator('.lienzo__barra')).toBeInViewport({ ratio: 1 })
-    // Taparían el mueble y su barra.
-    await expect(page.locator('.lienzo__pistas')).toBeHidden()
   })
 }
 

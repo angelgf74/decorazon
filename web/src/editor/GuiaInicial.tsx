@@ -5,8 +5,8 @@ import { marcarGuiaVista } from './marcaDeGuia'
 
 const t = textos.guia
 
-/** A qué se señala en cada paso: el plano, «Amueblar» (en la barra o, en móvil, en las pestañas de abajo) y el zoom con Encuadrar. */
-const OBJETIVOS = ['.lienzo__svg', '.pasos .pasos__paso:last-child, .editor__pestanas button:nth-child(2)', '.lienzo__controles'] as const
+/** A qué se señala en cada paso: el plano, «Amueblar» (en la barra o, en móvil, en las pestañas de abajo) y la barra con el zoom, Encuadrar y 3D. */
+const OBJETIVOS = ['.lienzo__svg', '.pasos .pasos__paso:last-child, .editor__pestanas button:nth-child(2)', '.editor__controles'] as const
 /** Aire entre el anillo y lo que señala. */
 const MARGEN_PX = 6
 

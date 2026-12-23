@@ -15,8 +15,26 @@
 
 /* El plano y la vista 3D atienden sus propios gestos: ningún pellizco que empiece aquí amplía la página. */
 .editor__lienzo { position: relative; min-width: 0; min-height: 0; background: var(--superficie); touch-action: none; }
-/* 2D/3D flota arriba a la derecha del plano, en las dos vistas. */
-.editor__vista { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 2; background: var(--superficie); box-shadow: 0 4px 16px rgb(var(--sombra) / 0.1); }
+/* La barra de abajo, igual en el plano y en 3D: 2D/3D y los controles de la vista abierta (ControlesDeVista). */
+/* Sin `max-content`, desde la mitad del plano solo tendría la otra mitad y sus textos se partirían. */
+.editor__controles { left: 50%; bottom: 0.75rem; z-index: 2; width: max-content; transform: translateX(-50%); }
+.editor__controles, .editor__controles div { display: flex; align-items: center; gap: 2px; }
+.editor__controles .editor__vista { padding: 0; border: 0; background: none; }
+.editor__controles div button { min-height: 2.5rem; padding: 0 0.7rem; border-color: transparent; border-radius: var(--radio); background: none; font-weight: 600; }
+.editor__controles div .boton-icono { width: 2.5rem; padding: 0; }
+/* Con :hover también, como en .segmentado: si no, el hover general lo aclararía. */
+.editor__controles button[aria-pressed='true']:is(:hover, :not(:hover)) { background: var(--tinta); color: var(--sobre-tinta); }
+.controles__texto { display: none; }
+/* Por debajo, el plano puede quedarse en 512 px y con otra letra no cabrían. */
+@media (min-width: 1280px) {
+  .controles__texto { display: inline; }
+  .editor__controles div .boton-icono:has(.controles__texto) { width: auto; padding: 0 0.7rem; }
+}
+/* Botones de 44 px sin ocupar más: la barra baja lo que crecen (RESERVA_PX en colocarBarra.ts). */
+@media (pointer: coarse) {
+  .editor__controles { bottom: 0.5rem; }
+  .editor__controles div button { min-width: 2.75rem; min-height: 2.75rem; }
+}
 /* Aquí y no en vista3d.css: se usa también cuando el fragmento 3D no llega a cargarse. */
 .vista3d__aviso { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; height: 100%; padding: 1rem; text-align: center; }
 .editor__izquierda, .editor__derecha { padding: var(--esp-4); overflow: auto; background: var(--crema); }
@@ -152,9 +170,10 @@
 .nueva-estancia__dibujo { flex: 0 0 auto; width: 6rem; height: 5rem; }
 .nueva-estancia__dibujo polygon { fill: var(--crema-oscura); stroke: var(--tinta); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 
+/* Por encima de la barra del plano y, en móvil, de las pestañas. */
+.editor__aviso, .guia { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
 .editor__aviso {
   position: fixed;
-  bottom: 1rem;
   left: 50%;
   transform: translateX(-50%);
   max-width: 90vw;
@@ -165,13 +184,15 @@
   color: var(--sobre-tinta);
   z-index: 20;
 }
+@media (max-width: 767px) {
+  .editor__aviso { bottom: calc(8.5rem + env(safe-area-inset-bottom)); }
+}
 
 .editor__pestanas { display: none; }
 
 /* --- Guía del primer uso: tarjeta abajo en el centro y un anillo sobre lo que señala cada paso --- */
 .guia {
   position: fixed;
-  bottom: 1rem;
   left: 50%;
   z-index: 21;
   width: min(26rem, calc(100vw - 2rem));
@@ -473,8 +494,6 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__cuerpo { grid-template: 1fr auto / 16rem 1fr; }
   .editor__izquierda { grid-row: 1 / 3; }
   .editor__derecha { max-height: 40vh; border: solid var(--borde-suave); border-width: 1px 0 0; }
-  /* Con una hoja abierta el plano queda bajo: las pistas taparían el mueble y su barra. */
-  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas) { display: none; }
 }
 
 /* --- Móvil: los paneles pasan a hojas que se abren desde las pestañas de abajo --- */
@@ -494,7 +513,8 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__cuerpo { display: flex; flex-direction: column; padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
   .editor__lienzo { flex: 1 1 auto; min-height: 8rem; }
   /* 2D/3D va en las pestañas y las acciones del mueble, en su ficha, que no lleva los atajos de teclado. */
-  .editor__vista, .lienzo__barra, .atajos { display: none; }
+  .editor__controles .editor__vista, .lienzo__barra, .atajos { display: none; }
+  .editor__controles { right: 0.75rem; left: auto; width: auto; max-width: calc(100% - 1.5rem); transform: none; }
   /* El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
   .editor__cuerpo:has(.editor__izquierda.hoja--abierta, .lista-avisos) .editor__avisos { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }
@@ -548,9 +568,6 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .panel__rejilla { grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); }
   .panel__mas { width: 100%; }
   .panel__resto:not(.panel__resto--abierto) { display: none; }
-  .editor__aviso { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
-  /* Por encima de las pestañas de abajo. */
-  .guia { bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
 }
 
 /* Mis productos de tienda (M-17): una fila por producto, «Usar» a lo ancho y la × para quitarlo. */

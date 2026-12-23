@@ -17,7 +17,7 @@ export default function Vista3DSoloVer({ doc }: { doc: DocumentoDiseno }) {
       {/* Sin «Volver al 2D» de AvisoVista3D: aquí no hay editor al que volver. */}
       <SinFallos alternativa={<div className="vista3d__aviso" role="alert"><p>{t.sinWebgl}</p></div>}>
         <div className="vista3d__barra">
-          <button type="button" aria-pressed={ocultar} onClick={() => setOcultar(!ocultar)}>{t.ocultarParedes}</button>
+          <button type="button" aria-pressed={ocultar} title={t.ocultarParedesPista} onClick={() => setOcultar(!ocultar)}>{t.ocultarParedes}</button>
           <button type="button" onClick={() => setEncuadres(encuadres + 1)}>{t.encuadrar}</button>
         </div>
         <Lienzo3D shadows frameloop="demand" dpr={[1, 2]} camera={{ fov: 45 }}>

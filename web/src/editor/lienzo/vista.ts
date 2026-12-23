@@ -11,6 +11,9 @@ const recortar = (escala: number): number => Math.min(ESCALA_MAX, Math.max(ESCAL
 /** Las cotas van a 34 px del muro con el texto centrado en su línea: a menos margen, en un móvil se cortan. */
 export const MARGEN_ENCUADRE_PX = 64
 
+/** Lo que se deja además por abajo donde la barra va centrada: 60 px suyos y 48 de la cota de esa pared, menos el margen. */
+export const RESERVA_BARRA_PX = 60 + 48 - MARGEN_ENCUADRE_PX
+
 export function encuadrar(planta: Punto[], anchoPx: number, altoPx: number, margenPx = MARGEN_ENCUADRE_PX): Vista2D {
   const { minX, maxX, minY, maxY } = cajaPlanta(planta)
   const ancho = Math.max(maxX - minX, 1), alto = Math.max(maxY - minY, 1)
@@ -26,10 +29,10 @@ export function encuadrar(planta: Punto[], anchoPx: number, altoPx: number, marg
 export const aPantalla = (v: Vista2D, p: Punto): Punto => ({ x: v.x + p.x * v.escala, y: v.y + p.y * v.escala })
 export const aPlano = (v: Vista2D, px: Punto): Punto => ({ x: (px.x - v.x) / v.escala, y: (px.y - v.y) / v.escala })
 
-/** Sube o baja el plano lo justo para que lo que va de `minY` a `maxY` (px) se vea; si no cabe, lo centra. El zoom no cambia. */
-export function asomar(v: Vista2D, minY: number, maxY: number, altoPx: number): Vista2D {
+/** Sube o baja el plano lo justo para que lo que va de `minY` a `maxY` (px) se vea; si no cabe, lo centra. El zoom no cambia. Por abajo deja al menos `franjaPx`. */
+export function asomar(v: Vista2D, minY: number, maxY: number, altoPx: number, franjaPx = 0): Vista2D {
   const margen = Math.min(MARGEN_ENCUADRE_PX, altoPx / 4)
-  const arriba = margen - minY, abajo = altoPx - margen - maxY
+  const arriba = margen - minY, abajo = altoPx - Math.max(margen, franjaPx) - maxY
   // Moverse entre `arriba` y `abajo` lo deja dentro; si se cruzan, no cabe.
   const dy = arriba > abajo ? (arriba + abajo) / 2 : Math.min(Math.max(0, arriba), abajo)
   return dy === 0 ? v : { ...v, y: v.y + dy }

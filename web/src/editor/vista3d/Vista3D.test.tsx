@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
+import { SitioDeControles } from '../comunes/sitioDeControles'
 import Vista3D from './Vista3D'
 
 const fallo = vi.hoisted(() => ({ lanzar: false }))
@@ -61,8 +62,23 @@ describe('Vista3D', () => {
     render(<Vista3D />)
     expect(await screen.findByText(SIN_WEBGL)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Volver al 2D' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Ocultar paredes delante' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ocultar paredes' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Encuadrar' })).toBeNull()
+  })
+
+  it('sus controles van en la barra del editor; sin WebGL no deja nada en ella, ni el separador', async () => {
+    const hueco = document.createElement('div')
+    document.body.append(hueco)
+    conWebgl()
+    const vista = <SitioDeControles value={hueco}><Vista3D /></SitioDeControles>
+    const { unmount } = render(vista)
+    expect(within(hueco).getByRole('group', { name: 'Controles de la vista 3D' })).toContainElement(screen.getByRole('button', { name: 'Desde dentro' }))
+    unmount()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    render(vista)
+    expect(screen.getByText(SIN_WEBGL)).toBeInTheDocument()
+    expect(hueco).toBeEmptyDOMElement()
+    hueco.remove()
   })
 
   it('el clic en el vacío del lienzo anula la selección de un mueble', async () => {
@@ -91,21 +107,22 @@ describe('Vista3D', () => {
     }
   })
 
-  it('"Ocultar paredes delante" está activado por defecto y se alterna; "Encuadrar" existe', async () => {
+  it('"Ocultar paredes" está activado por defecto y se alterna; "Encuadrar" existe', async () => {
     conWebgl()
     render(<Vista3D />)
-    const ocultar = screen.getByRole('button', { name: 'Ocultar paredes delante' })
+    const ocultar = screen.getByRole('button', { name: 'Ocultar paredes' })
     expect(ocultar).toHaveAttribute('aria-pressed', 'true')
+    expect(ocultar).toHaveAttribute('title', 'Ocultar paredes delante')
     await userEvent.click(ocultar)
     expect(ocultar).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: 'Encuadrar' })).toBeInTheDocument()
   })
 
-  it('"Desde dentro" alterna y, mientras está dentro, "Ocultar paredes delante" queda desactivado', async () => {
+  it('"Desde dentro" alterna y, mientras está dentro, "Ocultar paredes" queda desactivado', async () => {
     conWebgl()
     render(<Vista3D />)
     const dentro = screen.getByRole('button', { name: 'Desde dentro' })
-    const ocultar = screen.getByRole('button', { name: 'Ocultar paredes delante' })
+    const ocultar = screen.getByRole('button', { name: 'Ocultar paredes' })
     expect(dentro).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(dentro)
     expect(dentro).toHaveAttribute('aria-pressed', 'true')

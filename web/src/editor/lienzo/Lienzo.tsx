@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
 import { useConflictos } from '../estado/conflictos'
@@ -19,7 +19,8 @@ import BarraDeMueble from './BarraDeMueble'
 import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
 import { puntosDeSeleccion } from './puntosDeSeleccion'
-import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
+import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, MARGEN_ENCUADRE_PX, pellizcar, RESERVA_BARRA_PX, zoomEn, type Vista2D } from './vista'
+import ControlesDeVista from '../comunes/ControlesDeVista'
 import Icono from '../comunes/Icono'
 import './lienzo.css'
 
@@ -57,6 +58,12 @@ const alternarDesde = (id: string, previa: Seleccion) => {
   alternarSeleccion(id)
 }
 
+/** El plano con todo lo que flota sobre él, también la barra del editor, que está fuera de `.lienzo`. */
+const zonaDelPlano = (el: Element): HTMLElement => el.closest<HTMLElement>('.editor__lienzo') ?? el.parentElement!
+
+/** En el móvil la barra va en una esquina y no tapa la pared de abajo (editor.css). Sin matchMedia (jsdom), como en el móvil. */
+const barraCentrada = (): boolean => globalThis.matchMedia?.('(min-width: 768px)').matches ?? false
+
 /** El alto que tiene el plano sin ninguna hoja abierta (móvil). En escritorio, el suyo. */
 function altoSinHoja(el: Element): number {
   const cuerpo = el.closest('.editor__cuerpo')
@@ -69,10 +76,9 @@ function altoSinHoja(el: Element): number {
  * `children` va encima de las capas, en las mismas coordenadas (el punto del puntero sale de `usePuntoDelPlano`).
  */
 /**
- * `sinPistas`: con la guía del primer uso abierta, la píldora de pistas sobraría.
  * `conFicha`: está abierta la ficha de lo elegido; en el móvil le quita alto al plano.
  */
-export default function Lienzo({ children, sinPistas = false, conFicha = false }: { children?: ReactNode; sinPistas?: boolean; conFicha?: boolean }) {
+export default function Lienzo({ children, conFicha = false }: { children?: ReactNode; conFicha?: boolean }) {
   const documento = useEditor((e) => e.documento)
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
@@ -154,7 +160,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
     const { planta, grosorPared } = doc.estancia
     const alto = Math.max(altoDelZoom ?? 0, caja.height)
     aplicar(() => {
-      const v = encuadrar(desplazarPoligono(planta, grosorPared), caja.width, alto)
+      const v = encuadrar(desplazarPoligono(planta, grosorPared), caja.width, alto - (barraCentrada() ? RESERVA_BARRA_PX : 0))
       return { ...v, y: v.y - (alto - caja.height) / 2 }
     })
     movidaAMano.current = false
@@ -194,7 +200,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       if (!encuadrado || puntos.length === 0 || altoSinHoja(el) <= caja.height + 1) return
       aplicar((v) => {
         const { minY, maxY } = cajaPlanta(puntos.map((p) => aPantalla(v, p)))
-        return asomar(v, minY, maxY, caja.height)
+        return asomar(v, minY, maxY, caja.height, barraCentrada() ? MARGEN_ENCUADRE_PX : 0)
       })
     }
     const pedir = () => {
@@ -212,8 +218,8 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       movidaAMano.current = true
       aplicar((v) => zoomEn(v, Math.exp(-delta * ZOOM_POR_PX_RUEDA), { x: ev.clientX - caja.left, y: ev.clientY - caja.top }))
     }
-    // En todo el plano, también sobre la barra del mueble y los controles, que flotan fuera del svg.
-    const zona = el.parentElement!
+    // También sobre la barra del mueble y la del editor, que flotan fuera del svg.
+    const zona = zonaDelPlano(el)
     zona.addEventListener('wheel', rueda, { passive: false })
     return () => {
       observador.disconnect()
@@ -227,7 +233,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
     pedirAjuste.current?.()
   }, [conFicha, claveElegido])
 
-  // Paso 2: lo mismo que `alSoltarTipo`, para el tipo que el catálogo arrastra con el dedo desde su asa.
+  // Paso 2: un tipo arrastrado desde el catálogo, con el ratón o con el dedo desde su asa, se añade donde se suelta.
   useEffect(() => {
     const el = svg.current
     if (!el) return
@@ -235,8 +241,27 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       const detalle = (ev as CustomEvent<DetalleSoltarTipo>).detail
       if (almacen.getState().paso === 2) anadirTipo(detalle.tipo, puntoDelPlano(contexto, detalle))
     }
+    // Con el ratón, el arrastre es el de HTML5. Oyentes propios, no de React: la barra del editor no la pinta este componente.
+    const pasarPorEncima = (ev: DragEvent) => {
+      if (almacen.getState().paso !== 2 || !ev.dataTransfer?.types.includes(MIME_TIPO)) return
+      ev.preventDefault()
+      ev.dataTransfer.dropEffect = 'copy'
+    }
+    const soltarConRaton = (ev: DragEvent) => {
+      const tipo = ev.dataTransfer?.getData(MIME_TIPO)
+      if (almacen.getState().paso !== 2 || !tipo) return
+      ev.preventDefault()
+      anadirTipo(tipo, puntoDelPlano(contexto, ev))
+    }
+    const zona = zonaDelPlano(el)
     el.addEventListener(EVENTO_SOLTAR_TIPO, soltar)
-    return () => el.removeEventListener(EVENTO_SOLTAR_TIPO, soltar)
+    zona.addEventListener('dragover', pasarPorEncima)
+    zona.addEventListener('drop', soltarConRaton)
+    return () => {
+      el.removeEventListener(EVENTO_SOLTAR_TIPO, soltar)
+      zona.removeEventListener('dragover', pasarPorEncima)
+      zona.removeEventListener('drop', soltarConRaton)
+    }
   }, [contexto])
 
   // Tras levantar el dedo, el navegador manda un clic a lo que haya entonces ahí: la ficha recién salida, con «Borrar».
@@ -370,26 +395,12 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
     else if (!a.sobreBloqueado) almacen.getState().seleccionar(null)
   }
 
-  // Paso 2: un tipo arrastrado desde el catálogo se añade donde se suelta.
-  const alPasarPorEncima = (ev: DragEvent) => {
-    if (paso !== 2 || !ev.dataTransfer.types.includes(MIME_TIPO)) return
-    ev.preventDefault()
-    ev.dataTransfer.dropEffect = 'copy'
-  }
-  const alSoltarTipo = (ev: DragEvent) => {
-    const tipo = ev.dataTransfer.getData(MIME_TIPO)
-    if (paso !== 2 || !tipo) return
-    ev.preventDefault()
-    anadirTipo(tipo, puntoDelPlano(contexto, ev.nativeEvent))
-  }
-
   if (!documento) return null
   const elegido = seleccion?.tipo === 'elemento' ? documento.elementos.find((e) => e.id === seleccion.id) : undefined
   const enArrastre = arrastrado === null ? undefined : documento.elementos.find((e) => e.id === arrastrado)
 
   return (
-    // Soltar un tipo vale en todo el plano, también sobre la barra del mueble y los controles que flotan en él.
-    <div className="lienzo" onDragOver={alPasarPorEncima} onDrop={alSoltarTipo}>
+    <div className="lienzo">
       <svg
         ref={svg}
         className={`lienzo__svg${arrastrando ? ' lienzo__svg--arrastrando' : ''}${midiendo ? ' lienzo__svg--midiendo' : ''}`}
@@ -435,26 +446,29 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       {paso === 2 && elegido && arrastrado === null && !midiendo && (
         <BarraDeMueble e={elegido} planta={documento.estancia.planta} vista={vista} lienzo={tamanoSvg} />
       )}
-      <div className="lienzo__controles" role="group" aria-label={textos.lienzo.controles}>
-        <button type="button" className="boton-icono lienzo__medir" aria-label={textos.lienzo.medir} title={textos.lienzo.medirPista}
-          aria-pressed={midiendo} onClick={alternarMedir}>
-          <Icono nombre="regla" />
-        </button>
-        <span className="lienzo__separador" aria-hidden="true" />
-        <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.alejar} title={textos.lienzo.alejar}
-          disabled={vista.escala <= ESCALA_MIN} onClick={() => zoomPorBoton(1 / FACTOR_ZOOM_BOTON)}>
-          <Icono nombre="menos" />
-        </button>
-        <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.acercar} title={textos.lienzo.acercar}
-          disabled={vista.escala >= ESCALA_MAX} onClick={() => zoomPorBoton(FACTOR_ZOOM_BOTON)}>
-          <Icono nombre="mas" />
-        </button>
-        <span className="lienzo__separador" aria-hidden="true" />
-        <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
-          <Icono nombre="encuadrar" />
-        </button>
-      </div>
-      {!sinPistas && <PistasDelPlano />}
+      <ControlesDeVista>
+        <div className="lienzo__controles" role="group" aria-label={textos.lienzo.controles}>
+          <span className="lienzo__separador" aria-hidden="true" />
+          <button type="button" className="boton-icono lienzo__medir" aria-label={textos.lienzo.medir} title={textos.lienzo.medirPista}
+            aria-pressed={midiendo} onClick={alternarMedir}>
+            <Icono nombre="regla" /><span className="controles__texto">{textos.lienzo.medir}</span>
+          </button>
+          <span className="lienzo__separador" aria-hidden="true" />
+          <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.alejar} title={textos.lienzo.alejar}
+            disabled={vista.escala <= ESCALA_MIN} onClick={() => zoomPorBoton(1 / FACTOR_ZOOM_BOTON)}>
+            <Icono nombre="menos" />
+          </button>
+          <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.acercar} title={textos.lienzo.acercar}
+            disabled={vista.escala >= ESCALA_MAX} onClick={() => zoomPorBoton(FACTOR_ZOOM_BOTON)}>
+            <Icono nombre="mas" />
+          </button>
+          <span className="lienzo__separador" aria-hidden="true" />
+          <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
+            <Icono nombre="encuadrar" /><span className="controles__texto">{textos.lienzo.encuadrar}</span>
+          </button>
+          <PistasDelPlano />
+        </div>
+      </ControlesDeVista>
     </div>
   )
 }
