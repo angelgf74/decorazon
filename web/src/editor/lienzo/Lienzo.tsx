@@ -172,10 +172,12 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
       movidaAMano.current = true
       aplicar((v) => zoomEn(v, Math.exp(-delta * ZOOM_POR_PX_RUEDA), { x: ev.clientX - caja.left, y: ev.clientY - caja.top }))
     }
-    el.addEventListener('wheel', rueda, { passive: false })
+    // En todo el plano, también sobre la barra del mueble y los controles, que flotan fuera del svg.
+    const zona = el.parentElement!
+    zona.addEventListener('wheel', rueda, { passive: false })
     return () => {
       observador.disconnect()
-      el.removeEventListener('wheel', rueda)
+      zona.removeEventListener('wheel', rueda)
     }
   }, [aplicar, encuadrarVista])
 
@@ -199,6 +201,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
       if (giroConDedos.current && toques.current.size < 2) {
         // Levantar un dedo termina el giro: un solo paso de deshacer.
         giroConDedos.current = null
+        setArrastrado(null)
         almacen.getState().terminarGrupo()
         return
       }
@@ -243,6 +246,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
       ? documento?.elementos.find((x) => x.id === s.id) : undefined
     if (e && !e.bloqueado) {
       giroConDedos.current = { id: e.id, giro0: e.rotacion, posicion: e.posicion, angulo0: anguloEntre(dosToques(toques.current)) }
+      setArrastrado(e.id)
       return
     }
     pellizco.current = { inicio: vistaActual.current, antes: dosToques(toques.current) }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
 import { almacen, useEditor } from '../estado/almacen'
@@ -37,9 +38,14 @@ export default function AvisosDelPlano({ alAbrir }: { alAbrir?(): void }) {
   const anuncio = useAnuncio(n)
   if (!hayDocumento) return null
   const { abrirAvisos } = almacen.getState()
-  const alternar = () => {
-    abrirAvisos(!abiertos)
-    if (!abiertos) alAbrir?.()
+  const alternar = (e: MouseEvent<HTMLButtonElement>) => {
+    const chip = e.currentTarget
+    flushSync(() => {
+      abrirAvisos(!abiertos)
+      if (!abiertos) alAbrir?.()
+    })
+    // En móvil la hoja oculta el chip y el foco se perdería: pasa a la lista. En escritorio el chip sigue a la vista y lo conserva.
+    if (!abiertos && chip.checkVisibility?.() === false) document.querySelector<HTMLElement>('.lista-avisos button')?.focus()
   }
   const alTeclear = (e: KeyboardEvent) => {
     if (!abiertos || e.key !== 'Escape') return
