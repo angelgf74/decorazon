@@ -69,14 +69,14 @@ Medido en un prototipo fuera del repo (23 dic 2026), móvil de 390 × 844 con el
 **Interfaces:**
 - Produces: `export function useAlSoltar<T>(valor: T): T`, que devuelve `valor` y, mientras haya algún puntero apoyado en la ventana, el que había al apoyarlo. En `Editor`, `const hayPanel = useAlSoltar(haySeleccion || avisosAbiertos)`.
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - `useAlSoltar`: sin punteros sigue al valor; con un `pointerdown` conserva el anterior; con dos dedos espera al último; `pointercancel` también suelta;
   - `Lienzo`: un cambio de tamaño con un dedo en el plano no cambia el `transform`; al levantarlo, sí, y también con `pointercancel`;
   - e2e a 1280 px: arrastrar con el ratón una cama **sin seleccionar**; en cada movimiento, el centro de su huella queda a menos de 12 px de donde se cogió. Por el código, hoy la columna derecha aparece al pulsar y el plano se reencuadra bajo el puntero: si este test pasa antes del cambio, apuntarlo y seguir.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar. En `Lienzo`, el `ResizeObserver` con `toques.current.size > 0` deja una marca, y el oyente `quitar` que ya existe ajusta cuando no queda ningún dedo (antes de sus `return` tempranos).
-- [ ] **Step 4:** `npm test` y `npx playwright test arrastre`: PASS.
-- [ ] **Step 5:** commit `fix(web): el plano no se reencuadra a mitad de un arrastre`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar. En `Lienzo`, el `ResizeObserver` con `toques.current.size > 0` deja una marca, y el oyente `quitar` que ya existe ajusta cuando no queda ningún dedo (antes de sus `return` tempranos).
+- [x] **Step 4:** `npm test` y `npx playwright test arrastre`: PASS.
+- [x] **Step 5:** commit `fix(web): el plano no se reencuadra a mitad de un arrastre`.
 
 ### Task 2: pestañas de los pasos y ficha que sale sola
 
@@ -93,17 +93,17 @@ Detalles que no se deducen de los tests:
 - «Forma, color y tienda» es un botón con `aria-expanded` y un `div.panel__resto` que en el móvil se oculta plegado. En el escritorio se ve siempre y el botón y la × llevan `solo-movil`. El plegado empieza cerrado en cada mueble (`key={e.id}`).
 - Se ocultan en el móvil la barra flotante, el selector 2D/3D y «Atajos de teclado».
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - pulsar «Amueblar» desde el paso 1 cambia de paso y abre su hoja; otra vez la cierra; `aria-current="step"` y `aria-expanded` lo dicen;
   - «Ver en 3D» cambia la vista y pasa a decir «Ver plano»;
   - elegir un mueble con el catálogo abierto lo cierra y abre la hoja derecha; añadir desde el catálogo, también; la × suelta la selección y la cierra;
   - ficha: medidas fuera de `.panel__resto`; nombre, variantes, colores y tienda dentro; el botón alterna `aria-expanded`; al elegir otro mueble vuelve plegado;
   - abrir los avisos con un mueble elegido y cerrarlos deja la ficha;
   - e2e a 390 px: tocar un mueble enseña la ficha con «Ancho» y «Duplicar» enteros en pantalla y sin barra flotante; el chip se ve con la ficha y no con el catálogo; cerrar la lista devuelve el foco al chip con y sin mueble elegido; pasar a 1280 px con la ficha abierta deja las tres columnas de siempre, con «Forma» a la vista.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar. Se reescriben los tests de lo que cambia a propósito: «Editor: pestañas de las hojas (móvil)», «en móvil el chip abre la hoja…» y el e2e «en móvil la barra se quita con la hoja abierta…».
-- [ ] **Step 4:** `npm test` y `npx playwright test arrastre`: PASS.
-- [ ] **Step 5:** commit `feat(web): la ficha del mueble sale sola en el móvil`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar. Se reescriben los tests de lo que cambia a propósito: «Editor: pestañas de las hojas (móvil)», «en móvil el chip abre la hoja…» y el e2e «en móvil la barra se quita con la hoja abierta…».
+- [x] **Step 4:** `npm test` y `npx playwright test arrastre`: PASS.
+- [x] **Step 5:** commit `feat(web): la ficha del mueble sale sola en el móvil`.
 
 ### Task 3: cabecera de una fila
 
@@ -114,24 +114,24 @@ Detalles que no se deducen de los tests:
 **Interfaces:**
 - Produces: opciones de «Más acciones» con la clase `menu__cuenta` (oculta desde 768 px): «Entrar» sin sesión; «Mis diseños» y «Mi cuenta» con ella. Navegan con `useNavigate`. Desaparecen `menu__sugerencia` y `pestanas__sugerencia`.
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - el menú tiene «Entrar» sin sesión y va a `/entrar`; con sesión, «Mis diseños» y «Mi cuenta», y no «Entrar»;
   - guía: el segundo paso señala el primero de `.pasos .pasos__paso:last-child` y `.editor__pestanas button:nth-child(2)` que tenga tamaño;
   - e2e a 320, 360 y 390 px: la cabecera mide 60 px como mucho; `document.documentElement` no desborda; «Sugerencias» está en «Más acciones» y abre su diálogo;
   - e2e a 320 px: el anillo de la guía rodea «Amueblar».
   - `e2e/cuentas`, a 320 px, con un diseño de nombre de 60 caracteres y la API cortada: cabecera de 60 px como mucho, sin desbordar, con el nombre y el estado visibles.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar. La rejilla de dos filas del móvil se borra entera: `.barra` sigue siendo flex, con el nombre encima del estado. `.guia--arriba` usa el mismo `top` que en el escritorio.
-- [ ] **Step 4:** `npm test`, `npm run e2e` y `npm run e2e:cuentas`, los dos últimos uno detrás de otro (comparten el puerto 5322): PASS. `npm run build && npx vitest run pruebas-build`: PASS, y apuntar JS y CSS.
-- [ ] **Step 5:** commit `feat(web): cabecera de una fila en el móvil`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar. La rejilla de dos filas del móvil se borra entera: `.barra` sigue siendo flex, con el nombre encima del estado. `.guia--arriba` usa el mismo `top` que en el escritorio.
+- [x] **Step 4:** `npm test`, `npm run e2e` y `npm run e2e:cuentas`, los dos últimos uno detrás de otro (comparten el puerto 5322): PASS. `npm run build && npx vitest run pruebas-build`: PASS, y apuntar JS y CSS.
+- [x] **Step 5:** commit `feat(web): cabecera de una fila en el móvil`.
 
 ### Task 4: comprobarlo a la vista y documentar
 
 **Files:**
 - Modify: `CLAUDE.md`
 
-- [ ] **Step 1:** capturas a 320, 390 y 767 px, claro y oscuro: sin nada elegido, mueble elegido, plegado abierto, grupo, puerta en el paso 1, avisos, catálogo, menú, 3D con un mueble elegido y guía. Y a 768 y 1440 px, para ver que el escritorio solo cambia en el sitio del nombre.
-- [ ] **Step 2:** repetir la medida del arrastre táctil del prototipo (390 px, mueble sin seleccionar, 20 movimientos): 12 px como mucho entre dedo y mueble, y el alto del plano no cambia hasta soltar.
-- [ ] **Step 3:** una estancia de 250 × 600 cm: al elegir un mueble el plano se reduce para caber sobre la ficha. Si los muebles quedan demasiado pequeños para cogerlos (menos de 24 px el lado corto de una mesita de 40), parar y consultar.
-- [ ] **Step 4:** actualizar en `CLAUDE.md` la lección de la barra del editor y la del plan 34: qué va en las pestañas, dónde están Sugerencias y la cuenta en el móvil, que la ficha se deriva de la selección y que nada cambia de tamaño con un puntero apoyado. Las capturas de «Cómo funciona» son de escritorio y no enseñan el campo del nombre: no cambian.
-- [ ] **Step 5:** commit `docs: cabecera y ficha en el móvil (plan 36)`.
+- [x] **Step 1:** capturas a 320, 390 y 767 px, claro y oscuro: sin nada elegido, mueble elegido, plegado abierto, grupo, puerta en el paso 1, avisos, catálogo, menú, 3D con un mueble elegido y guía. Y a 768 y 1440 px, para ver que el escritorio solo cambia en el sitio del nombre.
+- [x] **Step 2:** repetir la medida del arrastre táctil del prototipo (390 px, mueble sin seleccionar, 20 movimientos): 12 px como mucho entre dedo y mueble, y el alto del plano no cambia hasta soltar.
+- [x] **Step 3:** una estancia de 250 × 600 cm: al elegir un mueble el plano se reduce para caber sobre la ficha. Si los muebles quedan demasiado pequeños para cogerlos (menos de 24 px el lado corto de una mesita de 40), parar y consultar. Resultado: 21,5 px a 390 y 7,2 px a 320; Angel decidió que con la ficha abierta el plano conserve el zoom y se desplace lo justo para enseñar el mueble (38,8 y 26 px).
+- [x] **Step 4:** actualizar en `CLAUDE.md` la lección de la barra del editor y la del plan 34: qué va en las pestañas, dónde están Sugerencias y la cuenta en el móvil, que la ficha se deriva de la selección y que nada cambia de tamaño con un puntero apoyado. Las capturas de «Cómo funciona» son de escritorio y no enseñan el campo del nombre: no cambian.
+- [x] **Step 5:** commit `docs: cabecera y ficha en el móvil (plan 36)`.
