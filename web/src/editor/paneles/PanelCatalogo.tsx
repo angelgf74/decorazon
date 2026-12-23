@@ -109,23 +109,12 @@ interface PropsGrupo {
   tipos: DefinicionTipo[]
   centro: Punto
   favoritos: string[]
-  /** El grupo «Favoritos»: quitar la estrella aquí hace desaparecer la tarjeta (y con ella el foco). */
-  esFavoritos?: boolean
   alPulsarAsa: AlPulsarAsa
   /** true mientras se arrastra con el dedo: entonces no empieza el arrastre de HTML5. */
   conDedo: () => boolean
 }
 
-/**
- * Antes de quitar un favorito desde «Favoritos»: el foco pasa a la estrella de la tarjeta siguiente del grupo y, si era la
- * última, a la pestaña (el buscador abriría el teclado en el móvil). Si no, al desmontarse la tarjeta el foco caería en `body` y un usuario de teclado volvería al principio de la página.
- */
-function enfocarAntesDeQuitar(estrella: HTMLButtonElement): void {
-  const siguiente = estrella.closest('li')?.nextElementSibling?.querySelector<HTMLElement>('.panel-catalogo__favorito')
-  ;(siguiente ?? estrella.closest('.panel-catalogo')?.querySelector<HTMLElement>('.panel-catalogo__pestanas [aria-pressed="true"]'))?.focus()
-}
-
-function Grupo({ titulo, conTitulo, tipos, centro, favoritos, esFavoritos = false, alPulsarAsa, conDedo }: PropsGrupo) {
+function Grupo({ titulo, conTitulo, tipos, centro, favoritos, alPulsarAsa, conDedo }: PropsGrupo) {
   const id = useId()
   const empezarArrastre = (def: DefinicionTipo) => (ev: DragEvent<HTMLButtonElement>) => {
     if (conDedo()) {
@@ -157,10 +146,7 @@ function Grupo({ titulo, conTitulo, tipos, centro, favoritos, esFavoritos = fals
               {/* Hermana de la tarjeta, no dentro (un botón dentro de otro no es válido). */}
               <button type="button" className={`panel-catalogo__favorito${favorito ? ' panel-catalogo__favorito--si' : ''}`}
                 aria-pressed={favorito} aria-label={t.marcarFavorito(nombre)}
-                onClick={(ev) => {
-                  if (favorito && esFavoritos) enfocarAntesDeQuitar(ev.currentTarget)
-                  alternarFavorito(def.id)
-                }}>
+                onClick={() => alternarFavorito(def.id)}>
                 <Icono nombre="estrella" />
               </button>
             </li>
@@ -224,6 +210,14 @@ export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre
   const local = useCatalogoLocal()
   const { recientes, ponerAlDia, onPointerEnter, onPointerLeave } = useRecientesQuietos(local.recientes)
   const favoritos = local.favoritos
+  // Las tarjetas de «Favoritos» no cambian al tocar una estrella, solo la estrella: si se fueran, las demás saltarían, un
+  // doble clic quitaría dos y el foco se perdería. Se ponen al día al cambiar de pestaña o sacar el ratón (con el dedo,
+  // `pointerleave` llega antes que el clic).
+  const [favoritosVistos, setFavoritosVistos] = useState(favoritos)
+  const alSalir = (ev: PointerEventReact) => {
+    onPointerLeave()
+    if (ev.pointerType !== 'touch') setFavoritosVistos(favoritos)
+  }
   useBusquedaSinResultados(busqueda)
   if (!estancia) return null
   const { deLaEstancia, otros, decoracion } = catalogoDeEstancia(catalogoBase, estancia.tipo)
@@ -239,7 +233,7 @@ export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre
     // Sin favoritos ni recientes, que son repeticiones: cada mueble sale una vez.
     ? Object.values(grupo).map((g) => ({ ...g, tipos: g.tipos.filter((d) => normalizar(d.nombre).includes(buscado)) }))
     : pestana === 'favoritos'
-      ? [{ titulo: t.favoritos, tipos: definiciones(favoritos).sort(porNombre) }, { titulo: t.recientes, tipos: definiciones(recientes) }]
+      ? [{ titulo: t.favoritos, tipos: definiciones(favoritosVistos).sort(porNombre) }, { titulo: t.recientes, tipos: definiciones(recientes) }]
       : [grupo[pestana]]
   ).filter((g) => g.tipos.length > 0)
   const pestanas: { clave: Pestana; nombre: string }[] = [
@@ -252,12 +246,13 @@ export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre
     setBusqueda('')
     setPestana(clave)
     ponerAlDia()
+    setFavoritosVistos(favoritos)
     volverArriba(ev.currentTarget)
   }
   const conTitulo = buscando || pestana === 'favoritos'
   const conDedo = () => enCurso.current
   return (
-    <div className="panel-catalogo" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+    <div className="panel-catalogo" onPointerEnter={onPointerEnter} onPointerLeave={alSalir}>
       <div className="panel-catalogo__cabecera">
         <div className="panel-catalogo__buscar">
           <label htmlFor={idBuscar} className="solo-lectores">{t.buscar}</label>
@@ -281,7 +276,7 @@ export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre
       {!buscando && pestana === 'favoritos' && grupos[0]?.titulo !== t.favoritos && <p className="panel__nota">{t.sinFavoritos}</p>}
       {grupos.map((g) => (
         <Grupo key={g.titulo} titulo={g.titulo} conTitulo={conTitulo} tipos={g.tipos} centro={centro} favoritos={favoritos}
-          esFavoritos={g.titulo === t.favoritos} alPulsarAsa={alPulsarAsa} conDedo={conDedo} />
+          alPulsarAsa={alPulsarAsa} conDedo={conDedo} />
       ))}
       {fantasma}
     </div>

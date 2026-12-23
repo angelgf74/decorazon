@@ -158,3 +158,36 @@ test('arrastrar desde la pestaña Otros con la lista bajada; al reabrir la hoja 
   await pestana(page).tap()
   await expect(otros).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('en la hoja del catálogo, cambiar de pestaña o buscar no mueve las pestañas ni el plano, y miden 44 px', async ({ page }) => {
+  await estancia(page)
+  await pestana(page).tap()
+  const grupo = page.locator('.panel-catalogo__pestanas'), y = async () => (await grupo.boundingBox())!.y
+  await page.waitForTimeout(400)
+  const antes = { y: await y(), alto: await altoDelPlano(page) }
+  for (const b of await grupo.getByRole('button').all()) {
+    const c = (await b.boundingBox())!
+    expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(44)
+  }
+  await grupo.getByRole('button').last().tap()
+  await page.waitForTimeout(300)
+  expect({ y: await y(), alto: await altoDelPlano(page) }).toEqual(antes)
+  await page.getByRole('searchbox').fill('zzz')
+  await page.waitForTimeout(300)
+  expect({ y: await y(), alto: await altoDelPlano(page) }).toEqual(antes)
+})
+
+test('con el dedo, los nombres de las pestañas salen enteros en tableta y en un móvil estrecho se ven dos muebles enteros', async ({ page }) => {
+  await estancia(page)
+  await pestana(page).tap()
+  const cortadas = () => page.locator('.panel-catalogo__pestanas button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent))
+  await page.setViewportSize({ width: 320, height: 568 })
+  expect(await cortadas()).toEqual([])
+  const enteras = await page.evaluate(() => {
+    const fin = document.querySelector('.editor__izquierda')!.getBoundingClientRect().bottom
+    return [...document.querySelectorAll('.panel-catalogo__tarjeta')].filter((t) => t.getBoundingClientRect().bottom <= fin).length
+  })
+  expect(enteras).toBeGreaterThanOrEqual(2)
+  await page.setViewportSize({ width: 768, height: 1024 })
+  expect(await cortadas()).toEqual([])
+})

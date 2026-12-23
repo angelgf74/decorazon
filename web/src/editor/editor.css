@@ -342,6 +342,8 @@
 .panel-catalogo__buscar { position: relative; display: flex; align-items: center; }
 .panel-catalogo__buscar .icono { position: absolute; left: 0.65rem; color: var(--gris); pointer-events: none; }
 .panel-catalogo__buscar input[type='search'] { width: 100%; padding-left: 2.25rem; }
+/* Al tabular hacia atrás, lo enfocado no queda detrás de la cabecera. */
+.editor__izquierda:has(.panel-catalogo) { scroll-padding-top: 7rem; }
 .panel-catalogo__pestanas { display: flex; justify-content: space-between; border-bottom: 1px solid var(--borde-suave); }
 /* Con una letra muy ancha se recortan: nunca saltan de línea. */
 .panel-catalogo__pestanas button {
@@ -360,7 +362,12 @@
   white-space: nowrap;
 }
 .panel-catalogo__pestanas button:last-child { display: grid; place-items: center; flex: none; width: var(--objetivo); }
-.panel-catalogo__pestanas button:hover { color: var(--tinta); }
+.panel-catalogo__pestanas button:hover:not(:disabled) { background: none; color: var(--tinta); }
+/* El anillo, hacia dentro: por fuera lo tapa el buscador. */
+.panel-catalogo__pestanas button:focus-visible { outline-offset: -3px; }
+@media (pointer: coarse) {
+  .panel-catalogo__pestanas button { min-height: 2.75rem; }
+}
 .panel-catalogo__pestanas [aria-pressed='true'] { border-color: var(--terracota); color: var(--tinta); }
 
 .panel-catalogo__grupo { margin-top: var(--esp-2); }
@@ -556,7 +563,11 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
     overscroll-behavior: contain;
   }
   .hoja:not(.hoja--abierta) { display: none; }
-  .hoja .panel-catalogo__cabecera { top: calc(-1 * var(--esp-6)); }
+  /* Alto fijo: si siguiera a la lista, las pestañas y el plano se moverían al cambiar de una a otra o al buscar. */
+  .hoja:has(.panel-catalogo) { height: 55%; }
+  .hoja .panel-catalogo__cabecera { top: calc(-1 * var(--esp-6)); margin-top: -1.25rem; }
+  /* En tableta no cabrían los cuatro nombres enteros. */
+  .panel-catalogo__pestanas button { min-width: 2.75rem; }
   /* Tirador visual: indica que es una hoja que sube. */
   .hoja::before {
     content: '';

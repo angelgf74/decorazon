@@ -94,3 +94,15 @@ test('las pestañas siguen a la vista al bajar, y cambiar vuelve arriba', async 
   expect(await panel.evaluate((e) => e.scrollTop)).toBe(0)
   await expect(page.getByRole('region', { name: 'Decoración' })).toBeVisible()
 })
+
+test('al retroceder con Mayús+Tab, el foco no queda detrás de la cabecera fija', async ({ page }) => {
+  await catalogo(page, 1280, 800)
+  await page.locator('.panel-catalogo').getByRole('button', { name: 'Otros', exact: true }).click()
+  await page.locator('.panel-catalogo__favorito').last().focus()
+  const tapadas = []
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Shift+Tab')
+    tapadas.push(await page.evaluate(() => document.activeElement!.getBoundingClientRect().top < document.querySelector('.panel-catalogo__cabecera')!.getBoundingClientRect().bottom))
+  }
+  expect(tapadas.filter(Boolean)).toHaveLength(0)
+})

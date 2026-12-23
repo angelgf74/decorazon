@@ -82,7 +82,7 @@ Ancho que piden las cuatro pestañas, frente al hueco del panel (255 px en escri
 - Consumes: `catalogoDeEstancia(catalogo, tipo)`, `useCatalogoLocal()`, `useRecientesQuietos(recientes)`, `anadirTipo(id, centro)`.
 - Produces: `type Pestana = 'estancia' | 'decoracion' | 'otros' | 'favoritos'`; en el DOM, `div.panel-catalogo__cabecera` (contiene `div.panel-catalogo__buscar` y `div.panel-catalogo__pestanas[role=group]`); `section.panel-catalogo__grupo` con `h2.solo-lectores` cuando el título no se ve. Textos nuevos en `textos.catalogo`: `pestanas: { decoracion: 'Decoración', otros: 'Otros', favoritos: 'Favoritos y usados hace poco' }` y `sinFavoritos: 'Marca un mueble con la estrella y saldrá aquí'`. La pestaña de la estancia usa `capitalizar(estancias[tipo])`.
 
-- [ ] **Step 1:** tests que fallan en `PanelCatalogo.test.tsx`. Sustituyen a los dos de los chips y al de «quitar el último favorito vuelve a enseñar todos los grupos»:
+- [x] **Step 1:** tests que fallan en `PanelCatalogo.test.tsx`. Sustituyen a los dos de los chips y al de «quitar el último favorito vuelve a enseñar todos los grupos»:
 
 ```tsx
 const pestanas = () => within(screen.getByRole('group', { name: textos.catalogo.grupos })).getAllByRole('button')
@@ -137,16 +137,16 @@ it('quitar el último favorito deja la pestaña con su explicación y el foco en
 ```
 
   En `PanelEstancia.test.tsx`, el test de dormitorio a despacho comprueba que la única sección es «Para tu despacho», pulsa «Otros» y busca ahí la cama. Los demás tests de `PanelCatalogo.test.tsx` que miran «Otros muebles», «Favoritos» o «Usados hace poco» pulsan antes su pestaña; los de recientes conservan lo que comprueban (nada salta bajo el puntero; máximo seis; el último, primero).
-- [ ] **Step 2:** `cd web && npx vitest run src/editor/paneles/PanelCatalogo.test.tsx src/editor/paneles/PanelEstancia.test.tsx`. Expected: FAIL (no existe `textos.catalogo.pestanas`).
-- [ ] **Step 3:** implementar.
+- [x] **Step 2:** `cd web && npx vitest run src/editor/paneles/PanelCatalogo.test.tsx src/editor/paneles/PanelEstancia.test.tsx`. Expected: FAIL (no existe `textos.catalogo.pestanas`).
+- [x] **Step 3:** implementar.
   - Estado `pestana: Pestana` (inicial `'estancia'`) en lugar de `grupoElegido`.
   - Sin búsqueda: las secciones de la pestaña. En `favoritos`, «Favoritos» y «Usados hace poco», las que tengan algo; sin ninguna, `sinFavoritos`; solo con recientes, la frase y debajo la sección.
   - Con búsqueda (`normalizar(busqueda) !== ''`): estancia, Decoración y Otros filtrados, sin Favoritos ni recientes, que son repeticiones.
   - Al pulsar una pestaña: `setBusqueda('')`, `setPestana(clave)` y `scrollTop = 0` en `.editor__izquierda` (`closest`).
   - `enfocarAntesDeQuitar`: la siguiente estrella del grupo y, si era la última, el botón de la pestaña `favoritos`. Ya no busca la tarjeta «de siempre», que no está a la vista, ni enfoca el buscador, que en el móvil abre el teclado.
   - La nota `ayuda` pasa a `title` de `.panel-catalogo__tipo`. Con pantalla táctil no se pone.
-- [ ] **Step 4:** los dos ficheros en verde; después `npx vitest run src/editor`, `npx tsc -b` y `npm run lint`. Expected: PASS.
-- [ ] **Step 5:** commit `feat(web): el catálogo va en pestañas y busca en todo`.
+- [x] **Step 4:** los dos ficheros en verde; después `npx vitest run src/editor`, `npx tsc -b` y `npm run lint`. Expected: PASS.
+- [x] **Step 5:** commit `feat(web): el catálogo va en pestañas y busca en todo`.
 
 ### Task 2: aspecto, cabecera fija y recorridos
 
@@ -159,19 +159,19 @@ it('quitar el último favorito deja la pestaña con su explicación y el foco en
 - Consumes: las clases y los textos de la tarea 1.
 - Produces: nada para otras tareas.
 
-- [ ] **Step 1:** e2e que fallan, en `catalogo.spec.ts`:
+- [x] **Step 1:** e2e que fallan, en `catalogo.spec.ts`:
   - `las pestañas caben en una línea, también con letra ancha`: a 320, 390, 768, 1024 y 1280 px, con «Dormitorio» y `letter-spacing: 0.08em` en `body` y `button`: las cuatro con la misma `y`, y la última acaba dentro de `.panel-catalogo`.
   - `al abrir se ven muebles enteros`: tarjetas con el borde inferior dentro del panel, al menos 10 a 1280 × 800, 4 a 390 × 844 y 2 a 320 × 568.
   - `las pestañas siguen a la vista al bajar, y cambiar vuelve arriba`: en Otros, bajar 2.000 px; `Decoración` recibe el clic (`elementFromPoint`) y, tras pulsarla, `scrollTop` es 0.
   - En `tactil.spec.ts`, `arrastrar desde Otros con la lista bajada`: abrir Otros, bajar 600 px, arrastrar por su asa un mueble a la vista hasta el plano; hay uno en el plano y, al reabrir la hoja, Otros sigue pulsada.
-- [ ] **Step 2:** `npx playwright test catalogo tactil`. Expected: FAIL en los nuevos.
-- [ ] **Step 3:** CSS.
+- [x] **Step 2:** `npx playwright test catalogo tactil`. Expected: FAIL en los nuevos.
+- [x] **Step 3:** CSS.
   - `.panel-catalogo__cabecera` hereda lo que hoy hace fijo a `.panel-catalogo__buscar` (`position: sticky`, márgenes negativos, fondo `--crema`).
   - `.panel-catalogo__pestanas`: `display: flex; justify-content: space-between; border-bottom: 1px solid var(--borde-suave)`.
   - Sus botones: sin borde ni fondo, `min-width: 0`, `padding: 0 2px`, texto con `text-overflow: ellipsis` (es lo que salva los 768 px con letra ancha), raya inferior de 2 px `--terracota` en la pulsada, texto `--tinta` si está pulsada y `--gris` si no. La estrella, `flex: none` y 40 px de ancho.
   - Quitar `.panel-catalogo__chips` y `.chip` si `grep -rn '"chip' src` no encuentra otro uso.
-- [ ] **Step 4:** `npx playwright test catalogo tactil arrastre controles oscuro` y `npx vitest run src/estilos/contraste.test.ts`. Expected: PASS. Después `npm run e2e` entero y `npx vitest run pruebas-build`, y apuntar el CSS de arranque.
-- [ ] **Step 5:** commit `feat(web): pestañas del catálogo siempre a la vista`.
+- [x] **Step 4:** `npx playwright test catalogo tactil arrastre controles oscuro` y `npx vitest run src/estilos/contraste.test.ts`. Expected: PASS. Después `npm run e2e` entero y `npx vitest run pruebas-build`, y apuntar el CSS de arranque.
+- [x] **Step 5:** commit `feat(web): pestañas del catálogo siempre a la vista`.
 
 ### Task 3: comprobarlo a la vista y documentar
 
@@ -179,8 +179,25 @@ it('quitar el último favorito deja la pestaña con su explicación y el foco en
 - Modify: `CLAUDE.md` (la lección de la barra del editor, donde habla de los chips, Favoritos y «Usados hace poco»)
 - Modify: `web/public/capturas/{amueblar,avisos,vista-3d}.webp`
 
-- [ ] **Step 1:** capturas a 1440, 1280, 768, 390 y 320 px, en claro y en oscuro: las cuatro pestañas, la estrella vacía y con contenido, una búsqueda con resultados en dos grupos y otra sin ninguno. Mirarlas.
-- [ ] **Step 2:** repetir la primera tabla del diagnóstico con el resultado real.
-- [ ] **Step 3:** rehacer las capturas de «Cómo funciona» que enseñan el catálogo y mirarlas en la página.
-- [ ] **Step 4:** actualizar `CLAUDE.md`.
-- [ ] **Step 5:** `npm run e2e:cuentas`. Expected: PASS. Commit `docs: catálogo en pestañas (plan 38)`.
+- [x] **Step 1:** capturas a 1440, 1280, 768, 390 y 320 px, en claro y en oscuro: las cuatro pestañas, la estrella vacía y con contenido, una búsqueda con resultados en dos grupos y otra sin ninguno. Mirarlas.
+- [x] **Step 2:** repetir la primera tabla del diagnóstico con el resultado real.
+- [x] **Step 3:** rehacer las capturas de «Cómo funciona» que enseñan el catálogo y mirarlas en la página.
+- [x] **Step 4:** actualizar `CLAUDE.md`.
+- [x] **Step 5:** `npm run e2e:cuentas`. Expected: PASS. Commit `docs: catálogo en pestañas (plan 38)`.
+
+## Resultado (23 dic 2026)
+
+- Hecho en la rama `feature/catalogo-en-pestanas`. CSS de arranque: de 45.994 a 46.712 bytes (objetivo, 46.200; tope, 48.000).
+- Medido en un dormitorio, con pantalla táctil por debajo de 1000 px:
+
+| Ventana | Alto del contenido | Primera tarjeta | Tarjetas enteras a la vista |
+|---|---|---|---|
+| 1440 × 900 | 1.131 px | 105 px | 10 |
+| 1280 × 800 | 1.131 px | 105 px | 10 |
+| 768 × 1024 | 1.243 px | 109 px | 12 |
+| 390 × 844 | 1.139 px | 114 px | 4 |
+| 320 × 568 | 1.139 px | 114 px | 2 |
+
+- Cambios sobre el plan: un favorito desmarcado se queda en su sitio con la estrella vacía hasta cambiar de pestaña o sacar el ratón (al irse, las demás saltaban y un doble clic quitaba dos), así que el foco ya no se mueve; «Usados hace poco» se pone al día al cambiar de pestaña; buscar vuelve arriba; la ayuda va en el `title` también con pantalla táctil.
+- De la revisión final: la hoja del móvil tiene alto fijo con el catálogo (las pestañas y el plano se movían al cambiar de una a otra), 44 px de alto con el dedo y `scroll-padding-top` para que el foco no quede detrás de la cabecera.
+- Pendiente, menor: la ayuda se repite como descripción de cada tarjeta para el lector de pantalla; buscar con resultados no se anuncia; en una tableta, «Usados hace poco» se reordena al tocar (ya pasaba). A 768 px con el dedo, los nombres largos de las tarjetas se parten a media palabra (ya pasaba).
