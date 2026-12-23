@@ -27,7 +27,7 @@ export const textos = {
     pasoDe: (n: number, total: number) => `${n} de ${total}`,
     pasos: [
       { titulo: 'Da forma a la estancia', texto: 'Arrastra las esquinas del plano para cambiar la forma y pulsa + sobre una pared para partirla. Las puertas y ventanas se añaden desde el panel.' },
-      { titulo: 'Amuebla', texto: 'En «2 Amueblar» está el catálogo: pulsa un mueble para ponerlo en el centro o arrástralo al plano.' },
+      { titulo: 'Amuebla', texto: 'En «Amueblar» está el catálogo: pulsa un mueble para ponerlo en el centro o arrástralo al plano.' },
       { titulo: 'Gira, acerca y mira en 3D', texto: 'Con un mueble elegido, arrastra su círculo para girarlo. Abajo a la derecha tienes el zoom y Encuadrar; con 3D lo ves en volumen.' },
     ],
     siguiente: 'Siguiente',
@@ -145,9 +145,7 @@ export const textos = {
     sinCopiaLocal: 'No se pudo guardar la copia en este navegador',
     demasiadosGuardados: 'Demasiados guardados seguidos: se volverá a intentar en unos segundos',
     nombreDiseno: 'Nombre del diseño',
-    catalogo: 'Catálogo',
     estancia: 'Estancia',
-    propiedades: 'Propiedades',
     entrar: 'Entrar',
     misDisenos: 'Mis diseños',
     miCuenta: 'Mi cuenta',
