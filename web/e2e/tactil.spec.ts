@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 // Con toques de verdad: el ratón no reproduce el clic que el navegador manda después de levantar el dedo.
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
@@ -32,10 +32,14 @@ async function estancia(page: Page) {
 
 /** Arrastra una mesita desde su asa del catálogo hasta `destino`; `antesDeSoltar`, con el dedo aún apoyado. */
 async function soltarMesita(page: Page, destino: Dedo, antesDeSoltar?: () => Promise<void>) {
-  const d = await dedos(page)
   await pestana(page).tap()
   const asa = page.locator('.panel-catalogo li', { hasText: /^Mesita/ }).first().locator('.panel-catalogo__asa')
   await asa.scrollIntoViewIfNeeded()
+  await arrastrarAsa(page, asa, destino, antesDeSoltar)
+}
+
+async function arrastrarAsa(page: Page, asa: Locator, destino: Dedo, antesDeSoltar?: () => Promise<void>) {
+  const d = await dedos(page)
   const c = (await asa.boundingBox())!
   const origen = { x: c.x + c.width / 2, y: c.y + c.height / 2 }
   await d.bajar(origen)
@@ -132,4 +136,25 @@ test('un mueble soltado sobre la barra del plano también se añade', async ({ p
   const b = (await page.locator('.editor__controles').boundingBox())!
   await soltarMesita(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 })
   await expect(muebles(page)).toHaveCount(1)
+})
+
+test('arrastrar desde la pestaña Otros con la lista bajada; al reabrir la hoja sigue en Otros', async ({ page }) => {
+  await estancia(page)
+  await pestana(page).tap()
+  const otros = page.locator('.panel-catalogo').getByRole('button', { name: 'Otros', exact: true })
+  await otros.tap()
+  await page.locator('.editor__izquierda').evaluate((e) => { e.scrollTop = 600 })
+  // La lista no asoma por encima de la cabecera fija (1 px es el borde de la hoja).
+  const arriba = async (sel: string) => (await page.locator(sel).boundingBox())!.y
+  expect(await arriba('.panel-catalogo__cabecera')).toBeLessThanOrEqual((await arriba('.editor__izquierda')) + 1)
+  // Una tarjeta a la vista, debajo de la cabecera fija.
+  const indice = await page.locator('.panel-catalogo__asa').evaluateAll((asas) => asas.findIndex((a) => {
+    const c = a.getBoundingClientRect()
+    return document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2)?.closest('.panel-catalogo__asa') === a
+  }))
+  expect(indice).toBeGreaterThan(1)
+  await arrastrarAsa(page, page.locator('.panel-catalogo__asa').nth(indice), { x: 195, y: 250 })
+  await expect(muebles(page)).toHaveCount(1)
+  await pestana(page).tap()
+  await expect(otros).toHaveAttribute('aria-pressed', 'true')
 })

@@ -330,32 +330,41 @@
 .baldosa { flex-direction: column; gap: var(--esp-1); min-height: 4.25rem; padding: var(--esp-2); font-size: var(--texto-s); font-weight: 600; }
 .baldosa .icono { width: 1.75rem; height: 1.75rem; color: var(--terracota); }
 
-.panel-catalogo__buscar {
+/* El buscador y las pestañas siguen a la vista al bajar por la lista. */
+.panel-catalogo__cabecera {
   position: sticky;
   top: calc(-1 * var(--esp-4));
   z-index: 1;
-  display: flex;
-  align-items: center;
   margin: calc(-1 * var(--esp-4)) calc(-1 * var(--esp-4)) 0;
-  padding: var(--esp-4) var(--esp-4) var(--esp-2);
+  padding: var(--esp-4) var(--esp-4) 0;
   background: var(--crema);
 }
-.panel-catalogo__buscar .icono { position: absolute; left: calc(var(--esp-4) + 0.65rem); color: var(--gris); pointer-events: none; }
+.panel-catalogo__buscar { position: relative; display: flex; align-items: center; }
+.panel-catalogo__buscar .icono { position: absolute; left: 0.65rem; color: var(--gris); pointer-events: none; }
 .panel-catalogo__buscar input[type='search'] { width: 100%; padding-left: 2.25rem; }
-/* Chips de grupo: uno pulsado deja solo ese grupo. */
-.panel-catalogo__chips { display: flex; flex-wrap: wrap; gap: var(--esp-1) 0.4rem; margin-top: var(--esp-2); }
-.chip {
-  min-height: 2rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--borde-suave);
-  border-radius: 999px;
+.panel-catalogo__pestanas { display: flex; justify-content: space-between; border-bottom: 1px solid var(--borde-suave); }
+/* Con una letra muy ancha se recortan: nunca saltan de línea. */
+.panel-catalogo__pestanas button {
+  display: block;
+  min-width: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--gris);
   font-size: var(--texto-s);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.chip[aria-pressed='true'] { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
-.chip[aria-pressed='true']:hover:not(:disabled) { background: var(--tinta); }
+.panel-catalogo__pestanas button:last-child { display: grid; place-items: center; flex: none; width: var(--objetivo); }
+.panel-catalogo__pestanas button:hover { color: var(--tinta); }
+.panel-catalogo__pestanas [aria-pressed='true'] { border-color: var(--terracota); color: var(--tinta); }
 
-.panel-catalogo__grupo { margin-top: var(--esp-4); }
+.panel-catalogo__grupo { margin-top: var(--esp-2); }
+.panel-catalogo__grupo + .panel-catalogo__grupo { margin-top: var(--esp-4); }
 /* Tarjetas en dos columnas: nombre y medidas; pulsar añade, arrastrar coloca. */
 .panel-catalogo__rejilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-2); margin: 0; padding: 0; list-style: none; }
 .panel-catalogo__tipo {
@@ -547,6 +556,7 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
     overscroll-behavior: contain;
   }
   .hoja:not(.hoja--abierta) { display: none; }
+  .hoja .panel-catalogo__cabecera { top: calc(-1 * var(--esp-6)); }
   /* Tirador visual: indica que es una hoja que sube. */
   .hoja::before {
     content: '';
