@@ -11,6 +11,9 @@ const recortar = (escala: number): number => Math.min(ESCALA_MAX, Math.max(ESCAL
 /** Las cotas van a 34 px del muro con el texto centrado en su línea: a menos margen, en un móvil se cortan. */
 export const MARGEN_ENCUADRE_PX = 64
 
+/** Lo que se deja además por abajo donde la barra va centrada: 60 px suyos y 48 de la cota de esa pared, menos el margen. */
+export const RESERVA_BARRA_PX = 60 + 48 - MARGEN_ENCUADRE_PX
+
 export function encuadrar(planta: Punto[], anchoPx: number, altoPx: number, margenPx = MARGEN_ENCUADRE_PX): Vista2D {
   const { minX, maxX, minY, maxY } = cajaPlanta(planta)
   const ancho = Math.max(maxX - minX, 1), alto = Math.max(maxY - minY, 1)

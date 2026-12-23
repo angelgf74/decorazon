@@ -43,6 +43,21 @@ for (const [ancho, alto] of [[768, 1024], [1024, 768], [1280, 800], [1440, 900]]
   })
 }
 
+for (const [ancho, alto] of [[768, 1024], [1023, 768], [1280, 800], [1440, 900]] as const) {
+  test(`a ${ancho} px, en el paso 1 la barra no tapa la medida de la pared de abajo ni su «+»`, async ({ page }) => {
+    await salon(page, ancho, alto)
+    await page.getByRole('button', { name: '1 Estancia' }).click()
+    const mas = page.locator('.capa-tiradores__boton'), cotas = page.locator('.capa-cotas .lienzo__texto')
+    await expect(mas.first()).toBeVisible()
+    const y = (await caja(page, '.editor__controles')).y
+    for (const l of [mas, cotas]) for (const x of await l.all()) {
+      const r = (await x.boundingBox())!
+      expect(r.y + r.height).toBeLessThanOrEqual(y)
+    }
+    expect((await caja(page, '.capa-planta polygon')).y).toBeGreaterThanOrEqual((await caja(page, '.lienzo__svg')).y + 42)
+  })
+}
+
 test('un aviso flotante no tapa la barra', async ({ page }) => {
   await salon(page, 1280, 800)
   await page.evaluate(() => {

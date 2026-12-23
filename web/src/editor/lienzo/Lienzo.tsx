@@ -19,7 +19,7 @@ import BarraDeMueble from './BarraDeMueble'
 import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
 import { puntosDeSeleccion } from './puntosDeSeleccion'
-import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
+import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, RESERVA_BARRA_PX, zoomEn, type Vista2D } from './vista'
 import ControlesDeVista from '../comunes/ControlesDeVista'
 import Icono from '../comunes/Icono'
 import './lienzo.css'
@@ -57,6 +57,9 @@ const alternarDesde = (id: string, previa: Seleccion) => {
   almacen.getState().seleccionar(previa)
   alternarSeleccion(id)
 }
+
+/** En el móvil la barra va en una esquina y no tapa la pared de abajo (editor.css). Sin matchMedia (jsdom), como en el móvil. */
+const barraCentrada = (): boolean => globalThis.matchMedia?.('(min-width: 768px)').matches ?? false
 
 /** El alto que tiene el plano sin ninguna hoja abierta (móvil). En escritorio, el suyo. */
 function altoSinHoja(el: Element): number {
@@ -154,7 +157,7 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
     const { planta, grosorPared } = doc.estancia
     const alto = Math.max(altoDelZoom ?? 0, caja.height)
     aplicar(() => {
-      const v = encuadrar(desplazarPoligono(planta, grosorPared), caja.width, alto)
+      const v = encuadrar(desplazarPoligono(planta, grosorPared), caja.width, alto - (barraCentrada() ? RESERVA_BARRA_PX : 0))
       return { ...v, y: v.y - (alto - caja.height) / 2 }
     })
     movidaAMano.current = false
