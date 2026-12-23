@@ -32,7 +32,7 @@
   .editor__cuerpo--sin-panel { grid-template-columns: 18rem 1fr; }
   .editor__derecha--oculta { display: none; }
   /* En el plano 2D las acciones del mueble van a su lado (.lienzo__barra). */
-  .panel__acciones-2d { display: none; }
+  .panel__acciones-2d, .solo-movil { display: none; }
 }
 
 /* --- Barra superior --- */
@@ -499,8 +499,11 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   /* La hoja abierta ocupa su sitio debajo del plano en vez de taparlo: el plano se encoge y se vuelve a encuadrar. */
   .editor__cuerpo { display: flex; flex-direction: column; padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
   .editor__lienzo { flex: 1 1 auto; min-height: 8rem; }
-  /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. */
-  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas, .lienzo__barra, .editor__avisos) { display: none; }
+  /* 2D/3D va en las pestañas y las acciones del mueble, en su ficha, que no lleva los atajos de teclado. */
+  .editor__vista, .lienzo__barra, .atajos { display: none; }
+  /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
+  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas),
+  .editor__cuerpo:has(.editor__izquierda.hoja--abierta, .lista-avisos) .editor__avisos { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }
   .editor__pestanas {
     position: fixed;
@@ -509,16 +512,15 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
     bottom: 0;
     z-index: 11;
     display: grid;
-    /* Las dos hojas y, más estrecho, el botón de sugerencias. */
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: repeat(3, 1fr);
     gap: var(--esp-2);
     padding: var(--esp-1) var(--esp-2) calc(var(--esp-1) + env(safe-area-inset-bottom));
     background: var(--superficie);
     border-top: 1px solid var(--borde-suave);
   }
   .editor__pestanas button { position: relative; flex-direction: column; gap: 2px; min-height: 3.25rem; border: 0; background: none; font-size: var(--texto-s); }
-  .editor__pestanas button[aria-expanded='true'] { background: var(--crema-oscura); color: var(--terracota); font-weight: 700; }
-  .editor__pestanas .pestanas__sugerencia { padding-inline: var(--esp-2); color: var(--gris); }
+  .editor__pestanas [aria-current] { color: var(--terracota); font-weight: 700; }
+  .editor__pestanas [aria-expanded='true'] { background: var(--crema-oscura); }
 
   .hoja {
     position: relative;
@@ -544,6 +546,15 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
     background: var(--borde-suave);
     transform: translateX(-50%);
   }
+  /* La ficha: el nombre con la ×, las acciones en una fila y las medidas juntas. */
+  .panel-propiedades { position: relative; }
+  .panel-propiedades h2 { padding-right: 2.5rem; }
+  .panel__soltar { position: absolute; top: -0.75rem; right: -0.5rem; border: 0; background: none; }
+  .acciones-mueble { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--esp-1); margin: 0 0 var(--esp-2); }
+  .acciones-mueble button { flex-direction: column; gap: 2px; min-height: 3.5rem; padding: 0; border: 0; background: var(--crema-oscura); font-size: 0.75rem; }
+  .panel__rejilla { grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); }
+  .panel__mas { width: 100%; }
+  .panel__resto:not(.panel__resto--abierto) { display: none; }
   .editor__aviso { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
   /* Por encima de las pestañas de abajo; arriba, bajo la barra de dos filas. */
   .guia { bottom: calc(4.25rem + env(safe-area-inset-bottom)); }

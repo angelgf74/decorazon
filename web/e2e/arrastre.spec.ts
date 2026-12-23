@@ -108,17 +108,39 @@ test('la barra del mueble queda dentro del plano, sin tapar el círculo de giro,
   await comprobar()
 })
 
-test('en móvil la barra se quita con la hoja abierta y sus acciones pasan a la hoja', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+/** Añade un mueble desde el catálogo en el móvil: queda elegido y con su ficha abierta. */
+async function anadirEnMovil(page: Page, tipo: RegExp) {
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).click()
+  await page.locator('.panel-catalogo').getByRole('button', { name: tipo }).first().click()
+}
+
+test('en móvil, tocar un mueble saca su ficha con las acciones y las medidas; en escritorio, la columna de siempre', async ({ page }) => {
   await dormitorioConCama(page)
-  await page.locator('.editor__pestanas').getByRole('button', { name: 'Catálogo' }).click()
-  await page.locator('.panel-catalogo').getByRole('button', { name: /^Cama/ }).first().click()
-  await page.locator('.editor__pestanas').getByRole('button', { name: 'Catálogo' }).click()
-  const barra = page.locator('.lienzo__barra')
-  await expect(barra).toBeVisible()
-  await page.locator('.editor__pestanas').getByRole('button', { name: 'Propiedades' }).click()
-  await expect(barra).toBeHidden()
-  await expect(page.locator('.editor__derecha').getByRole('button', { name: 'Duplicar', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await anadirEnMovil(page, /^Mesita/)
+  const ficha = page.locator('.editor__derecha')
+  const chip = page.locator('.avisos__chip')
+  await expect(page.locator('.panel-catalogo')).toBeHidden()
+  await ficha.getByRole('button', { name: 'Soltar la selección' }).click()
+  await expect(ficha).toBeHidden()
+
+  await page.locator('[data-elemento] .capa-elementos__huella').click()
+  for (const control of [ficha.getByLabel('Ancho'), ficha.getByRole('button', { name: 'Duplicar', exact: true })]) await expect(control).toBeInViewport({ ratio: 1 })
+  await expect(ficha.getByLabel('Nombre')).toBeHidden()
+  await expect(page.locator('.lienzo__barra')).toBeHidden()
+  await expect(chip).toBeVisible()
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).click()
+  await expect(ficha).toBeHidden()
+  await expect(chip).toBeHidden()
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).click()
+  await ficha.getByRole('button', { name: 'Forma, color y tienda' }).click()
+  await expect(ficha.getByLabel('Nombre')).toBeVisible()
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.locator('.panel-catalogo')).toBeVisible()
+  await expect(ficha.getByLabel('Nombre')).toBeVisible()
+  await expect(page.locator('.lienzo__barra')).toBeVisible()
+  for (const sobra of ['Soltar la selección', 'Forma, color y tienda']) await expect(ficha.getByRole('button', { name: sobra })).toBeHidden()
 })
 
 // Si la lista se cerrara sola al resolver el último aviso, la columna desaparecería y el plano se reencuadraría bajo el puntero.
@@ -186,7 +208,9 @@ test('en móvil el foco entra en la lista de avisos al abrirla y vuelve al chip 
   await page.setViewportSize({ width: 390, height: 844 })
   const chip = page.getByRole('button', { name: /^\d+ avisos?$/ })
   const cerrar = page.getByRole('button', { name: 'Cerrar avisos' })
-  for (const accion of [() => cerrar.click(), () => page.keyboard.press('Escape')]) {
+  const soltar = page.getByRole('button', { name: 'Soltar la selección' })
+  // Con el mueble elegido (su ficha se queda al cerrar la lista) y sin él.
+  for (const accion of [() => cerrar.click(), () => page.keyboard.press('Escape'), async () => { await soltar.click(); await cerrar.click() }]) {
     await chip.click()
     await expect(cerrar).toBeFocused()
     await accion()
