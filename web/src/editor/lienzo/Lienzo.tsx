@@ -10,6 +10,7 @@ import CapaCotas, { CotaLibre, CotasElemento, CotasEnPared } from './capas/CapaC
 import CapaConflictos from './capas/CapaConflictos'
 import CapaElementos from './capas/CapaElementos'
 import CapaEstructura, { PatronRayado } from './capas/CapaEstructura'
+import CapaPines from './capas/CapaPines'
 import CapaPlanta from './capas/CapaPlanta'
 import CapaTiradores, { TiradorGiro } from './capas/CapaTiradores'
 import type { AlPulsar } from './capas/comun'
@@ -66,6 +67,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
   const conflictos = useConflictos()
+  const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
   const svg = useRef<SVGSVGElement>(null)
   const plano = useRef<SVGGElement>(null)
   const vistaActual = useRef<Vista2D>(VISTA_INICIAL)
@@ -346,6 +348,7 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
             {/* Las vigas van por el techo: encima de los muebles. */}
             <CapaEstructura documento={documento} seleccion={seleccion} vigas alPulsar={paso === 1 && !midiendo ? pulsar.estructura : undefined} />
             <CapaConflictos conflictos={conflictos} />
+            {avisosAbiertos && <CapaPines documento={documento} conflictos={conflictos} escala={vista.escala} />}
             {paso === 1 && (
               <>
                 <CapaCotas documento={documento} seleccion={seleccion} escala={vista.escala} soloVer={midiendo} />

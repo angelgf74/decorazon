@@ -104,6 +104,12 @@
 .capa-conflictos :is(polygon, path) { fill: var(--conflicto); fill-opacity: 0.35; stroke: var(--conflicto); stroke-width: 1; }
 .capa-conflictos [data-zona-conflicto="aviso"] { fill: var(--aviso); stroke: var(--aviso); }
 
+/* Los números de los avisos: los colores de .lista-avisos__numero. */
+.capa-pines circle { fill: var(--conflicto); stroke: #fff; stroke-width: 1.5; }
+.capa-pines text { fill: #fff; font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.capa-pines [data-pin='aviso'] circle { fill: var(--aviso); }
+.capa-pines [data-pin='aviso'] text { fill: var(--tinta); }
+
 .capa-planta__pared { fill: transparent; }
 .capa-planta__pared:hover { fill: rgb(255 209 102 / 0.55); }
 .capa-planta__pared.lienzo--seleccionado { fill: var(--terracota); }

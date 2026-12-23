@@ -3,6 +3,7 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bloquearElemento, catalogoBase, desplazarPoligono, elementoNuevo, longitudPared, type Abertura, type Punto } from '../../nucleo'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
+import { conflictosDe } from '../estado/conflictos'
 import { hayArrastre } from './arrastres'
 import Lienzo from './Lienzo'
 import { encuadrar, ESCALA_MAX } from './vista'
@@ -914,5 +915,22 @@ describe('Lienzo: barra de acciones junto al mueble', () => {
     expect(documento!.elementos).toHaveLength(3)
     expect(seleccion).toEqual({ tipo: 'elemento', id: documento!.elementos[2]!.id })
     expect(screen.getByRole('button', { name: 'Duplicar' })).toHaveFocus()
+  })
+})
+
+describe('Lienzo: números de los avisos', () => {
+  it('con la lista abierta hay uno por aviso, el 1 es de un error, y dejan pasar el toque', () => {
+    colocar('cama', 'c', { x: 100, y: 200 })
+    colocar('cama', 'd', { x: 100, y: 200 })
+    const { container } = render(<Lienzo />)
+    const pines = () => [...container.querySelectorAll('[data-pin]')]
+    expect(pines()).toHaveLength(0)
+    act(() => almacen.getState().abrirAvisos(true))
+    const conflictos = conflictosDe(almacen.getState().documento)
+    expect(pines().map((p) => p.textContent)).toEqual(conflictos.map((_, i) => String(i + 1)))
+    expect(pines()[0]).toHaveAttribute('data-pin', 'error')
+    expect(pines().at(-1)).toHaveAttribute('data-pin', 'aviso')
+    expect(container.querySelector('.capa-pines')).toHaveAttribute('pointer-events', 'none')
+    expect(container.querySelector('.capa-pines')).toHaveAttribute('aria-hidden', 'true')
   })
 })
