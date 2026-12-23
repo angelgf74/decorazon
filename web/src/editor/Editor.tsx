@@ -47,6 +47,9 @@ export default function Editor() {
   const hayPanel = useAlSoltar(haySeleccion || avisosAbiertos)
   // En el móvil, si está abierta la hoja del paso (Estancia o el catálogo). Tapa a la otra, que no tiene estado propio.
   const [hojaDelPaso, setHojaDelPaso] = useState(false)
+  // También espera a soltar: arrastrar un tipo desde su asa cierra el catálogo, y hace falta el plano entero.
+  const fichaLista = useAlSoltar((haySeleccion || avisosAbiertos) && !hojaDelPaso)
+  const fichaAbierta = fichaLista && !hojaDelPaso
   const [imprimiendo, setImprimiendo] = useState(false)
   // «Descargar imagen 3D»: el diseño que se está capturando fuera de la pantalla, tal como estaba al pedirlo.
   const [docCaptura, setDocCaptura] = useState<DocumentoDiseno | null>(null)
@@ -136,11 +139,11 @@ export default function Editor() {
             <SinFallos alternativa={<AvisoVista3D texto={textos.vista3d.sinCarga} />} alFallar={() => setVista3D(vista3dPerezosa)}>
               <Suspense fallback={textos.vista3d.cargando}><Vista3D /></Suspense>
             </SinFallos>
-          ) : <Lienzo sinPistas={guia} conFicha={hayPanel && !hojaDelPaso} />}
+          ) : <Lienzo sinPistas={guia} conFicha={fichaAbierta} />}
           <div className="editor__avisos"><AvisosDelPlano /></div>
           <SelectorDeVista />
         </div>
-        <aside className={`editor__derecha hoja${hayPanel && !hojaDelPaso ? ' hoja--abierta' : ''}${hayPanel ? '' : ' editor__derecha--oculta'}`}>
+        <aside className={`editor__derecha hoja${fichaAbierta ? ' hoja--abierta' : ''}${hayPanel ? '' : ' editor__derecha--oculta'}`}>
           {avisosAbiertos && <ListaDeAvisos />}
           {(haySeleccion || !avisosAbiertos) && <PanelPropiedades />}
         </aside>

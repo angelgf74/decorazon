@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// Con toques de verdad: el ratón no reproduce el clic que el navegador manda después de levantar el dedo.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+type Dedo = { x: number; y: number }
+
+async function dedos(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  const mandar = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Dedo[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: touchPoints.map((d, id) => ({ ...d, id })) })
+  return { bajar: (...d: Dedo[]) => mandar('touchStart', d), mover: (...d: Dedo[]) => mandar('touchMove', d), levantar: () => mandar('touchEnd', []) }
+}
+
+const muebles = (page: Page) => page.locator('[data-elemento]')
+const ficha = (page: Page) => page.locator('.editor__derecha')
+const pestana = (page: Page) => page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' })
+const altoDelPlano = async (page: Page) => (await page.locator('.lienzo__svg').boundingBox())!.height
+const centroDe = async (page: Page, n: number) => {
+  const c = (await muebles(page).nth(n).locator('.capa-elementos__huella').first().boundingBox())!
+  return { x: c.x + c.width / 2, y: c.y + c.height / 2 }
+}
+
+async function estancia(page: Page) {
+  await page.goto('/disenar')
+  await page.getByRole('radio', { name: 'Dormitorio' }).check()
+  await page.getByLabel('Ancho').fill('300')
+  await page.getByLabel('Largo').fill('600')
+  await page.getByRole('button', { name: 'Crear estancia' }).click()
+  await expect(page.locator('.lienzo__svg')).toBeVisible()
+}
+
+/** Arrastra una mesita desde su asa del catálogo hasta `destino`; `antesDeSoltar`, con el dedo aún apoyado. */
+async function soltarMesita(page: Page, destino: Dedo, antesDeSoltar?: () => Promise<void>) {
+  const d = await dedos(page)
+  await pestana(page).tap()
+  const asa = page.locator('.panel-catalogo li', { hasText: /^Mesita/ }).first().locator('.panel-catalogo__asa')
+  await asa.scrollIntoViewIfNeeded()
+  const c = (await asa.boundingBox())!
+  const origen = { x: c.x + c.width / 2, y: c.y + c.height / 2 }
+  await d.bajar(origen)
+  for (let i = 1; i <= 10; i++) await d.mover({ x: origen.x + ((destino.x - origen.x) * i) / 10, y: origen.y + ((destino.y - origen.y) * i) / 10 })
+  await antesDeSoltar?.()
+  // Quieto antes de levantar: si no, cuenta como un lanzamiento y Chromium descarta el toque siguiente.
+  await page.waitForTimeout(300)
+  await d.levantar()
+}
+
+for (const [boton, x] of [['Borrar', 299], ['Duplicar', 150]] as const) {
+  test(`tocar un mueble que está donde sale «${boton}» solo lo elige`, async ({ page }) => {
+    await estancia(page)
+    await soltarMesita(page, { x, y: 594 })
+    await expect(muebles(page)).toHaveCount(1)
+    await ficha(page).getByRole('button', { name: 'Soltar la selección' }).tap()
+    await expect(ficha(page)).toBeHidden()
+    const c = await centroDe(page, 0)
+    await page.touchscreen.tap(c.x, c.y)
+    await expect(ficha(page).getByRole('heading', { name: 'Mesita' })).toBeVisible()
+    // El dedo cae donde ahora está el botón: es lo que hace que este test compruebe algo.
+    const b = (await ficha(page).getByRole('button', { name: boton, exact: true }).boundingBox())!
+    expect(c.x > b.x && c.x < b.x + b.width && c.y > b.y && c.y < b.y + b.height).toBe(true)
+    await page.waitForTimeout(400)
+    await expect(muebles(page)).toHaveCount(1)
+  })
+}
+
+test('añadir otro desde su asa con uno elegido: el plano está entero hasta soltar, y se añade donde se suelta', async ({ page }) => {
+  await estancia(page)
+  const entero = await altoDelPlano(page)
+  await soltarMesita(page, { x: 195, y: 250 })
+  await expect(ficha(page)).toBeVisible()
+  await soltarMesita(page, { x: 195, y: 594 }, async () => {
+    await expect(page.locator('.panel-catalogo')).toBeHidden()
+    await expect(ficha(page)).toBeHidden()
+    expect(await altoDelPlano(page)).toBe(entero)
+  })
+  await expect(muebles(page)).toHaveCount(2)
+  await expect(ficha(page)).toBeVisible()
+})
+
+test('ampliar con dos dedos empezando sobre un mueble no lo elige ni saca su ficha', async ({ page }) => {
+  await estancia(page)
+  await soltarMesita(page, { x: 195, y: 300 })
+  await ficha(page).getByRole('button', { name: 'Soltar la selección' }).tap()
+  await expect(ficha(page)).toBeHidden()
+  const antes = await altoDelPlano(page)
+  const ancho = async () => (await page.locator('.capa-planta polygon').first().boundingBox())!.width
+  const ancho0 = await ancho()
+  const c = await centroDe(page, 0)
+  const d = await dedos(page)
+  await d.bajar(c)
+  await d.bajar(c, { x: c.x, y: c.y + 80 })
+  for (let i = 1; i <= 8; i++) await d.mover(c, { x: c.x, y: c.y + 80 + i * 10 })
+  await d.levantar()
+  await page.waitForTimeout(300)
+  expect(await ancho()).toBeGreaterThan(ancho0 * 1.3)
+  await expect(ficha(page)).toBeHidden()
+  expect(await altoDelPlano(page)).toBe(antes)
+})

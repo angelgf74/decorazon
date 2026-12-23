@@ -105,6 +105,8 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
   const giroConDedos = useRef<GiroConDedos | null>(null)
   // El mueble sobre el que cayó el primer dedo: si es el seleccionado, el segundo dedo gira en lugar de hacer zoom (M-27).
   const primerDedoSobre = useRef<string | null>(null)
+  // Lo elegido antes del primer dedo: si acaba en pellizco, ese dedo no quería elegir nada.
+  const seleccionPrevia = useRef<Seleccion>(null)
   // Mientras no se mueva a mano, al cambiar el tamaño (abrir una hoja en el móvil) se vuelve a encuadrar.
   const movidaAMano = useRef(false)
   const tamano = useRef<Tamano>({ ancho: 0, alto: 0 })
@@ -237,6 +239,20 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
     return () => el.removeEventListener(EVENTO_SOLTAR_TIPO, soltar)
   }, [contexto])
 
+  // Tras levantar el dedo, el navegador manda un clic a lo que haya entonces ahí: la ficha recién salida, con «Borrar».
+  // En el plano nada usa el clic (todo va por `pointerdown`), así que se anula. Con él se iría el foco del campo: se quita a mano.
+  useEffect(() => {
+    const el = svg.current
+    if (!el) return
+    const alLevantar = (ev: TouchEvent) => {
+      if (!ev.cancelable) return
+      ev.preventDefault()
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    }
+    el.addEventListener('touchend', alLevantar, { passive: false })
+    return () => el.removeEventListener('touchend', alLevantar)
+  }, [])
+
   // Un dedo que se levanta deja de contar aunque se suelte fuera del plano; con uno solo, el pellizco acaba.
   useEffect(() => {
     const quitar = (ev: globalThis.PointerEvent) => {
@@ -276,6 +292,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       // así dos dedos sobre cualquier otro mueble siguen siendo zoom.
       const sobre = ev.target instanceof Element ? ev.target.closest('[data-elemento]')?.getAttribute('data-elemento') ?? null : null
       const s = almacen.getState().seleccion
+      seleccionPrevia.current = s
       primerDedoSobre.current = s?.tipo === 'elemento' && s.id === sobre ? sobre : null
       return
     }
@@ -296,6 +313,7 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       setArrastrado(e.id)
       return
     }
+    if (s !== seleccionPrevia.current) almacen.getState().seleccionar(seleccionPrevia.current)
     pellizco.current = { inicio: vistaActual.current, antes: dosToques(toques.current) }
   }
 
