@@ -32,7 +32,7 @@
   .editor__cuerpo--sin-panel { grid-template-columns: 18rem 1fr; }
   .editor__derecha--oculta { display: none; }
   /* En el plano 2D las acciones del mueble van a su lado (.lienzo__barra). */
-  .panel__acciones-2d { display: none; }
+  .panel__acciones-2d, .solo-movil, .menu__cuenta { display: none; }
 }
 
 /* --- Barra superior --- */
@@ -469,38 +469,24 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
 /* --- Móvil: los paneles pasan a hojas que se abren desde las pestañas de abajo --- */
 
 @media (max-width: 767px) {
-  /* Dos filas: arriba el diseño, deshacer, el menú y la cuenta; abajo los pasos y la vista. */
-  .barra {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
-    grid-template-areas:
-      'diseno historial mas cuenta'
-      'centro centro centro centro';
-    /* Cada píxel cuenta a 320 px: al estado de guardado le quedan unos 90 px. */
-    gap: var(--esp-1) var(--esp-2);
-    padding: var(--esp-2);
-  }
-  .segmentado button { padding: 0 0.55rem; font-size: var(--texto-s); }
-  .pasos__numero { width: 1.2rem; height: 1.2rem; font-size: 0.65rem; }
-  /* Los hijos del grupo de acciones pasan a ser hijos de la rejilla. */
-  .barra__acciones { display: contents; }
-  .barra__diseno { grid-area: diseno; flex-wrap: wrap; }
-  .barra__marca { display: none; }
-  .barra__historial { grid-area: historial; }
-  .menu { grid-area: mas; }
-  .barra__cuenta { grid-area: cuenta; gap: var(--esp-1); }
-  .barra__centro { grid-area: centro; justify-content: space-between; }
+  /* Una fila: el diseño, deshacer, el menú y Guardar. Los pasos van en las pestañas de abajo y la cuenta, en el menú. */
+  .barra { gap: var(--esp-1); padding: var(--esp-1) var(--esp-2); }
+  .barra__centro, .barra__marca, .barra__cuenta > :not(.primario) { display: none; }
+  .barra__diseno { flex-direction: column; align-items: stretch; gap: 0; }
+  .barra__acciones { flex: none; gap: var(--esp-1); }
   /* Dos líneas en vez de cortar "Guardado en este navegador". */
-  .barra__guardado { flex: 1 1 4rem; font-size: 0.75rem; line-height: 1.2; white-space: normal; }
-  .barra__nombre { order: 1; flex: 1 1 100%; max-width: none; }
-  /* La sugerencia tiene su botón en las pestañas de abajo, al alcance del pulgar. */
-  .menu__sugerencia { display: none; }
+  .barra__guardado { font-size: 0.75rem; line-height: 1.2; white-space: normal; }
+  /* Con `.barra` gana a los campos de base.css. Ancho 0 y mínimo del 100 %: el propio del campo ensancharía la barra. */
+  .barra .barra__nombre { width: 0; min-width: 100%; height: 1.75rem; min-height: 0; padding: 0; text-overflow: ellipsis; }
 
   /* La hoja abierta ocupa su sitio debajo del plano en vez de taparlo: el plano se encoge y se vuelve a encuadrar. */
   .editor__cuerpo { display: flex; flex-direction: column; padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
   .editor__lienzo { flex: 1 1 auto; min-height: 8rem; }
-  /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. */
-  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas, .lienzo__barra, .editor__avisos) { display: none; }
+  /* 2D/3D va en las pestañas y las acciones del mueble, en su ficha, que no lleva los atajos de teclado. */
+  .editor__vista, .lienzo__barra, .atajos { display: none; }
+  /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
+  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas),
+  .editor__cuerpo:has(.editor__izquierda.hoja--abierta, .lista-avisos) .editor__avisos { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }
   .editor__pestanas {
     position: fixed;
@@ -509,16 +495,15 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
     bottom: 0;
     z-index: 11;
     display: grid;
-    /* Las dos hojas y, más estrecho, el botón de sugerencias. */
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: repeat(3, 1fr);
     gap: var(--esp-2);
     padding: var(--esp-1) var(--esp-2) calc(var(--esp-1) + env(safe-area-inset-bottom));
     background: var(--superficie);
     border-top: 1px solid var(--borde-suave);
   }
   .editor__pestanas button { position: relative; flex-direction: column; gap: 2px; min-height: 3.25rem; border: 0; background: none; font-size: var(--texto-s); }
-  .editor__pestanas button[aria-expanded='true'] { background: var(--crema-oscura); color: var(--terracota); font-weight: 700; }
-  .editor__pestanas .pestanas__sugerencia { padding-inline: var(--esp-2); color: var(--gris); }
+  .editor__pestanas [aria-current] { color: var(--terracota); font-weight: 700; }
+  .editor__pestanas [aria-expanded='true'] { background: var(--crema-oscura); }
 
   .hoja {
     position: relative;
@@ -544,11 +529,18 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
     background: var(--borde-suave);
     transform: translateX(-50%);
   }
+  /* La ficha: el nombre con la ×, las acciones en una fila y las medidas juntas. */
+  .panel-propiedades { position: relative; }
+  .panel-propiedades h2 { padding-right: 2.5rem; }
+  .panel__soltar { position: absolute; top: -0.75rem; right: -0.5rem; border: 0; background: none; }
+  .acciones-mueble { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--esp-1); margin: 0 0 var(--esp-2); }
+  .acciones-mueble button { flex-direction: column; gap: 2px; min-height: 3.5rem; padding: 0; border: 0; background: var(--crema-oscura); font-size: 0.75rem; }
+  .panel__rejilla { grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); }
+  .panel__mas { width: 100%; }
+  .panel__resto:not(.panel__resto--abierto) { display: none; }
   .editor__aviso { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
-  /* Por encima de las pestañas de abajo; arriba, bajo la barra de dos filas. */
+  /* Por encima de las pestañas de abajo. */
   .guia { bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
-  .guia--arriba { top: 6.5rem; bottom: auto; }
-  .editor:has(.guia:not(.guia--arriba)) .editor__aviso { top: 6.5rem; bottom: auto; }
 }
 
 /* Mis productos de tienda (M-17): una fila por producto, «Usar» a lo ancho y la × para quitarlo. */

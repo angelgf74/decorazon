@@ -32,21 +32,22 @@ test('desde el editor sin cuenta: se escribe, se manda con el correo y da las gr
   await expect(dialogo).toBeHidden()
 })
 
-/**
- * En la barra de arriba no cabe en un móvil sin recortar "2 Amueblar" o el estado de guardado: va en las pestañas de
- * abajo, que solo existen en móvil, y la barra se queda como estaba.
- */
+/** En un móvil la barra de arriba es una sola fila: las sugerencias y la cuenta van en «Más acciones». */
 for (const ancho of [320, 360, 390]) {
-  test(`en un móvil de ${ancho} px está en las pestañas de abajo y la barra no cambia`, async ({ page }) => {
+  test(`en un móvil de ${ancho} px la barra es una fila y las sugerencias están en «Más acciones»`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: 740 })
     await crearEstancia(page)
 
-    const boton = page.getByRole('button', { name: 'Sugerencias' })
-    await expect(boton).toHaveCount(1)
-    await expect(page.locator('.editor__pestanas').getByRole('button', { name: 'Sugerencias' })).toBeInViewport({ ratio: 1 })
-    expect(await page.locator('.editor__pestanas').evaluate((p) => p.scrollWidth <= p.clientWidth)).toBe(true)
+    const barra = page.locator('.barra')
+    expect(await barra.evaluate((b) => b.clientHeight)).toBeLessThanOrEqual(60)
+    for (const zona of ['.barra', '.editor__pestanas']) expect(await page.locator(zona).evaluate((z) => z.scrollWidth <= z.clientWidth), zona).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect(page.locator('.barra__guardado')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Sugerencias' })).toHaveCount(0)
 
-    await boton.click()
+    await barra.getByRole('button', { name: 'Más acciones' }).click()
+    await expect(barra.getByRole('button', { name: 'Entrar' })).toBeInViewport({ ratio: 1 })
+    await barra.getByRole('button', { name: 'Sugerencias' }).click()
     await expect(page.getByRole('dialog', { name: 'Envíanos una sugerencia' })).toBeInViewport()
   })
 }
@@ -59,4 +60,10 @@ test('en escritorio está en el menú "Más acciones" de la barra de arriba, y s
   await page.locator('.barra').getByRole('button', { name: 'Más acciones' }).click()
   await expect(page.locator('.barra').getByRole('button', { name: 'Sugerencias' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sugerencias' })).toHaveCount(1)
+  // La cuenta ya está en la barra: en el menú sobraría.
+  await expect(page.locator('.menu__cuenta')).toBeHidden()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('button', { name: 'Sugerencias' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.menu__opcion').first()).toBeFocused()
 })

@@ -38,4 +38,18 @@ test.describe('guía del primer uso', () => {
     await expect(page.locator('.lienzo__svg')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Primeros pasos' })).toBeHidden()
   })
+
+  test('en un móvil señala «Amueblar» en las pestañas de abajo', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto('/')
+    await page.getByRole('link', { name: 'Empezar a diseñar' }).click()
+    await page.getByRole('radio', { name: 'Dormitorio' }).check()
+    await page.getByRole('button', { name: 'Crear estancia' }).click()
+    await page.getByRole('region', { name: 'Primeros pasos' }).getByRole('button', { name: 'Siguiente' }).click()
+    const pestana = (await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).boundingBox())!
+    await expect.poll(async () => {
+      const a = (await page.locator('.guia__objetivo').boundingBox())!
+      return Math.abs(a.x + a.width / 2 - pestana.x - pestana.width / 2) + Math.abs(a.y + a.height / 2 - pestana.y - pestana.height / 2)
+    }).toBeLessThan(2)
+  })
 })

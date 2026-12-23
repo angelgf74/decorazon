@@ -86,7 +86,8 @@ function MenuMas({ opciones }: { opciones: Opcion[] }) {
     alTeclear(e)
     if (!abierto || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
     e.preventDefault()
-    const botones = [...(raiz.current?.querySelectorAll<HTMLElement>('.menu__opcion') ?? [])]
+    // Las que oculta el CSS no reciben el foco: con ellas en la lista, las flechas se quedarían paradas.
+    const botones = [...(raiz.current?.querySelectorAll<HTMLElement>('.menu__opcion') ?? [])].filter((b) => b.checkVisibility?.() !== false)
     const i = botones.indexOf(document.activeElement as HTMLElement)
     const paso = e.key === 'ArrowDown' ? 1 : -1
     botones[(i + paso + botones.length) % botones.length]?.focus()
@@ -207,8 +208,14 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
     ...(nombreDiseno !== null
       ? [{ icono: 'deshacer', texto: t.recuperarVersion, title: guardado === 'guardado' ? undefined : t.recuperarEspera, disabled: guardado !== 'guardado', alElegir: () => void pedirCopia() } satisfies Opcion]
       : []),
-    // En móvil la sugerencia va en las pestañas de abajo (al alcance del pulgar): aquí se oculta por CSS.
-    { icono: 'sugerencia', texto: textos.sugerencias.abrir, title: textos.sugerencias.pista, className: 'menu__sugerencia', alElegir: () => setSugiriendo(true) },
+    { icono: 'sugerencia', texto: textos.sugerencias.abrir, title: textos.sugerencias.pista, alElegir: () => setSugiriendo(true) },
+    // La cuenta, en móvil: en la barra no cabe. En escritorio está en ella y aquí se oculta por CSS.
+    ...(haySesion
+      ? [
+          { icono: 'disenos', texto: t.misDisenos, className: 'menu__cuenta', alElegir: () => navegar('/disenos') },
+          { icono: 'cuenta', texto: t.miCuenta, className: 'menu__cuenta', alElegir: () => navegar('/cuenta') },
+        ] satisfies Opcion[]
+      : [{ icono: 'cuenta', texto: t.entrar, className: 'menu__cuenta', alElegir: () => navegar('/entrar') }] satisfies Opcion[]),
   ]
   const inicial = nombre?.trim().charAt(0).toUpperCase() ?? ''
 

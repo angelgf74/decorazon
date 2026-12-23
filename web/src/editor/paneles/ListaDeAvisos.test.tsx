@@ -58,14 +58,13 @@ describe('ListaDeAvisos', () => {
     expect(almacen.getState().seleccion).toEqual({ tipo: 'elemento', id: doc.elementos[0]!.id })
   })
 
-  it('«Cerrar avisos» y Escape la cierran, avisan y devuelven el foco al chip sin soltar la selección', async () => {
+  it('«Cerrar avisos» y Escape la cierran y devuelven el foco al chip sin soltar la selección', async () => {
     const doc = dosCamas()
     almacen.getState().irAPaso(2)
     almacen.getState().seleccionar({ tipo: 'elemento', id: doc.elementos[0]!.id })
-    const alCerrar = vi.fn()
     const enVentana = vi.fn()
     window.addEventListener('keydown', enVentana)
-    render(<><AvisosDelPlano /><ListaDeAvisos alCerrar={alCerrar} /></>)
+    render(<><AvisosDelPlano /><ListaDeAvisos /></>)
     const chip = screen.getByRole('button', { name: /^\d+ avisos?$/ })
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar avisos' }))
     expect(almacen.getState().avisosAbiertos).toBe(false)
@@ -75,7 +74,6 @@ describe('ListaDeAvisos', () => {
     await userEvent.keyboard('{Escape}')
     expect(almacen.getState().avisosAbiertos).toBe(false)
     expect(chip).toHaveFocus()
-    expect(alCerrar).toHaveBeenCalledTimes(2)
     expect(enVentana).not.toHaveBeenCalled()
     window.removeEventListener('keydown', enVentana)
   })

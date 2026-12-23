@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 import { versionCargada } from '../recargaPorVersion'
-import BotonDeSugerencia from '../sugerencias/BotonDeSugerencia'
 import { textos } from '../textos'
-import { almacen, seleccionDelPaso, useEditor } from './estado/almacen'
+import { almacen, seleccionDelPaso, useEditor, type Paso } from './estado/almacen'
 import { descargar, nombreDeFichero } from './comunes/descargar'
 import CapturaFueraDePantalla from './hoja/CapturaFueraDePantalla'
 import GuiaInicial from './GuiaInicial'
@@ -21,13 +20,12 @@ import Lienzo from './lienzo/Lienzo'
 import AvisoVista3D from './comunes/AvisoVista3D'
 import Icono from './comunes/Icono'
 import SinFallos from './comunes/SinFallos'
+import { useAlSoltar } from './comunes/usarAlSoltar'
 import { useAtajos } from './usarAtajos'
 import { precargarVista3D } from './vista3d/precargar'
 import './editor.css'
 
 const MS_AVISO = 4000
-
-type Hoja = 'izquierda' | 'derecha'
 
 const vista3dPerezosa = () =>
   lazy(() =>
@@ -43,11 +41,15 @@ export default function Editor() {
   const paso = useEditor((e) => e.paso)
   const aviso = useEditor((e) => e.aviso)
   const vista = useEditor((e) => e.vista)
-  // En escritorio el panel derecho solo ocupa sitio cuando tiene algo que enseñar.
+  // El panel derecho solo sale cuando tiene algo que enseñar: una columna en escritorio y una hoja en el móvil.
   const haySeleccion = useEditor((e) => seleccionDelPaso(e.seleccion, e.paso))
   const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
-  const hayPanel = haySeleccion || avisosAbiertos
-  const [hoja, setHoja] = useState<Hoja | null>(null)
+  const hayPanel = useAlSoltar(haySeleccion || avisosAbiertos)
+  // En el móvil, si está abierta la hoja del paso (Estancia o el catálogo). Tapa a la otra, que no tiene estado propio.
+  const [hojaDelPaso, setHojaDelPaso] = useState(false)
+  // También espera a soltar: arrastrar un tipo desde su asa cierra el catálogo, y hace falta el plano entero.
+  const fichaLista = useAlSoltar((haySeleccion || avisosAbiertos) && !hojaDelPaso)
+  const fichaAbierta = fichaLista && !hojaDelPaso
   const [imprimiendo, setImprimiendo] = useState(false)
   // «Descargar imagen 3D»: el diseño que se está capturando fuera de la pantalla, tal como estaba al pedirlo.
   const [docCaptura, setDocCaptura] = useState<DocumentoDiseno | null>(null)
@@ -71,6 +73,11 @@ export default function Editor() {
     },
   }), [])
 
+  // Elegir algo, también añadiéndolo, o abrir los avisos cierra la hoja del paso: su sitio es para lo elegido.
+  useEffect(() => almacen.subscribe((e, antes) => {
+    if ((e.seleccion !== null && e.seleccion !== antes.seleccion) || (e.avisosAbiertos && !antes.avisosAbiertos)) setHojaDelPaso(false)
+  }), [])
+
   // La guía del primer uso: solo con una estancia anónima recién creada aquí (no con una copia, un fichero o un diseño de la cuenta).
   const [guia, setGuia] = useState(false)
   useEffect(() => almacen.subscribe((e, antes) => {
@@ -85,11 +92,11 @@ export default function Editor() {
 
   if (!hayDocumento) return <NuevaEstancia />
 
-  const alternar = (h: Hoja) => {
-    const siguiente = hoja === h ? null : h
-    setHoja(siguiente)
-    // Los avisos están en la hoja derecha: sin ella, el chip debe volver a abrirlos con un solo toque.
-    if (siguiente !== 'derecha') almacen.getState().abrirAvisos(false)
+  const pulsarPestana = (p: Paso) => {
+    const { irAPaso, abrirAvisos } = almacen.getState()
+    irAPaso(p)
+    abrirAvisos(false)
+    setHojaDelPaso(p !== paso || !hojaDelPaso)
   }
   const abrirImpresion = () => {
     focoAntes.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -124,24 +131,24 @@ export default function Editor() {
       <BarraSuperior alImprimir={abrirImpresion} alDescargarImagen={() => setDocCaptura(documento())} preparandoImagen={docCaptura !== null}
         alDescargarPlano={descargarPlano} alDescargarDiseno={descargarDiseno} />
       <div className={`editor__cuerpo${hayPanel ? '' : ' editor__cuerpo--sin-panel'}`}>
-        <aside className={`editor__izquierda hoja${hoja === 'izquierda' ? ' hoja--abierta' : ''}`}>
-          {paso === 1 ? <PanelEstancia /> : <PanelCatalogo alEmpezarArrastre={() => setHoja(null)} />}
+        <aside className={`editor__izquierda hoja${hojaDelPaso ? ' hoja--abierta' : ''}`}>
+          {paso === 1 ? <PanelEstancia /> : <PanelCatalogo alEmpezarArrastre={() => setHojaDelPaso(false)} />}
         </aside>
         <div className="editor__lienzo">
           {vista === '3d' ? (
             <SinFallos alternativa={<AvisoVista3D texto={textos.vista3d.sinCarga} />} alFallar={() => setVista3D(vista3dPerezosa)}>
               <Suspense fallback={textos.vista3d.cargando}><Vista3D /></Suspense>
             </SinFallos>
-          ) : <Lienzo sinPistas={guia} />}
-          <div className="editor__avisos"><AvisosDelPlano alAbrir={() => setHoja('derecha')} /></div>
+          ) : <Lienzo sinPistas={guia} conFicha={fichaAbierta} />}
+          <div className="editor__avisos"><AvisosDelPlano /></div>
           <SelectorDeVista />
         </div>
-        <aside className={`editor__derecha hoja${hoja === 'derecha' ? ' hoja--abierta' : ''}${hayPanel ? '' : ' editor__derecha--oculta'}`}>
-          {avisosAbiertos && <ListaDeAvisos alCerrar={() => setHoja(null)} />}
+        <aside className={`editor__derecha hoja${fichaAbierta ? ' hoja--abierta' : ''}${hayPanel ? '' : ' editor__derecha--oculta'}`}>
+          {avisosAbiertos && <ListaDeAvisos />}
           {(haySeleccion || !avisosAbiertos) && <PanelPropiedades />}
         </aside>
       </div>
-      <PestanasDeHojas paso={paso} hoja={hoja} alAlternar={alternar} />
+      <Pestanas paso={paso} abierta={hojaDelPaso} alPulsar={pulsarPestana} />
       {aviso !== null && <p className="editor__aviso" role="status">{aviso}</p>}
       {imprimiendo && <HojaImpresion alCerrar={cerrarImpresion} />}
       {guia && <GuiaInicial alCerrar={() => setGuia(false)} />}
@@ -169,24 +176,23 @@ function SelectorDeVista() {
   )
 }
 
-/** En móvil los paneles son hojas que suben desde abajo; estas pestañas, al alcance del pulgar, las abren. */
-function PestanasDeHojas({ paso, hoja, alAlternar }: { paso: number; hoja: Hoja | null; alAlternar(h: Hoja): void }) {
+/** En móvil, abajo y al alcance del pulgar: los dos pasos, cada uno con su hoja, y el cambio entre el plano y el 3D. */
+function Pestanas({ paso, abierta, alPulsar }: { paso: Paso; abierta: boolean; alPulsar(p: Paso): void }) {
+  const en3d = useEditor((e) => e.vista === '3d')
+  const cambiarVista = useEditor((e) => e.cambiarVista)
   const t = textos.barra
+  const delPaso = (p: Paso, icono: 'estancia' | 'catalogo', nombre: string) => (
+    <button type="button" aria-current={paso === p ? 'step' : undefined} aria-expanded={paso === p && abierta} onClick={() => alPulsar(p)}>
+      <Icono nombre={icono} /><span>{nombre}</span>
+    </button>
+  )
   return (
-    <nav className="editor__pestanas" aria-label={t.paneles}>
-      <button type="button" aria-expanded={hoja === 'izquierda'} onClick={() => alAlternar('izquierda')}>
-        <Icono nombre={paso === 1 ? 'estancia' : 'catalogo'} />
-        <span>{paso === 1 ? t.estancia : t.catalogo}</span>
+    <nav className="editor__pestanas" aria-label={t.secciones}>
+      {delPaso(1, 'estancia', t.estancia)}
+      {delPaso(2, 'catalogo', t.amueblar)}
+      <button type="button" onClick={() => cambiarVista(en3d ? '2d' : '3d')}>
+        <Icono nombre={en3d ? 'estancia' : 'cubo'} /><span>{en3d ? t.verPlano : t.ver3d}</span>
       </button>
-      <button type="button" aria-expanded={hoja === 'derecha'} onClick={() => alAlternar('derecha')}>
-        <Icono nombre="propiedades" />
-        <span>{t.propiedades}</span>
-      </button>
-      {/* En móvil no cabe en la barra de arriba: va aquí, que solo existe en móvil. */}
-      <BotonDeSugerencia className="pestanas__sugerencia" title={textos.sugerencias.pista}>
-        <Icono nombre="sugerencia" />
-        <span>{textos.sugerencias.abrir}</span>
-      </BotonDeSugerencia>
     </nav>
   )
 }

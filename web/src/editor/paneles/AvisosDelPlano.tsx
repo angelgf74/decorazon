@@ -29,9 +29,9 @@ function useAnuncio(n: number): string {
 
 /**
  * Chip sobre el plano, arriba a la izquierda, en las dos vistas: verde si todo cabe; si no, cuántos avisos hay y, al
- * pulsarlo, abre o cierra la lista de la columna derecha (`ListaDeAvisos`). `alAbrir`: en móvil, sube esa hoja.
+ * pulsarlo, abre o cierra la lista de la columna derecha (`ListaDeAvisos`).
  */
-export default function AvisosDelPlano({ alAbrir }: { alAbrir?(): void }) {
+export default function AvisosDelPlano() {
   const n = useConflictos().length
   const hayDocumento = useEditor((e) => e.documento !== null)
   const abiertos = useEditor((e) => e.avisosAbiertos)
@@ -40,11 +40,8 @@ export default function AvisosDelPlano({ alAbrir }: { alAbrir?(): void }) {
   const { abrirAvisos } = almacen.getState()
   const alternar = (e: MouseEvent<HTMLButtonElement>) => {
     const chip = e.currentTarget
-    flushSync(() => {
-      abrirAvisos(!abiertos)
-      if (!abiertos) alAbrir?.()
-    })
-    // En móvil la hoja oculta el chip y el foco se perdería: pasa a la lista. En escritorio el chip sigue a la vista y lo conserva.
+    flushSync(() => abrirAvisos(!abiertos))
+    // En móvil la lista oculta el chip y el foco se perdería: pasa a la lista. En escritorio el chip sigue a la vista y lo conserva.
     if (!abiertos && chip.checkVisibility?.() === false) document.querySelector<HTMLElement>('.lista-avisos button')?.focus()
   }
   const alTeclear = (e: KeyboardEvent) => {

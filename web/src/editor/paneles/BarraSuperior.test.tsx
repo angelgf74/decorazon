@@ -424,3 +424,37 @@ describe('BarraSuperior: recuperar no pisa cambios hechos mientras se preguntaba
     expect(sincronizacion.abrirDiseno).not.toHaveBeenCalled()
   })
 })
+
+describe('BarraSuperior: la cuenta en «Más acciones» (en móvil no cabe en la barra)', () => {
+  const montar = () => render(
+    <MemoryRouter initialEntries={['/editor']}>
+      <Routes>
+        <Route path="/editor" element={<BarraSuperior />} />
+        {['/entrar', '/disenos', '/cuenta'].map((r) => <Route key={r} path={r} element={<p>{`página ${r}`}</p>} />)}
+      </Routes>
+    </MemoryRouter>,
+  )
+  const abrir = () => userEvent.click(screen.getByRole('button', { name: 'Más acciones' }))
+  const opcion = (nombre: string) => screen.queryByRole('button', { name: nombre })
+
+  it('sin sesión lleva a Entrar', async () => {
+    montar()
+    await abrir()
+    expect(opcion('Mis diseños')).toBeNull()
+    expect(opcion('Mi cuenta')).toBeNull()
+    expect(opcion('Entrar')).toHaveClass('menu__cuenta')
+    await userEvent.click(opcion('Entrar')!)
+    expect(screen.getByText('página /entrar')).toBeInTheDocument()
+  })
+
+  it.each([['Mis diseños', '/disenos'], ['Mi cuenta', '/cuenta']])('con sesión lleva a %s', async (nombre, ruta) => {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify({ token: 'jwt', caducidad: new Date(Date.now() + 86_400_000).toISOString() }))
+    reiniciarSesion()
+    montar()
+    await abrir()
+    expect(opcion('Entrar')).toBeNull()
+    expect(opcion(nombre)).toHaveClass('menu__cuenta')
+    await userEvent.click(opcion(nombre)!)
+    expect(screen.getByText(`página ${ruta}`)).toBeInTheDocument()
+  })
+})

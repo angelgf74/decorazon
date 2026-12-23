@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { anadirElemento, bloquearElemento, catalogoBase, longitudPared, type Abertura } from '../../nucleo'
+import { anadirElemento, bloquearElemento, catalogoBase, elementoNuevo, longitudPared, type Abertura } from '../../nucleo'
 import { textos } from '../../textos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import PanelPropiedades from './PanelPropiedades'
@@ -397,5 +397,42 @@ describe('PanelPropiedades: el modo y los bloqueados se ven (M-02, revisión)', 
     almacen.getState().seleccionar({ tipo: 'elementos', ids: ids() })
     render(<PanelPropiedades />)
     expect(screen.getByText(textos.propiedades.grupoBloqueado)).toBeInTheDocument()
+  })
+})
+
+describe('PanelPropiedades: la ficha del móvil', () => {
+  const elegir = (id: string) => act(() => almacen.getState().seleccionar({ tipo: 'elemento', id }))
+  beforeEach(() => {
+    almacen.getState().irAPaso(2)
+    for (const [tipo, id] of [['sofa', 's'], ['sillon', 't']] as const) {
+      almacen.getState().cambiar((d) => ({ ...d, elementos: [...d.elementos, elementoNuevo(catalogoBase.get(tipo)!, { x: 100, y: 100 }, id)] }))
+    }
+    elegir('s')
+  })
+
+  it('las acciones y las medidas, a la vista; el nombre, la forma, el color y la tienda, plegados', async () => {
+    const { container } = render(<PanelPropiedades />)
+    const resto = container.querySelector<HTMLElement>('.panel__resto')!
+    for (const etiqueta of ['Ancho', 'Fondo', 'Alto', 'Giro']) expect(resto).not.toContainElement(screen.getByLabelText(etiqueta))
+    expect(resto).not.toContainElement(screen.getByRole('group', { name: textos.propiedades.acciones }))
+    expect(resto).toContainElement(screen.getByLabelText('Nombre'))
+    expect(resto).toContainElement(screen.getByLabelText('Plazas'))
+    expect(resto).toContainElement(screen.getByRole('button', { name: 'Es de una tienda' }))
+    const boton = screen.getByRole('button', { name: textos.propiedades.masDelMueble })
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(boton)
+    expect(boton).toHaveAttribute('aria-expanded', 'true')
+    expect(resto).toHaveClass('panel__resto--abierto')
+    elegir('t')
+    expect(screen.getByRole('button', { name: textos.propiedades.masDelMueble })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('la × suelta la selección, también la de una pared', async () => {
+    render(<PanelPropiedades />)
+    await userEvent.click(screen.getByRole('button', { name: textos.propiedades.soltar }))
+    expect(almacen.getState().seleccion).toBeNull()
+    act(() => { almacen.getState().irAPaso(1); almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }) })
+    await userEvent.click(screen.getByRole('button', { name: textos.propiedades.soltar }))
+    expect(almacen.getState().seleccion).toBeNull()
   })
 })

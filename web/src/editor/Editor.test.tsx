@@ -97,29 +97,66 @@ describe('Editor: fragmento 3D', () => {
 // getByRole no calcula su nombre. Se buscan por su clase y su texto.
 const pestanas = () => document.querySelector<HTMLElement>('nav.editor__pestanas')!
 
-describe('Editor: pestañas de las hojas (móvil)', () => {
+describe('Editor: pestañas de abajo (móvil)', () => {
+  const pestana = (nombre: string) => within(pestanas()).getByText(nombre).closest('button')!
+  const izquierda = () => document.querySelector('.editor__izquierda')!
+  const derecha = () => document.querySelector('.editor__derecha')!
   beforeEach(() => almacen.getState().cambiarVista('2d'))
 
-  it('abren y cierran la hoja de la estancia', async () => {
+  it('cada paso tiene la suya: pulsarla va al paso y abre su hoja; otra vez, la cierra', async () => {
     render(<Editor />, { wrapper: MemoryRouter })
-    expect(pestanas()).toHaveAttribute('aria-label', textos.barra.paneles)
-    const estancia = within(pestanas()).getByText(textos.barra.estancia).closest('button')!
-    await userEvent.click(estancia)
-    expect(estancia).toHaveAttribute('aria-expanded', 'true')
-    expect(document.querySelector('.editor__izquierda')).toHaveClass('hoja--abierta')
-    await userEvent.click(estancia)
-    expect(estancia).toHaveAttribute('aria-expanded', 'false')
+    expect(pestanas()).toHaveAttribute('aria-label', textos.barra.secciones)
+    expect(pestana(textos.barra.estancia)).toHaveAttribute('aria-current', 'step')
+    await userEvent.click(pestana(textos.barra.amueblar))
+    expect(almacen.getState().paso).toBe(2)
+    expect(pestana(textos.barra.amueblar)).toHaveAttribute('aria-current', 'step')
+    expect(pestana(textos.barra.amueblar)).toHaveAttribute('aria-expanded', 'true')
+    expect(pestana(textos.barra.estancia)).not.toHaveAttribute('aria-current')
+    expect(pestana(textos.barra.estancia)).toHaveAttribute('aria-expanded', 'false')
+    expect(izquierda()).toHaveClass('hoja--abierta')
+    await userEvent.click(pestana(textos.barra.amueblar))
+    expect(pestana(textos.barra.amueblar)).toHaveAttribute('aria-expanded', 'false')
+    expect(izquierda()).not.toHaveClass('hoja--abierta')
+    // Con la hoja abierta, la del otro paso no la cierra: enseña la suya.
+    await userEvent.click(pestana(textos.barra.amueblar))
+    await userEvent.click(pestana(textos.barra.estancia))
+    expect(almacen.getState().paso).toBe(1)
+    expect(izquierda()).toHaveClass('hoja--abierta')
   })
 
-  it('"Propiedades" ya no lleva insignia: los avisos están sobre el plano', () => {
+  it('la tercera cambia entre el plano y el 3D, y dice a dónde lleva', async () => {
+    carga.fallosPendientes = 0
+    render(<Editor />, { wrapper: MemoryRouter })
+    await userEvent.click(pestana(textos.barra.ver3d))
+    expect(almacen.getState().vista).toBe('3d')
+    await userEvent.click(pestana(textos.barra.verPlano))
+    expect(almacen.getState().vista).toBe('2d')
+  })
+
+  it('añadir desde el catálogo o elegir algo lo cierra y saca la ficha; soltar la selección la quita', async () => {
+    render(<Editor />, { wrapper: MemoryRouter })
+    await userEvent.click(pestana(textos.barra.amueblar))
+    await userEvent.click(within(document.querySelector<HTMLElement>('.panel-catalogo')!).getByRole('button', { name: /^Sillón/ }))
+    expect(izquierda()).not.toHaveClass('hoja--abierta')
+    expect(derecha()).toHaveClass('hoja--abierta')
+    // Con el catálogo abierto, la ficha espera debajo: no salen las dos.
+    await userEvent.click(pestana(textos.barra.amueblar))
+    expect(izquierda()).toHaveClass('hoja--abierta')
+    expect(derecha()).not.toHaveClass('hoja--abierta')
+    await userEvent.click(pestana(textos.barra.amueblar))
+    expect(derecha()).toHaveClass('hoja--abierta')
+    await userEvent.click(within(derecha() as HTMLElement).getByRole('button', { name: textos.propiedades.soltar }))
+    expect(almacen.getState().seleccion).toBeNull()
+    expect(derecha()).not.toHaveClass('hoja--abierta')
+  })
+
+  it('los avisos están sobre el plano', () => {
     const def = catalogoBase.get('armario')
     if (!def) throw new Error('armario')
     almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(def, { x: 1000, y: 100 }, 'a')] }))
     const n = conflictosDe(almacen.getState().documento!).length
     expect(n).toBeGreaterThan(0)
     render(<Editor />, { wrapper: MemoryRouter })
-    const propiedades = within(pestanas()).getByText(textos.barra.propiedades).closest('button')!
-    expect(within(propiedades).queryByText(String(n))).toBeNull()
     const lienzo = document.querySelector<HTMLElement>('.editor__lienzo')!
     expect(within(lienzo).getByRole('button', { name: textos.barra.avisos(n) })).toBeInTheDocument()
   })
@@ -190,21 +227,25 @@ describe('Editor: avisos en la columna derecha', () => {
     expect(within(region()!).getByText(textos.avisos.todoBien)).toBeInTheDocument()
   })
 
-  it('en móvil el chip abre la hoja, y cerrarla o cambiar de hoja cierra la lista', async () => {
+  it('en móvil el chip abre la hoja; cerrar la lista la quita, o deja la ficha si hay un mueble elegido', async () => {
     render(<Editor />, { wrapper: MemoryRouter })
-    const pestana = (nombre: string) => within(pestanas()).getByText(nombre).closest('button')!
+    const amueblar = () => within(pestanas()).getByText(textos.barra.amueblar).closest('button')!
+    const cerrar = () => within(columna()).getByRole('button', { name: 'Cerrar avisos' })
     await userEvent.click(chip())
     expect(columna()).toHaveClass('hoja--abierta')
-    await userEvent.click(pestana(textos.barra.propiedades))
+    await userEvent.click(cerrar())
     expect(columna()).not.toHaveClass('hoja--abierta')
+    // Abrir la hoja del paso cierra la lista, y abrir la lista quita la hoja del paso.
+    await userEvent.click(chip())
+    await userEvent.click(amueblar())
     expect(almacen.getState().avisosAbiertos).toBe(false)
     await userEvent.click(chip())
+    expect(document.querySelector('.editor__izquierda')).not.toHaveClass('hoja--abierta')
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'a' }))
+    await userEvent.click(cerrar())
+    expect(region()).toBeNull()
     expect(columna()).toHaveClass('hoja--abierta')
-    await userEvent.click(pestana(textos.barra.catalogo))
-    expect(almacen.getState().avisosAbiertos).toBe(false)
-    await userEvent.click(chip())
-    await userEvent.click(within(columna()).getByRole('button', { name: 'Cerrar avisos' }))
-    expect(columna()).not.toHaveClass('hoja--abierta')
+    expect(within(columna()).getByRole('heading', { name: 'Armario' })).toBeInTheDocument()
   })
 })
 

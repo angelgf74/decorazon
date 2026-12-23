@@ -35,10 +35,9 @@ describe('AvisosDelPlano', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('con conflictos el chip dice cuántos y abre y cierra la lista; avisa solo al abrir', async () => {
+  it('con conflictos el chip dice cuántos y abre y cierra la lista', async () => {
     const doc = dosCamas()
-    const alAbrir = vi.fn()
-    render(<AvisosDelPlano alAbrir={alAbrir} />)
+    render(<AvisosDelPlano />)
     expect(chip()).toHaveTextContent(textos.barra.avisos(conflictosDe(doc).length))
     expect(chip()).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(chip())
@@ -46,7 +45,6 @@ describe('AvisosDelPlano', () => {
     expect(almacen.getState().avisosAbiertos).toBe(true)
     await userEvent.click(chip())
     expect(almacen.getState().avisosAbiertos).toBe(false)
-    expect(alAbrir).toHaveBeenCalledTimes(1)
   })
 
   it('Escape con el foco en el chip cierra la lista y no llega a la ventana (soltaría la selección)', async () => {

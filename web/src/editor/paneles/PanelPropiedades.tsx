@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   materialDeZona, type MaterialDeZona,
   cambiarLongitudPared, capitalizar, catalogoBase, editarAbertura, editarElemento, editarEstructura, LIMITE_NOMBRE_ELEMENTO,
@@ -199,6 +199,7 @@ function CampoColor({ zona, valor, material, alCambiar, alCambiarMaterial }: {
 function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemento; en3d: boolean }) {
   const def = catalogoBase.get(e.tipo)
   const variosActivo = useEditor((x) => x.variosActivo)
+  const [todo, setTodo] = useState(false)
   if (!def) return null
   const editar = (cambios: CambiosElemento, grupo?: string) =>
     almacen.getState().cambiar((d) => editarElemento(d, catalogoBase, e.id, cambios), grupo)
@@ -219,8 +220,6 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
         : nombreDeElemento(def, e) !== capitalizar(def.nombre) && <p className="panel__subtitulo">{capitalizar(def.nombre)}</p>}
       {/* En escritorio y en 2D se ocultan (editor.css): van en la barra que flota junto al mueble. */}
       <div className={en3d ? undefined : 'panel__acciones-2d'}><AccionesDeMueble e={e} en3d={en3d} /></div>
-      <CampoTexto etiqueta={t.nombre} valor={e.nombre ?? ''} placeholder={nombrePorDefecto} maxLength={LIMITE_NOMBRE_ELEMENTO}
-        alCambiar={(nombre) => almacen.getState().cambiar((d) => renombrarElemento(d, e.id, nombre))} />
       <div className="panel__rejilla">
         {/* Las de un mueble de tienda son las del producto: se cambian en «Editar producto». */}
         {!deTienda && medida('ancho', t.ancho)}
@@ -239,6 +238,11 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
           alCambiar={(n) => editar({ alturaSuelo: n })} />
       )}
       </div>
+      {/* En móvil, lo de aquí abajo va plegado (editor.css): la ficha deja a la vista las acciones y las medidas. */}
+      <button type="button" className="solo-movil panel__mas" aria-expanded={todo} onClick={() => setTodo(!todo)}>{t.masDelMueble}</button>
+      <div className={`panel__resto${todo ? ' panel__resto--abierto' : ''}`}>
+      <CampoTexto etiqueta={t.nombre} valor={e.nombre ?? ''} placeholder={nombrePorDefecto} maxLength={LIMITE_NOMBRE_ELEMENTO}
+        alCambiar={(nombre) => almacen.getState().cambiar((d) => renombrarElemento(d, e.id, nombre))} />
       {/* Una variante dependiente que solo admite un valor para este elemento (el lado de una cama con patas) no se enseña. */}
       {def.variantes.filter((v) => !v.ocultarConUnValor || valoresVariante(def, e, v.clave).length > 1).map((v) => (
         <Opciones key={v.clave} etiqueta={v.etiqueta} valor={String(valorVariante(def, e, v.clave))}
@@ -258,6 +262,7 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
         </div>
       )}
       {variosActivo && <p className="panel__nota">{t.variosNota}</p>}
+      </div>
     </>
   )
 }
@@ -338,6 +343,12 @@ export default function PanelPropiedades() {
 
   return (
     <div className="panel-propiedades">
+      {contenido !== null && (
+        /* En móvil la ficha tapa parte del plano y no hay Escape. */
+        <button type="button" className="boton-icono solo-movil panel__soltar" title={t.soltar} onClick={() => almacen.getState().seleccionar(null)}>
+          <Icono nombre="cerrar" /><span className="solo-lectores">{t.soltar}</span>
+        </button>
+      )}
       {contenido ?? <SinSeleccion paso={paso} />}
       {contenido !== null && <Atajos paso={paso} />}
     </div>

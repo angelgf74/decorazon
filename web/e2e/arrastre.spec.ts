@@ -108,17 +108,39 @@ test('la barra del mueble queda dentro del plano, sin tapar el círculo de giro,
   await comprobar()
 })
 
-test('en móvil la barra se quita con la hoja abierta y sus acciones pasan a la hoja', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+/** Añade un mueble desde el catálogo en el móvil: queda elegido y con su ficha abierta. */
+async function anadirEnMovil(page: Page, tipo: RegExp) {
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).click()
+  await page.locator('.panel-catalogo').getByRole('button', { name: tipo }).first().click()
+}
+
+test('en móvil, tocar un mueble saca su ficha con las acciones y las medidas; en escritorio, la columna de siempre', async ({ page }) => {
   await dormitorioConCama(page)
-  await page.locator('.editor__pestanas').getByRole('button', { name: 'Catálogo' }).click()
-  await page.locator('.panel-catalogo').getByRole('button', { name: /^Cama/ }).first().click()
-  await page.locator('.editor__pestanas').getByRole('button', { name: 'Catálogo' }).click()
-  const barra = page.locator('.lienzo__barra')
-  await expect(barra).toBeVisible()
-  await page.locator('.editor__pestanas').getByRole('button', { name: 'Propiedades' }).click()
-  await expect(barra).toBeHidden()
-  await expect(page.locator('.editor__derecha').getByRole('button', { name: 'Duplicar', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await anadirEnMovil(page, /^Mesita/)
+  const ficha = page.locator('.editor__derecha')
+  const chip = page.locator('.avisos__chip')
+  await expect(page.locator('.panel-catalogo')).toBeHidden()
+  await ficha.getByRole('button', { name: 'Soltar la selección' }).click()
+  await expect(ficha).toBeHidden()
+
+  await page.locator('[data-elemento] .capa-elementos__huella').click()
+  for (const control of [ficha.getByLabel('Ancho'), ficha.getByRole('button', { name: 'Duplicar', exact: true })]) await expect(control).toBeInViewport({ ratio: 1 })
+  await expect(ficha.getByLabel('Nombre')).toBeHidden()
+  await expect(page.locator('.lienzo__barra')).toBeHidden()
+  await expect(chip).toBeVisible()
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).click()
+  await expect(ficha).toBeHidden()
+  await expect(chip).toBeHidden()
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Amueblar' }).click()
+  await ficha.getByRole('button', { name: 'Forma, color y tienda' }).click()
+  await expect(ficha.getByLabel('Nombre')).toBeVisible()
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.locator('.panel-catalogo')).toBeVisible()
+  await expect(ficha.getByLabel('Nombre')).toBeVisible()
+  await expect(page.locator('.lienzo__barra')).toBeVisible()
+  for (const sobra of ['Soltar la selección', 'Forma, color y tienda']) await expect(ficha.getByRole('button', { name: sobra })).toBeHidden()
 })
 
 // Si la lista se cerrara sola al resolver el último aviso, la columna desaparecería y el plano se reencuadraría bajo el puntero.
@@ -186,7 +208,9 @@ test('en móvil el foco entra en la lista de avisos al abrirla y vuelve al chip 
   await page.setViewportSize({ width: 390, height: 844 })
   const chip = page.getByRole('button', { name: /^\d+ avisos?$/ })
   const cerrar = page.getByRole('button', { name: 'Cerrar avisos' })
-  for (const accion of [() => cerrar.click(), () => page.keyboard.press('Escape')]) {
+  const soltar = page.getByRole('button', { name: 'Soltar la selección' })
+  // Con el mueble elegido (su ficha se queda al cerrar la lista) y sin él.
+  for (const accion of [() => cerrar.click(), () => page.keyboard.press('Escape'), async () => { await soltar.click(); await cerrar.click() }]) {
     await chip.click()
     await expect(cerrar).toBeFocused()
     await accion()
@@ -206,4 +230,49 @@ test('una planta se arrastra también desde una esquina de su caja, donde no hay
   await page.mouse.move(x + 60, y + 40, { steps: 8 })
   await page.mouse.up()
   await expect.poll(async () => (await posicionesGuardadas(page))![0]!.x).toBeGreaterThan(antes.x + 5)
+})
+
+// La columna derecha sale al elegir un mueble: si saliera al pulsar, el plano se reencuadraría y el mueble se iría del puntero.
+test('arrastrar un mueble sin seleccionar: sigue al puntero y la columna derecha sale al soltar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.editor__derecha')).toBeHidden()
+  const huella = page.locator('[data-elemento] .capa-elementos__huella')
+  const centro = async () => { const c = (await huella.boundingBox())!; return { x: c.x + c.width / 2, y: c.y + c.height / 2 } }
+  // El plano se reencuadra al ocultarse la columna: se espera a que la mesita deje de moverse.
+  await expect.poll(async () => { const a = await centro(); await page.waitForTimeout(100); return (await centro()).x - a.x }).toBe(0)
+  const { x, y } = await centro()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  for (let i = 1; i <= 15; i++) {
+    await page.mouse.move(x - 3 * i, y + 2 * i)
+    if (i < 3) continue
+    await expect.poll(async () => { const c = await centro(); return Math.hypot(c.x - (x - 3 * i), c.y - (y + 2 * i)) }, { timeout: 1000 }).toBeLessThan(12)
+  }
+  await expect(page.locator('.editor__derecha')).toBeHidden()
+  await page.mouse.up()
+  await expect(page.locator('.editor__derecha')).toBeVisible()
+})
+
+test('en móvil, en una estancia alargada, elegir un mueble no lo encoge y lo deja a la vista', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/disenar')
+  await page.getByRole('radio', { name: 'Dormitorio' }).check()
+  await page.getByLabel('Ancho').fill('250')
+  await page.getByLabel('Largo').fill('600')
+  await page.getByRole('button', { name: 'Crear estancia' }).click()
+  await anadirEnMovil(page, /^Mesita/)
+  const huella = page.locator('[data-elemento] .capa-elementos__huella')
+  const ladoCorto = async () => { const c = (await huella.boundingBox())!; return Math.min(c.width, c.height) }
+  await expect(page.locator('.editor__derecha')).toBeVisible()
+  await expect.poll(ladoCorto).toBeGreaterThanOrEqual(24)
+  const plano = (await page.locator('.lienzo__svg').boundingBox())!
+  const caja = (await huella.boundingBox())!
+  expect(caja.y).toBeGreaterThan(plano.y)
+  expect(caja.y + caja.height).toBeLessThan(plano.y + plano.height)
+  // Al soltarla, la estancia vuelve a caber entera.
+  await page.getByRole('button', { name: 'Soltar la selección' }).click()
+  await expect.poll(async () => { const s = (await page.locator('.capa-planta polygon').first().boundingBox())!, p = (await page.locator('.lienzo__svg').boundingBox())!; return s.y > p.y && s.y + s.height < p.y + p.height }).toBe(true)
 })

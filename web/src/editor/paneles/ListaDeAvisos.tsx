@@ -31,14 +31,11 @@ function ir(c: Conflicto): void {
  * mismo número que en el plano (`CapaPines`) y lleva a su pieza. Sin avisos sigue abierta: si se cerrara sola a mitad de un
  * arrastre, la columna desaparecería y el plano cambiaría de tamaño bajo el puntero.
  */
-export default function ListaDeAvisos({ alCerrar }: { alCerrar?(): void }) {
+export default function ListaDeAvisos() {
   const ordenados = ordenarConflictos(useConflictos())
   const cerrar = () => {
-    // Ya pintado: en móvil el chip está oculto mientras la hoja está abierta, y algo oculto no recibe el foco.
-    flushSync(() => {
-      almacen.getState().abrirAvisos(false)
-      alCerrar?.()
-    })
+    // Ya pintado: en móvil el chip está oculto mientras la lista está abierta, y algo oculto no recibe el foco.
+    flushSync(() => almacen.getState().abrirAvisos(false))
     document.querySelector<HTMLElement>('.avisos__chip--mal')?.focus()
   }
   const alTeclear = (e: KeyboardEvent) => {
