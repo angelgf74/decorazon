@@ -61,7 +61,7 @@
 
 - [ ] **Step 1:** en `App.tsx`, cargar `Administracion` con `lazy` + `Suspense` (`fallback={null}`), llamando a `versionCargada()` al llegar, como `vista3dPerezosa` en `Editor.tsx`. Envolverla en `SinFallos` con `<p>{textos.administracion.sinCarga}</p>`: «No se pudo cargar la página. Vuelve a intentarlo.».
 - [ ] **Step 2:** ejecutar `npm test`. Donde un test monte la ruta, esperar con `findBy…`; no cambiar lo que comprueba.
-- [ ] **Step 3:** `npm run build && npx vitest run pruebas-build/presupuesto.test.ts`: PASS. Apuntar aquí los bytes del CSS de arranque.
+- [ ] **Step 3:** `npm run build && npx vitest run pruebas-build/presupuesto.test.ts`: PASS. CSS de arranque: 46.932 bytes (antes 47.979).
 - [ ] **Step 4:** commit `perf(web): la página de administración se carga aparte`.
 
 ### Task 2: barra de acciones junto al mueble

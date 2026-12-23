@@ -383,6 +383,7 @@ export const textos = {
   administracion: {
     titulo: 'Administración',
     enlace: 'Administración',
+    sinCarga: 'No se pudo cargar la página. Vuelve a intentarlo.',
     resumen: 'Cuentas, cuántos diseños guardan y cuánto ocupan en el servidor (diseños, vistas previas y versiones anteriores), de más a menos espacio.',
     cargando: 'Cargando…',
     vacio: 'Aún no hay cuentas',
