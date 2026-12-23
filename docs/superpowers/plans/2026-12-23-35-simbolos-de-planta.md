@@ -78,7 +78,7 @@ Cómo se proyecta cada forma, con coordenadas redondeadas a 0,1 cm:
 
 Color: `p.color`, si no `e.colores[p.zona]`, si no el de serie de la zona, si no `#cccccc`. Opacidad 0,35 con `material: 'mampara'` y 1 en lo demás. Orden: por `z1` de su caja, de menor a mayor.
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - cama por defecto: el último trazo es de la ropa y hay dos almohadas (dos trazos de igual tamaño, uno a cada lado de x = 0);
   - sofá de 3 plazas y de 2: cambia el número de trazos;
   - sofá rinconera a izquierda y a derecha: `d` distintos;
@@ -88,10 +88,10 @@ Color: `p.color`, si no `e.colores[p.zona]`, si no el de serie de la zona, si no
   - `colores: {}`: usa los de serie; tipo sin `modelo3d`: `[]`;
   - `llenaSuHuella`: false justo en los 7 ids de la tabla, y los 7 existen en `catalogoBase`;
   - para los 59 tipos: algún trazo, ningún `NaN` en `d` y como mucho 25 trazos.
-- [ ] **Step 2:** `npx vitest run src/editor/lienzo/simbolo.test.ts`: FAIL, el módulo no existe.
-- [ ] **Step 3:** implementar `simbolo.ts`.
-- [ ] **Step 4:** el mismo comando: PASS.
-- [ ] **Step 5:** commit `feat(web): símbolo de planta a partir del modelo 3D`.
+- [x] **Step 2:** `npx vitest run src/editor/lienzo/simbolo.test.ts`: FAIL, el módulo no existe.
+- [x] **Step 3:** implementar `simbolo.ts`.
+- [x] **Step 4:** el mismo comando: PASS.
+- [x] **Step 5:** commit `feat(web): símbolo de planta a partir del modelo 3D`.
 
 ### Task 2: pintarlo en el plano
 
@@ -109,17 +109,17 @@ Detalles que no se deducen de los tests:
 - El trazo pasa de `.capa-elementos__huella` a `.capa-elementos__contorno` (`fill: none; pointer-events: none`) en `lienzo.css` y en `ESTILOS_DEL_PLANO`. En `[data-conflicto]`, además, `stroke-opacity: 1`.
 - `Pieza` va con `memo`: el núcleo conserva la referencia de los muebles que no cambian.
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - cama girada 90°: hay símbolo, su `transform` lleva posición y giro, y el orden es el de Produces;
   - planta: huella `transparent` y contorno con `stroke-opacity` 0.25; armario: huella con su color y contorno sin esa opacidad;
   - tipo desconocido: huella y contorno, sin símbolo;
   - silla de oficina: sus tubos llevan `vector-effect: none`;
   - `svgDelPlano`: contiene `capa-elementos__simbolo` y la regla de `.capa-elementos__contorno`;
   - con 3 muebles, cambiar la posición de uno llama a `simboloDe` una vez (espía con `vi.mock`).
-- [ ] **Step 2:** `npx vitest run src/editor/lienzo src/editor/hoja src/editor/paneles`: FAIL en los nuevos.
-- [ ] **Step 3:** implementar. En `exportarPlano.test.ts`, la lista de reglas exigidas pasa de `__huella` a `__contorno`; los demás tests que buscan `__huella` no se tocan.
-- [ ] **Step 4:** `npm test`: PASS. `npm run build && npx vitest run pruebas-build`: PASS, y apuntar JS y CSS de arranque.
-- [ ] **Step 5:** commit `feat(web): los muebles se dibujan con su símbolo en el plano`.
+- [x] **Step 2:** `npx vitest run src/editor/lienzo src/editor/hoja src/editor/paneles`: FAIL en los nuevos.
+- [x] **Step 3:** implementar. En `exportarPlano.test.ts`, la lista de reglas exigidas pasa de `__huella` a `__contorno`; los demás tests que buscan `__huella` no se tocan.
+- [x] **Step 4:** `npm test`: PASS. `npm run build && npx vitest run pruebas-build`: PASS, y apuntar JS y CSS de arranque.
+- [x] **Step 5:** commit `feat(web): los muebles se dibujan con su símbolo en el plano`.
 
 ### Task 3: suelo más claro
 
@@ -130,21 +130,21 @@ Detalles que no se deducen de los tests:
 **Interfaces:**
 - Produces: `export function sueloEnPlano(color: string): string` en `comun.ts`.
 
-- [ ] **Step 1:** tests que fallan: `sueloEnPlano('#c8a77d')` es `'#e9dccb'`; `'#fff'` y `'#ffffff'` dan `'#ffffff'`; `'red'` y `''` vuelven igual (`validarDocumento` admite cualquier texto). En `svgDelPlano`, el suelo y el vano de la puerta llevan el color aclarado y ninguno el original.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar: cada canal, `Math.round(c * 0.4 + 255 * 0.6)`, para `#rgb` y `#rrggbb`. Usarla en el polígono del suelo y en los dos `.capa-aberturas__vano`.
-- [ ] **Step 4:** `npm test`: PASS.
-- [ ] **Step 5:** commit `feat(web): suelo más claro en el plano`.
+- [x] **Step 1:** tests que fallan: `sueloEnPlano('#c8a77d')` es `'#e9dccb'`; `'#fff'` y `'#ffffff'` dan `'#ffffff'`; `'red'` y `''` vuelven igual (`validarDocumento` admite cualquier texto). En `svgDelPlano`, el suelo y el vano de la puerta llevan el color aclarado y ninguno el original.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar: cada canal, `Math.round(c * 0.4 + 255 * 0.6)`, para `#rgb` y `#rrggbb`. Usarla en el polígono del suelo y en los dos `.capa-aberturas__vano`.
+- [x] **Step 4:** `npm test`: PASS.
+- [x] **Step 5:** commit `feat(web): suelo más claro en el plano`.
 
 ### Task 4: comprobarlo a la vista, capturas y documentación
 
 **Files:**
 - Modify: `web/e2e/arrastre.spec.ts`, `web/public/capturas/{estancia,amueblar,avisos,compartir}.webp`, `CLAUDE.md`
 
-- [ ] **Step 1:** e2e nuevo: arrastrar una planta cogiéndola por una esquina de su caja, donde no hay dibujo, la mueve.
-- [ ] **Step 2:** `npm run e2e` y `npm run e2e:cuentas`, uno detrás de otro porque comparten el puerto 5322: PASS.
-- [ ] **Step 3:** mirar capturas de los tres ejemplos a 1440 y 390 px, en claro y oscuro; el PNG de «Descargar plano»; la hoja para imprimir; y un plano con conflicto y selección sobre una planta. Los nombres se tienen que leer encima de los símbolos.
-- [ ] **Step 4:** medir un arrastre con 100 sofás rinconera (1.900 trazados) antes y después, con la CPU de Chromium a 4×. Si el fotograma medio empeora más de un 25 %, parar y consultar.
-- [ ] **Step 5:** rehacer las cuatro capturas de «Cómo funciona» (1000 px de ancho, coherentes con su `alt`). `vista-3d.webp`, las miniaturas y los ejemplos son 3D: no cambian.
-- [ ] **Step 6:** en `CLAUDE.md`, una lección: el símbolo sale de `modelo3d`, qué se omite, la lista de los 7, por qué los tubos llevan `vectorEffect`, que el suelo se aclara solo en 2D y que cambiar un modelo cambia también el plano.
-- [ ] **Step 7:** commit `docs: símbolos de planta (plan 35)`.
+- [x] **Step 1:** e2e nuevo: arrastrar una planta cogiéndola por una esquina de su caja, donde no hay dibujo, la mueve.
+- [x] **Step 2:** `npm run e2e` y `npm run e2e:cuentas`, uno detrás de otro porque comparten el puerto 5322: PASS.
+- [x] **Step 3:** mirar capturas de los tres ejemplos a 1440 y 390 px, en claro y oscuro; el PNG de «Descargar plano»; la hoja para imprimir; y un plano con conflicto y selección sobre una planta. Los nombres se tienen que leer encima de los símbolos.
+- [x] **Step 4:** medir un arrastre con 100 sofás rinconera (1.900 trazados) antes y después, con la CPU de Chromium a 4×. Si el fotograma medio empeora más de un 25 %, parar y consultar.
+- [x] **Step 5:** rehacer las cuatro capturas de «Cómo funciona» (1000 px de ancho, coherentes con su `alt`). `vista-3d.webp`, las miniaturas y los ejemplos son 3D: no cambian.
+- [x] **Step 6:** en `CLAUDE.md`, una lección: el símbolo sale de `modelo3d`, qué se omite, la lista de los 7, por qué los tubos llevan `vectorEffect`, que el suelo se aclara solo en 2D y que cambiar un modelo cambia también el plano.
+- [x] **Step 7:** commit `docs: símbolos de planta (plan 35)`.

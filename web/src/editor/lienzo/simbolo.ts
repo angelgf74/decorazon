@@ -34,24 +34,30 @@ function rectanguloRedondo({ x0, y0, x1, y1 }: CajaLocal, radio: number): string
   return `M${n(x0 + r)} ${n(y0)}H${n(x1 - r)}${esquina(r, r)}V${n(y1 - r)}${esquina(-r, r)}H${n(x0 + r)}${esquina(-r, -r)}V${n(y0 + r)}${esquina(r, -r)}Z`
 }
 
-/** Una revolución desde arriba: su radio mayor y, si es hueca (una pantalla, un seno), el borde interior de lo más alto. */
-function revolucion(p: Extract<PiezaLocal, { forma: 'revolucion' }>): string {
+/**
+ * Una revolución desde arriba: su radio mayor y, si es hueca, el borde interior de lo más alto. Sin fondo (la pantalla de una
+ * lámpara) ese borde es un agujero; con él (una taza, un seno: el perfil llega al eje) va en un trazado aparte, con su relleno.
+ */
+function revolucion(p: Extract<PiezaLocal, { forma: 'revolucion' }>): string[] {
   const k = p.escalaY ?? 1
   const mayor = Math.max(...p.perfil.map(([r]) => r))
   const alto = Math.max(...p.perfil.map(([, z]) => z))
   const interior = Math.min(...p.perfil.filter(([, z]) => z > alto - 0.5).map(([r]) => r))
   const hueca = interior > 3 && interior < mayor - 1
-  return elipse(p.cx, p.cy, mayor, mayor * k) + (hueca ? elipse(p.cx, p.cy, interior, interior * k) : '')
+  const fuera = elipse(p.cx, p.cy, mayor, mayor * k)
+  if (!hueca) return [fuera]
+  const dentro = elipse(p.cx, p.cy, interior, interior * k)
+  return p.perfil.some(([r]) => r === 0) ? [fuera, dentro] : [fuera + dentro]
 }
 
-interface Proyectada { trazo: Trazo; caja: CajaLocal; tapa: boolean }
+interface Proyectada { trazos: Trazo[]; caja: CajaLocal; tapa: boolean }
 
 function proyectar(p: PiezaLocal, def: DefinicionTipo, e: Elemento): Proyectada {
   const caja = cajaDePieza(p)
   const color = p.color ?? e.colores[p.zona] ?? def.zonasColor.find((z) => z.clave === p.zona)?.defecto ?? '#cccccc'
   const opacidad = p.material === 'mampara' ? OPACIDAD_MAMPARA : 1
-  const con = (d: string, tapa = false, grosor?: number): Proyectada =>
-    ({ caja, tapa: tapa && opacidad === 1, trazo: { d, color, opacidad, ...(grosor === undefined ? {} : { grosor }) } })
+  const con = (ds: string | string[], tapa = false, grosor?: number): Proyectada =>
+    ({ caja, tapa: tapa && opacidad === 1, trazos: [ds].flat().map((d) => ({ d, color, opacidad, ...(grosor === undefined ? {} : { grosor }) })) })
   if (p.forma === 'cilindro') return con(elipse(p.cx, p.cy, p.r, p.r))
   if (p.forma === 'tubo') return con(linea(p.puntos) + (p.cerrado ? 'Z' : ''), false, 2 * p.r)
   if (p.forma === 'extrusion' && p.plano === 'planta') return con([p.contorno, ...(p.huecos ?? [])].map((c) => `${linea(c)}Z`).join(''))
@@ -59,7 +65,14 @@ function proyectar(p: PiezaLocal, def: DefinicionTipo, e: Elemento): Proyectada 
   return con(rectanguloRedondo(caja, p.forma === 'caja' ? (p.radio ?? 0) : 0), true)
 }
 
-const fina = ({ trazo, caja }: Proyectada) => (trazo.grosor ?? Math.min(caja.x1 - caja.x0, caja.y1 - caja.y0)) < FINO_CM
+const fina = ({ trazos, caja }: Proyectada) => (trazos[0]?.grosor ?? Math.min(caja.x1 - caja.x0, caja.y1 - caja.y0)) < FINO_CM
+
+/**
+ * Un documento importado puede traer cualquier medida entera, y hay modelos que hacen una pieza cada tantos centímetros: una
+ * cortina de 5 km desbordaba la pila y se llevaba el plano por delante. El editor no deja pasar del máximo del tipo.
+ */
+const desmedido = (def: DefinicionTipo, { medidas }: Elemento) =>
+  medidas.ancho > def.medidas.ancho.max || medidas.fondo > def.medidas.fondo.max || medidas.alto > def.medidas.alto.max
 
 /** `a` queda entera bajo `b`, con la holgura del redondeo de sus cantos. */
 function tapada(a: CajaLocal, b: CajaLocal): boolean {
@@ -70,10 +83,12 @@ function tapada(a: CajaLocal, b: CajaLocal): boolean {
 /**
  * El símbolo de planta de un mueble: su modelo 3D visto desde arriba, de la pieza más baja a la más alta. Sale solo para
  * cualquier tipo y sigue sus medidas, variantes y colores. Sin las piezas finas (salvo que no haya otras) ni las tapadas.
+ * Vacío si el tipo no tiene modelo o las medidas pasan de su máximo: queda la huella.
  */
 export function simboloDe(def: DefinicionTipo, e: Elemento): Trazo[] {
+  if (desmedido(def, e)) return []
   const todas = (def.modelo3d?.(e) ?? []).map((p) => proyectar(p, def, e))
   const gruesas = todas.filter((p) => !fina(p))
   const piezas = (gruesas.length > 0 ? gruesas : todas).sort((a, b) => a.caja.z1 - b.caja.z1)
-  return piezas.filter((p, i) => !piezas.some((q, j) => j > i && q.tapa && tapada(p.caja, q.caja))).map((p) => p.trazo)
+  return piezas.filter((p, i) => !piezas.some((q, j) => j > i && q.tapa && tapada(p.caja, q.caja))).flatMap((p) => p.trazos)
 }
