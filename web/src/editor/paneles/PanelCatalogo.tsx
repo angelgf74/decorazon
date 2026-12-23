@@ -68,7 +68,7 @@ function useArrastreConDedo(alEmpezar?: () => void) {
       if (!movido) return
       setFantasma(null)
       if (e.type !== 'pointerup') return
-      const lienzo = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lienzo')?.querySelector('.lienzo__svg')
+      const lienzo = document.elementFromPoint(e.clientX, e.clientY)?.closest('.editor__lienzo, .lienzo')?.querySelector('.lienzo__svg')
       const detail: DetalleSoltarTipo = { tipo: def.id, clientX: e.clientX, clientY: e.clientY }
       lienzo?.dispatchEvent(new CustomEvent(EVENTO_SOLTAR_TIPO, { detail }))
     }

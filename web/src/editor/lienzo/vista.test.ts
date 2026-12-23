@@ -76,5 +76,8 @@ describe('asomar', () => {
 
   it('en un plano bajo el margen se reduce', () => {
     expect(asomar(v, 150, 170, 200)).toEqual({ ...v, y: -20 })
+    // Con la barra centrada debajo, por abajo deja al menos su franja.
+    expect(asomar(v, 150, 170, 200, 68)).toEqual({ ...v, y: -38 })
+    expect(asomar(v, 350, 370, 400, 20)).toEqual(asomar(v, 350, 370, 400))
   })
 })

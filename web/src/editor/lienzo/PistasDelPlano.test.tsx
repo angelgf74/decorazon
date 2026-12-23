@@ -48,6 +48,13 @@ describe('PistasDelPlano', () => {
     }
   })
 
+  it('Escape con el foco en un diálogo o un campo es suyo: no las cierra', async () => {
+    render(<><PistasDelPlano /><input aria-label="campo" /></>)
+    await userEvent.click(boton())
+    await userEvent.type(screen.getByRole('textbox', { name: 'campo' }), '{Escape}')
+    expect(screen.getByRole('complementary')).toBeInTheDocument()
+  })
+
   it('Escape las cierra sin llegar al editor, que soltaría el mueble elegido; cerradas, sí llega', async () => {
     const alEditor = vi.fn()
     window.addEventListener('keydown', alEditor)
@@ -57,6 +64,12 @@ describe('PistasDelPlano', () => {
       await userEvent.keyboard('{Escape}')
       expect(screen.queryByRole('complementary')).toBeNull()
       expect(boton()).toHaveFocus()
+      // Pulsar en la tarjeta deja el foco en el documento.
+      await userEvent.click(boton())
+      await userEvent.click(screen.getByText(t.paso1[0]!))
+      expect(document.body).toHaveFocus()
+      await userEvent.keyboard('{Escape}')
+      expect(screen.queryByRole('complementary')).toBeNull()
       expect(alEditor).not.toHaveBeenCalled()
       await userEvent.keyboard('{Escape}')
       expect(alEditor).toHaveBeenCalledOnce()

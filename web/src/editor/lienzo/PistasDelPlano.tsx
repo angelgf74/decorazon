@@ -1,7 +1,8 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
 import { useEditor } from '../estado/almacen'
+import { hayArrastre } from './arrastres'
 
 const t = textos.lienzo.pistas
 
@@ -13,15 +14,25 @@ export default function PistasDelPlano() {
   const paso = useEditor((e) => e.paso)
   const [abiertas, setAbiertas] = useState(false)
   const id = useId()
+  const raiz = useRef<HTMLDivElement>(null)
   const tactil = esTactil()
 
-  return (
-    <div onKeyDown={(ev) => {
-      if (ev.key !== 'Escape' || !abiertas) return
+  // En la ventana, porque pulsar en la tarjeta deja el foco en el documento. Con el foco en otro sitio, Escape es de ese sitio.
+  useEffect(() => {
+    if (!abiertas) return
+    const tecla = (ev: KeyboardEvent) => {
+      const foco = document.activeElement
+      if (ev.key !== 'Escape' || hayArrastre() || (foco !== document.body && !raiz.current?.contains(foco))) return
       // Sin pararlo, el editor soltaría además el mueble elegido.
       ev.stopPropagation()
       setAbiertas(false)
-    }}>
+    }
+    window.addEventListener('keydown', tecla, true)
+    return () => window.removeEventListener('keydown', tecla, true)
+  }, [abiertas])
+
+  return (
+    <div ref={raiz}>
       <button type="button" className="boton-icono" aria-label={t.titulo} title={t.titulo} aria-expanded={abiertas} aria-controls={abiertas ? id : undefined}
         onClick={() => setAbiertas(!abiertas)}>
         <Icono nombre="ayuda" />

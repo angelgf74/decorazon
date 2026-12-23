@@ -78,16 +78,16 @@ Prototipo inyectado en el navegador sobre la web compilada (23 dic 2026), con el
 - Textos: `vista3d.ocultarParedes` pasa a «Ocultar paredes»; `vista3d.ocultarParedesPista`, «Ocultar paredes delante».
 - El tercer objetivo de la guía pasa de `.lienzo__controles` a `.editor__controles`, y su texto, de «Abajo a la derecha tienes el zoom y Encuadrar» a «Abajo tienes el zoom y Encuadrar» (en el móvil también es verdad).
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - `Editor`: «Medir» y el grupo «Vista» están dentro de `.editor__controles`; al pulsar «3D», el botón «3D» es **el mismo nodo** y conserva el foco; en 3D no hay «Medir»;
   - `Editor`, sin WebGL: `.editor__controles` tiene «2D» y «3D» y ningún `.lienzo__separador`;
   - `ControlesDeVista`: los tres casos del hueco;
   - `Vista3D`: el botón se llama «Ocultar paredes» y su `title` es «Ocultar paredes delante»;
   - `GuiaInicial`: el tercer paso señala `.editor__controles`.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar. Adaptar los tests y e2e que buscan «Ocultar paredes delante» por nombre.
-- [ ] **Step 4:** `npx tsc -b`, `npm run lint` y `npx vitest run src/editor`: PASS.
-- [ ] **Step 5:** commit `refactor(web): 2D/3D y los controles de cada vista comparten barra`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar. Adaptar los tests y e2e que buscan «Ocultar paredes delante» por nombre.
+- [x] **Step 4:** `npx tsc -b`, `npm run lint` y `npx vitest run src/editor`: PASS.
+- [x] **Step 5:** commit `refactor(web): 2D/3D y los controles de cada vista comparten barra`.
 
 ### Task 2: su sitio y su aspecto
 
@@ -104,16 +104,16 @@ Detalles que no se deducen de los tests:
 - `.editor__aviso` y `.guia` suben en todos los anchos: la regla del móvil pasa a ser la general y se borra la repetida.
 - El móvil: `.editor__controles` a la derecha, sin selector ni separadores.
 
-- [ ] **Step 1:** e2e que fallan, en `controles.spec.ts`:
+- [x] **Step 1:** e2e que fallan, en `controles.spec.ts`:
   - a 768, 1024, 1280 y 1440 px, en 2D y en 3D, con un mueble elegido y `letter-spacing: 0.08em` en la barra: está entera dentro de `.editor__lienzo`, con 8 px a cada lado como mínimo, y centrada (± 1 px);
   - a 1280 px se ve el texto «Medir»; a 1024 px no, y el botón se sigue encontrando por su nombre;
   - con `hasTouch`, a 768 px, los botones miden 44 px como mínimo y la barra del mueble elegido no pisa la nueva;
   - con un aviso flotante (un `p.editor__aviso` añadido a `.editor` con `page.evaluate`: solo se prueba su sitio) y con la guía abierta, `elementFromPoint` en el centro de «Encuadrar» da ese botón;
   - a 390 px, «Medir» y «Encuadrar» a la derecha y sin selector 2D/3D; en 3D, los tres botones dentro de la pantalla, también a 320 px.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar.
-- [ ] **Step 4:** `npx playwright test controles arrastre tableta tactil`: PASS. `npm run build && npx vitest run pruebas-build`: PASS, y apuntar JS y CSS.
-- [ ] **Step 5:** commit `feat(web): barra única bajo el plano`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar.
+- [x] **Step 4:** `npx playwright test controles arrastre tableta tactil`: PASS. `npm run build && npx vitest run pruebas-build`: PASS, y apuntar JS y CSS.
+- [x] **Step 5:** commit `feat(web): barra única bajo el plano`.
 
 ### Task 3: las pistas, en la barra
 
@@ -125,22 +125,29 @@ Detalles que no se deducen de los tests:
 - Consumes: `.lienzo__controles` (tareas 1 y 2).
 - Produces: `PistasDelPlano` pinta el botón «Pistas» (icono `ayuda`, `aria-expanded`, `aria-controls`) y, abierto, `aside.lienzo__pistas` encima de la barra. Va el último dentro de `.lienzo__controles`. Desaparecen `CLAVE_PISTAS_OCULTAS`, la prop `sinPistas` del `Lienzo` y los textos `pistas.ocultar` y `pistas.mostrar`.
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
   - empiezan cerradas; el botón las abre y las cierra y lo dice con `aria-expanded`; Escape con el foco en el botón o en la tarjeta las cierra, y no suelta el mueble elegido;
   - siguen cambiando con el paso y con el dedo, también con la tarjeta abierta;
   - e2e a 390, 768 y 1280 px: la tarjeta abierta está entera dentro del plano y no pisa la barra.
-- [ ] **Step 2:** ejecutarlos: FAIL.
-- [ ] **Step 3:** implementar. La tarjeta enseña todas las pistas también en el móvil, una por línea. Se borran los estilos de la píldora, los del modo oscuro que ya no hagan falta y la regla `:has(.hoja--abierta)` que las ocultaba. La clave `decorazon.pistasOcultas` que quede en un navegador no molesta: no se limpia.
-- [ ] **Step 4:** `npm run lint`, `npx tsc -b`, `npm test` y `npm run e2e`: PASS.
-- [ ] **Step 5:** commit `feat(web): las pistas se abren desde la barra`.
+- [x] **Step 2:** ejecutarlos: FAIL.
+- [x] **Step 3:** implementar. La tarjeta enseña todas las pistas también en el móvil, una por línea. Se borran los estilos de la píldora, los del modo oscuro que ya no hagan falta y la regla `:has(.hoja--abierta)` que las ocultaba. La clave `decorazon.pistasOcultas` que quede en un navegador no molesta: no se limpia.
+- [x] **Step 4:** `npm run lint`, `npx tsc -b`, `npm test` y `npm run e2e`: PASS.
+- [x] **Step 5:** commit `feat(web): las pistas se abren desde la barra`.
 
 ### Task 4: comprobarlo a la vista y documentar
 
 **Files:**
 - Modify: `CLAUDE.md`, `web/public/capturas/*.webp` (las del editor)
 
-- [ ] **Step 1:** capturas a 390, 768, 1024, 1280 y 1440 px, claro y oscuro: sin nada elegido, mueble elegido, midiendo, pistas abiertas, avisos, 3D, 3D desde dentro y guía en sus tres pasos.
-- [ ] **Step 2:** repetir la tabla del diagnóstico con el resultado real. La barra del mueble y la nueva no se pisan en ninguna fila.
-- [ ] **Step 3:** rehacer las capturas de «Cómo funciona» que enseñan el editor (1000 px de ancho, con los ejemplos) y mirarlas en la página.
-- [ ] **Step 4:** actualizar en `CLAUDE.md` la lección de la barra del editor (dónde están 2D/3D, zoom y pistas, y por qué el selector lo pinta `Editor` y el resto llega por portal) y la de «Desde dentro» si cita el sitio de sus botones.
-- [ ] **Step 5:** `npm run e2e:cuentas`: PASS. Commit `docs: barra inferior única (plan 37)`.
+- [x] **Step 1:** capturas a 390, 768, 1024, 1280 y 1440 px, claro y oscuro: sin nada elegido, mueble elegido, midiendo, pistas abiertas, avisos, 3D, 3D desde dentro y guía en sus tres pasos.
+- [x] **Step 2:** repetir la tabla del diagnóstico con el resultado real. La barra del mueble y la nueva no se pisan en ninguna fila.
+- [x] **Step 3:** rehacer las capturas de «Cómo funciona» que enseñan el editor (1000 px de ancho, con los ejemplos) y mirarlas en la página.
+- [x] **Step 4:** actualizar en `CLAUDE.md` la lección de la barra del editor (dónde están 2D/3D, zoom y pistas, y por qué el selector lo pinta `Editor` y el resto llega por portal) y la de «Desde dentro» si cita el sitio de sus botones.
+- [x] **Step 5:** `npm run e2e:cuentas`: PASS. Commit `docs: barra inferior única (plan 37)`.
+
+## Resultado (23 dic 2026)
+
+- Hecho en la rama `feature/barra-inferior-unica`. CSS de arranque: de 46.530 a 45.994 bytes.
+- No previsto en el plan: la barra centrada tapaba en el paso 1 la cota de la pared de abajo y su «+». Desde 768 px, `encuadrar` reserva 44 px más por abajo: la estancia sale un 7 % más pequeña a 1280 × 800 y hasta un 29 % en un móvil apaisado de 340 px de alto.
+- La revisión final encontró que, al salir la barra de `.lienzo`, la rueda sobre ella ya no hacía zoom y soltar un mueble encima se perdía. Los oyentes van ahora en `.editor__lienzo`. También se corrigieron Escape tras pulsar en la tarjeta de pistas, el mueble tapado en un móvil apaisado y el aviso flotante sobre «Medir» en el móvil.
+- Pendiente, menor: con la ficha abierta en un móvil pequeño o apaisado, la tarjeta de pistas tapa casi todo el plano; con Ctrl y la rueda sobre la barra en 3D se amplía la página (ya pasaba).

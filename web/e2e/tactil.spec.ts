@@ -126,3 +126,10 @@ test('con el teclado, la × de la ficha deja el foco en la pestaña del paso', a
   await expect(ficha(page)).toBeHidden()
   await expect(pestana(page)).toBeFocused()
 })
+
+test('un mueble soltado sobre la barra del plano también se añade', async ({ page }) => {
+  await estancia(page)
+  const b = (await page.locator('.editor__controles').boundingBox())!
+  await soltarMesita(page, { x: b.x + b.width / 2, y: b.y + b.height / 2 })
+  await expect(muebles(page)).toHaveCount(1)
+})

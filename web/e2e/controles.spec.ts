@@ -58,15 +58,40 @@ for (const [ancho, alto] of [[768, 1024], [1023, 768], [1280, 800], [1440, 900]]
   })
 }
 
-test('un aviso flotante no tapa la barra', async ({ page }) => {
+test('la rueda sobre la barra hace zoom en el plano, y con Ctrl no amplía la página', async ({ page }) => {
   await salon(page, 1280, 800)
+  const ancho = async () => (await caja(page, '.capa-planta polygon')).width
+  await page.evaluate(() => window.addEventListener('wheel', (e) => { document.body.dataset.rueda = String(e.defaultPrevented) }, { passive: true }))
+  for (const nombre of ['3D', 'Medir']) {
+    const antes = await ancho()
+    await barra(page).getByRole('button', { name: nombre, exact: true }).hover()
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -200)
+    await page.keyboard.up('Control')
+    await expect(page.locator('body')).toHaveAttribute('data-rueda', 'true')
+    expect(await ancho(), nombre).toBeGreaterThan(antes + 5)
+    await page.evaluate(() => delete document.body.dataset.rueda)
+  }
+})
+
+test('un mueble arrastrado con el ratón se puede soltar sobre la barra', async ({ page }) => {
+  await salon(page, 1280, 800)
+  const muebles = page.locator('[data-elemento]'), antes = await muebles.count()
+  for (const [i, nombre] of ['3D', 'Medir'].entries()) {
+    await page.locator('.panel-catalogo__tipo').first().dragTo(barra(page).getByRole('button', { name: nombre, exact: true }))
+    await expect(muebles, nombre).toHaveCount(antes + i + 1)
+  }
+})
+
+for (const [ancho, alto] of [[390, 844], [1280, 800]] as const) test(`a ${ancho} px, un aviso flotante no tapa la barra`, async ({ page }) => {
+  await salon(page, ancho, alto)
   await page.evaluate(() => {
     const p = document.createElement('p')
     p.className = 'editor__aviso'
     p.textContent = 'Demasiados guardados seguidos: se volverá a intentar en unos segundos'
     document.querySelector('.editor')!.append(p)
   })
-  for (const nombre of ['3D', 'Medir', 'Encuadrar']) expect(await recibeElClic(page, nombre), nombre).toBe(true)
+  for (const nombre of ancho < 768 ? ['Medir', 'Encuadrar'] : ['3D', 'Medir', 'Encuadrar']) expect(await recibeElClic(page, nombre), nombre).toBe(true)
 })
 
 test.describe('con la guía del primer uso', () => {
@@ -103,6 +128,18 @@ test.describe('con el dedo', () => {
       const r = (await boton.boundingBox())!
       expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44)
     }
+  })
+
+  test('en un móvil apaisado, el mueble elegido queda por encima de la barra', async ({ page }) => {
+    await salon(page, 844, 390)
+    const sofa = '[data-elemento] .capa-elementos__huella', s = await caja(page, sofa)
+    await page.touchscreen.tap(s.x + s.width / 2, s.y + 5)
+    await expect(page.locator('.editor__derecha')).toBeVisible()
+    await expect(async () => {
+      const e = await caja(page, sofa)
+      expect(e.y + e.height).toBeLessThanOrEqual((await caja(page, '.editor__controles')).y)
+      expect(e.y).toBeGreaterThanOrEqual((await caja(page, '.lienzo__svg')).y)
+    }).toPass({ timeout: 3000 })
   })
 
   for (const ancho of [320, 390]) {

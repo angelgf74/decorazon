@@ -184,6 +184,9 @@
   color: var(--sobre-tinta);
   z-index: 20;
 }
+@media (max-width: 767px) {
+  .editor__aviso { bottom: calc(8.5rem + env(safe-area-inset-bottom)); }
+}
 
 .editor__pestanas { display: none; }
 
