@@ -248,6 +248,8 @@ export const textos = {
     bloquear: 'Bloquear',
     desbloquear: 'Desbloquear',
     voltear: 'Voltear',
+    girar90: 'Girar 90°',
+    acciones: 'Acciones del mueble',
     nombre: 'Nombre',
     materialDe: (zona: string) => `Material de ${zona}`,
     materiales: { tela: 'Tela', madera: 'Madera', lacado: 'Lacado', metal: 'Metal', vidrio: 'Vidrio', ceramica: 'Cerámica' },

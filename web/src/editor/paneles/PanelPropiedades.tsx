@@ -1,9 +1,9 @@
 import { useId } from 'react'
 import {
   materialDeZona, type MaterialDeZona,
-  bloquearElemento, cambiarLongitudPared, capitalizar, catalogoBase, editarAbertura, editarElemento, editarEstructura, LIMITE_NOMBRE_ELEMENTO,
-  longitudPared, moverVertice, nombreDeElemento, partirPared, quitarDeEstancia, quitarVertice, rangoMedidaExtra, renombrarElemento, sePuedeVoltear,
-  valorMedidaExtra, valoresVariante, valorVariante, voltearElemento,
+  cambiarLongitudPared, capitalizar, catalogoBase, editarAbertura, editarElemento, editarEstructura, LIMITE_NOMBRE_ELEMENTO,
+  longitudPared, moverVertice, nombreDeElemento, partirPared, quitarDeEstancia, quitarVertice, rangoMedidaExtra, renombrarElemento,
+  valorMedidaExtra, valoresVariante, valorVariante,
   type Abertura, type Columna, type DocumentoDiseno, type Elemento, type Estructura, type Medidas, type Puerta,
   type Radiador, type ResultadoEdicion, type Ventana, type Viga, type ZonaColor,
 } from '../../nucleo'
@@ -14,7 +14,8 @@ import EntradaColor from '../comunes/EntradaColor'
 import { etiquetaValor } from '../comunes/variantes'
 import Icono from '../comunes/Icono'
 import { almacen, useEditor } from '../estado/almacen'
-import { borrar, borrarSeleccion, duplicar, grupoConBloqueado } from '../estado/elementos'
+import { borrarSeleccion, grupoConBloqueado } from '../estado/elementos'
+import AccionesDeMueble from './AccionesDeMueble'
 import ProductoDeTienda from './ProductoDeTienda'
 
 const t = textos.propiedades
@@ -216,6 +217,8 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
       {e.origen.tipo === 'tienda'
         ? <p className="panel__subtitulo">{`${nombreDeElemento(def, e) !== e.origen.nombre ? `${e.origen.nombre} · ` : ''}${textos.tienda.deTienda(capitalizar(def.nombre), e.origen.proveedor)}`}</p>
         : nombreDeElemento(def, e) !== capitalizar(def.nombre) && <p className="panel__subtitulo">{capitalizar(def.nombre)}</p>}
+      {/* En escritorio y en 2D se ocultan (editor.css): van en la barra que flota junto al mueble. */}
+      <div className={en3d ? undefined : 'panel__acciones-2d'}><AccionesDeMueble e={e} en3d={en3d} /></div>
       <CampoTexto etiqueta={t.nombre} valor={e.nombre ?? ''} placeholder={nombrePorDefecto} maxLength={LIMITE_NOMBRE_ELEMENTO}
         alCambiar={(nombre) => almacen.getState().cambiar((d) => renombrarElemento(d, e.id, nombre))} />
       <div className="panel__rejilla">
@@ -248,21 +251,12 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
           alCambiarMaterial={(m) => editar({ materiales: { [z.clave]: m } })} />
       ))}
       <ProductoDeTienda e={e} def={def} />
-      <div className="panel__acciones">
-        {/* Bloqueado: se selecciona y se edita, pero el plano no lo mueve ni lo gira (M-05). Voltear: izquierda ↔ derecha (M-08). */}
-        <button type="button" aria-pressed={bloqueado} onClick={() => almacen.getState().cambiar((d) => bloquearElemento(d, e.id, !bloqueado))}>
-          <Icono nombre={bloqueado ? 'candado' : 'candadoAbierto'} />{bloqueado ? t.desbloquear : t.bloquear}
-        </button>
-        {!en3d && sePuedeVoltear(def) && (
-          <button type="button" onClick={() => almacen.getState().cambiar((d) => voltearElemento(d, catalogoBase, e.id))}>
-            <Icono nombre="voltear" />{t.voltear}
-          </button>
-        )}
-        {!en3d && <button type="button" onClick={() => duplicar(e.id)}>{t.duplicar}</button>}
-        {/* En el móvil no hay Mayúsculas: este modo hace que cada toque en un mueble lo añada o lo quite (M-02). */}
-        {!en3d && <button type="button" aria-pressed={variosActivo} onClick={() => almacen.getState().activarVarios(!variosActivo)}>{t.seleccionarVarios}</button>}
-        <button type="button" className="peligro" onClick={() => borrar(e.id)}>{t.borrar}</button>
-      </div>
+      {!en3d && (
+        /* En el móvil no hay Mayúsculas: este modo hace que cada toque en un mueble lo añada o lo quite (M-02). */
+        <div className="panel__acciones">
+          <button type="button" aria-pressed={variosActivo} onClick={() => almacen.getState().activarVarios(!variosActivo)}>{t.seleccionarVarios}</button>
+        </div>
+      )}
       {variosActivo && <p className="panel__nota">{t.variosNota}</p>}
     </>
   )

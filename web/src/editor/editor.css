@@ -31,6 +31,8 @@
 @media (min-width: 768px) {
   .editor__cuerpo--sin-panel { grid-template-columns: 18rem 1fr; }
   .editor__derecha--oculta { display: none; }
+  /* En el plano 2D las acciones del mueble van a su lado (.lienzo__barra). */
+  .panel__acciones-2d { display: none; }
 }
 
 /* --- Barra superior --- */
@@ -245,6 +247,7 @@
   border-top: 1px solid var(--borde-suave);
 }
 .panel__acciones .peligro { margin-left: auto; }
+.acciones-mueble { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-3) 0; }
 
 .panel-propiedades h2 { margin: 0 0 var(--esp-2); font-size: 1.05rem; }
 .panel__cabecera { display: flex; align-items: center; gap: var(--esp-2); }
@@ -507,7 +510,7 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__cuerpo { display: flex; flex-direction: column; padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
   .editor__lienzo { flex: 1 1 auto; min-height: 8rem; }
   /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. */
-  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas, .editor__avisos) { display: none; }
+  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas, .lienzo__barra, .editor__avisos) { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }
   .editor__pestanas {
     position: fixed;

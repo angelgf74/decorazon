@@ -870,3 +870,49 @@ describe('Lienzo: girar con dos dedos (M-27)', () => {
     expect(rotacion()).toBe(0)
   })
 })
+
+describe('Lienzo: barra de acciones junto al mueble', () => {
+  const barra = () => screen.queryByRole('group', { name: 'Acciones del mueble' })
+  beforeEach(() => {
+    colocar('cama', 'c', { x: 200, y: 165 })
+    colocar('mesita', 'm', { x: 50, y: 50 })
+  })
+
+  it('solo con un mueble seleccionado, en el paso 2 y sin medir', () => {
+    render(<Lienzo />)
+    expect(barra()).toBeNull()
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    expect(barra()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(barra()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    act(() => almacen.getState().seleccionar({ tipo: 'elementos', ids: ['c', 'm'] }))
+    expect(barra()).toBeNull()
+    act(() => almacen.getState().irAPaso(1))
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }))
+    expect(barra()).toBeNull()
+  })
+
+  it('se quita mientras se arrastra y vuelve al soltar', () => {
+    const { container } = render(<Lienzo />)
+    const pieza = container.querySelector('[data-elemento="c"]')!
+    fireEvent.pointerDown(pieza, { pointerId: 1, clientX: 200, clientY: 165 })
+    expect(barra()).not.toBeNull()
+    fireEvent.pointerMove(pieza, { pointerId: 1, clientX: 230, clientY: 165 })
+    expect(barra()).toBeNull()
+    fireEvent.pointerUp(pieza, { pointerId: 1, clientX: 230, clientY: 165 })
+    expect(barra()).not.toBeNull()
+  })
+
+  it('«Duplicar» selecciona la copia y el foco sigue en el botón', () => {
+    render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    const duplicar = screen.getByRole('button', { name: 'Duplicar' })
+    duplicar.focus()
+    fireEvent.click(duplicar)
+    const { documento, seleccion } = almacen.getState()
+    expect(documento!.elementos).toHaveLength(3)
+    expect(seleccion).toEqual({ tipo: 'elemento', id: documento!.elementos[2]!.id })
+    expect(screen.getByRole('button', { name: 'Duplicar' })).toHaveFocus()
+  })
+})

@@ -73,3 +73,50 @@ test('dos mesitas seleccionadas con Mayúsculas se arrastran juntas', async ({ p
     return d[0]!.dx > 10 && d[0]!.dx === d[1]!.dx && d[0]!.dy === d[1]!.dy
   }).toBe(true)
 })
+
+/** Rotaciones de los elementos guardados en localStorage. */
+const rotaciones = (page: Page) => page.evaluate(() => {
+  const crudo = localStorage.getItem('decorazon.disenoAnonimo')
+  if (crudo === null) return null
+  return (JSON.parse(crudo) as { documento: { elementos: { rotacion: number }[] } }).documento.elementos.map((e) => e.rotacion)
+})
+
+async function dormitorioConCama(page: Page) {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Empezar a diseñar' }).click()
+  await page.getByRole('radio', { name: 'Dormitorio' }).check()
+  await page.getByRole('button', { name: 'Crear estancia' }).click()
+  await page.getByRole('button', { name: '2 Amueblar' }).click()
+}
+
+test('la barra del mueble queda dentro del plano, sin tapar el círculo de giro, y gira la cama', async ({ page }) => {
+  await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Cama/ }).first().click()
+  const barra = page.locator('.lienzo__barra')
+  await expect(barra).toBeVisible()
+  const comprobar = () => expect.poll(async () => {
+    const [b, l, g] = [(await barra.boundingBox())!, (await page.locator('.lienzo').boundingBox())!, (await page.locator('[data-giro]').boundingBox())!]
+    const dentro = b.x >= l.x && b.y >= l.y && b.x + b.width <= l.x + l.width && b.y + b.height <= l.y + l.height
+    const tapa = b.x < g.x + g.width && g.x < b.x + b.width && b.y < g.y + g.height && g.y < b.y + b.height
+    return dentro && !tapa
+  }).toBe(true)
+  await comprobar()
+  await expect.poll(() => rotaciones(page)).toHaveLength(1)
+  const antes = (await rotaciones(page))![0]!
+  await barra.getByRole('button', { name: 'Girar 90°' }).click()
+  await expect.poll(async () => (await rotaciones(page))![0]).toBe((antes + 90) % 360)
+  await comprobar()
+})
+
+test('en móvil la barra se quita con la hoja abierta y sus acciones pasan a la hoja', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dormitorioConCama(page)
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Catálogo' }).click()
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Cama/ }).first().click()
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Catálogo' }).click()
+  const barra = page.locator('.lienzo__barra')
+  await expect(barra).toBeVisible()
+  await page.locator('.editor__pestanas').getByRole('button', { name: 'Propiedades' }).click()
+  await expect(barra).toBeHidden()
+  await expect(page.locator('.editor__derecha').getByRole('button', { name: 'Duplicar', exact: true })).toBeVisible()
+})

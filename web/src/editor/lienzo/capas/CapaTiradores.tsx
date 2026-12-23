@@ -99,7 +99,7 @@ function editarExtremo(d: DocumentoDiseno, id: string, extremo: 'desde' | 'hasta
 }
 
 /** Distancia del tirador de giro al frente del elemento, en cm. */
-const SEPARACION_GIRO_CM = 30
+export const SEPARACION_GIRO_CM = 30
 const RADIO_GIRO_PX = 7
 
 /** Paso 2: tirador de giro del elemento seleccionado: por delante de su frente o, si ahí no cabe, por detrás o a un lado. */
