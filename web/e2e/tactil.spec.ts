@@ -97,3 +97,24 @@ test('ampliar con dos dedos empezando sobre un mueble no lo elige ni saca su fic
   await expect(ficha(page)).toBeHidden()
   expect(await altoDelPlano(page)).toBe(antes)
 })
+
+test('en el paso 1, tocar una pared o una esquina no encoge el plano y la deja a la vista', async ({ page }) => {
+  await estancia(page)
+  const suelo = page.locator('.capa-planta polygon').first()
+  const caja = async () => (await suelo.boundingBox())!
+  const antes = await caja()
+  const entero = await altoDelPlano(page)
+  const soltar = ficha(page).getByRole('button', { name: 'Soltar la selección' })
+  // El muro de abajo y la esquina de abajo a la derecha: lo que quedaría bajo la ficha.
+  for (const [titulo, x] of [['Pared 3', antes.x + antes.width * 0.25], ['Esquina 3', antes.x + antes.width]] as const) {
+    await page.touchscreen.tap(x, antes.y + antes.height + (titulo.startsWith('Pared') ? 3 : 0))
+    await expect(ficha(page).getByRole('heading', { name: titulo })).toBeVisible()
+    await expect.poll(() => altoDelPlano(page)).toBeLessThan(entero)
+    await page.waitForTimeout(300)
+    const c = await caja(), plano = (await page.locator('.lienzo__svg').boundingBox())!
+    expect(c.width).toBeCloseTo(antes.width, 0)
+    expect(c.y + c.height).toBeLessThan(plano.y + plano.height)
+    await soltar.tap()
+    await expect.poll(async () => Math.round((await caja()).y)).toBe(Math.round(antes.y))
+  }
+})
