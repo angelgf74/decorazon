@@ -364,15 +364,13 @@ describe('Editor: guía del primer uso', () => {
     reiniciarAlmacen()
   })
 
-  it('se enseña al crear una estancia nueva sin la marca, oculta las pistas y, al saltarla, vuelven las pistas', async () => {
+  it('se enseña al crear una estancia nueva sin la marca, y se puede saltar', async () => {
     render(<Editor />, { wrapper: MemoryRouter })
     expect(screen.queryByRole('region', { name: t.titulo })).toBeNull()
     act(() => almacen.getState().crear('dormitorio', 400, 330, 250))
     expect(screen.getByRole('region', { name: t.titulo })).toBeInTheDocument()
-    expect(screen.queryByRole('complementary', { name: textos.lienzo.pistas.titulo })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: t.saltar }))
     expect(screen.queryByRole('region', { name: t.titulo })).toBeNull()
-    expect(screen.getByRole('complementary', { name: textos.lienzo.pistas.titulo })).toBeInTheDocument()
     expect(localStorage.getItem('decorazon.guia')).toBe('vista')
   })
 

@@ -3,7 +3,7 @@ import type { Caja, Punto } from '../../nucleo'
 export interface Tamano { ancho: number; alto: number }
 
 export const SEPARACION_BARRA_PX = 12
-/** Franja de arriba (chip de avisos y 2D/3D) y de abajo (zoom y pistas) que la barra no pisa. */
+/** Franja de arriba (chip de avisos) y de abajo (la barra del plano) que la barra no pisa. */
 export const RESERVA_PX = 60
 export const MARGEN_LATERAL_PX = 8
 /** Aire alrededor del centro del tirador de giro: su radio y algo más, para poder agarrarlo. */

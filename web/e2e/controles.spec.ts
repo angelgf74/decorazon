@@ -107,3 +107,18 @@ test.describe('con el dedo', () => {
     })
   }
 })
+
+for (const [ancho, alto] of [[320, 640], [390, 844], [768, 1024], [1280, 800]] as const) {
+  test(`a ${ancho} px, las pistas se abren enteras sobre la barra, sin pisarla`, async ({ page }) => {
+    await salon(page, ancho, alto)
+    await expect(page.locator('.lienzo__pistas')).toHaveCount(0)
+    await barra(page).getByRole('button', { name: 'Pistas' }).click()
+    const p = await caja(page, '.editor__lienzo'), b = await caja(page, '.editor__controles'), t = await caja(page, '.lienzo__pistas')
+    expect(t.x).toBeGreaterThanOrEqual(p.x)
+    expect(t.x + t.width).toBeLessThanOrEqual(p.x + p.width)
+    expect(t.y).toBeGreaterThanOrEqual(p.y)
+    expect(t.y + t.height).toBeLessThanOrEqual(b.y)
+    await expect(page.locator('.lienzo__pistas li')).toHaveCount(4)
+    for (const li of await page.locator('.lienzo__pistas li').all()) await expect(li).toBeInViewport({ ratio: 1 })
+  })
+}

@@ -12,7 +12,7 @@
 /* La barra de acciones del mueble, a su lado (colocarBarra.ts), por debajo del chip y los controles. */
 .lienzo__barra { top: 0; left: 0; z-index: 1; }
 .lienzo__barra .acciones-mueble { flex-wrap: nowrap; gap: 2px; margin: 0; }
-:is(.editor__controles, .lienzo__barra) {
+:is(.editor__controles, .lienzo__barra, .lienzo__pistas) {
   position: absolute;
   padding: 3px;
   border: 1px solid var(--borde-suave);
@@ -24,41 +24,15 @@
 .lienzo__barra .boton-icono:hover:not(:disabled) { background: var(--crema-oscura); }
 .lienzo__separador { width: 1px; height: 1.4rem; margin: 0 0.25rem; background: var(--borde-suave); }
 
-/* Las pistas: una línea oscura abajo a la izquierda que no tapa el plano y se puede cerrar. */
-.lienzo__pistas {
-  position: absolute;
-  left: 0.75rem;
-  bottom: 0.75rem;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--esp-2);
-  /* Deja sitio a los controles de la derecha (Medir, zoom y Encuadrar: unos 11,5 rem) sin pisarlos. */
-  max-width: calc(100% - 13rem);
-  padding: 0.25rem 0.25rem 0.25rem 0.9rem;
-  border-radius: 999px;
-  background: var(--tinta);
-  color: var(--sobre-tinta);
-  box-shadow: 0 4px 16px rgb(var(--sombra) / 0.18);
-  font-size: var(--texto-s);
-}
-.lienzo__pistas ul { display: flex; flex-wrap: wrap; gap: 0.15rem 0.5rem; margin: 0; padding: 0.3rem 0; list-style: none; line-height: 1.3; }
-/* El punto va al final de cada pista: si la línea se parte, la siguiente empieza limpia. */
-.lienzo__pistas li:not(:last-child)::after { content: '·'; margin-left: 0.5rem; color: var(--amarillo); }
-.lienzo__pistas .boton-icono { width: 1.75rem; height: 1.75rem; min-height: 1.75rem; border-color: transparent; background: none; color: var(--sobre-tinta); }
-.lienzo__pistas .boton-icono:hover { background: rgb(255 255 255 / 0.15); }
-.lienzo__mostrar-pistas { position: absolute; left: 0.75rem; bottom: 0.75rem; z-index: 2; border-radius: 50%; box-shadow: 0 4px 16px rgb(var(--sombra) / 0.1); }
-/* Con el dedo no hay rueda: el zoom se hace con el pellizco. */
+/* Las pistas, sobre la barra del editor: su botón es el último de los controles. */
+.lienzo__pistas { bottom: calc(100% + 0.5rem); left: 50%; width: max-content; max-width: 30rem; transform: translateX(-50%); font-size: var(--texto-s); }
+.lienzo__pistas ul { display: grid; gap: var(--esp-1); margin: 0; padding: var(--esp-2) var(--esp-3); list-style: none; line-height: 1.3; }
 @media (pointer: coarse) {
-  .lienzo__pista-rueda { display: none; }
   .lienzo__barra .boton-icono { width: 2.75rem; height: 2.75rem; }
 }
 @media (max-width: 767px) {
   .lienzo__zoom, .lienzo__separador { display: none; }
-  /* En un móvil el plano es pequeño: solo las dos primeras pistas, que son las que importan en cada paso. */
-  .lienzo__pistas { max-width: calc(100% - 7.5rem); }
-  .lienzo__pistas li:nth-child(n + 3) { display: none; }
-  .lienzo__pistas li:nth-child(2)::after { content: none; }
+  .lienzo__pistas { right: 0; left: auto; max-width: calc(100vw - 1.5rem); transform: none; }
 }
 .lienzo__svg line, .lienzo__svg polygon, .lienzo__svg path { vector-effect: non-scaling-stroke; }
 .lienzo__texto { font-size: calc(12px / var(--escala, 1)); text-anchor: middle; dominant-baseline: central; fill: var(--tinta); pointer-events: none; }
@@ -140,14 +114,6 @@
 .capa-cotas--libre .capa-cotas__cota line { stroke: var(--terracota); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .capa-cotas--libre .capa-cotas__cota .lienzo__texto { fill: var(--terracota); font-weight: 600; }
 .capa-cotas__punto { fill: #fff; stroke: var(--terracota); stroke-width: 2; vector-effect: non-scaling-stroke; }
-
-
-/* De noche la píldora de pistas va sobre el plano claro: oscura con texto claro, como el resto de la interfaz. */
-@media (prefers-color-scheme: dark) {
-  .lienzo__pistas { background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde-suave); }
-  .lienzo__pistas .boton-icono { color: var(--tinta); }
-  .lienzo__pistas .boton-icono:hover { background: var(--crema-oscura); }
-}
 
 /*
  * Asas de foco (M-28): la caja de cada pieza, sin relleno y sin puntero (el arrastre sigue en la pieza). El anillo lo da

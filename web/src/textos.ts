@@ -194,8 +194,6 @@ export const textos = {
       paso2Tactil: ['Arrastra un mueble por su asa ⠿ hasta el plano', 'Gira el mueble elegido con el círculo o con dos dedos encima', 'Arrastra el fondo para moverte'],
       rueda: 'Rueda para acercar',
       pellizco: 'Pellizca con dos dedos para acercar',
-      ocultar: 'Ocultar pistas',
-      mostrar: 'Mostrar pistas',
     },
   },
   estancia: {

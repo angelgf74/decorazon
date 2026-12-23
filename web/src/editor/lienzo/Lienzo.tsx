@@ -70,10 +70,9 @@ function altoSinHoja(el: Element): number {
  * `children` va encima de las capas, en las mismas coordenadas (el punto del puntero sale de `usePuntoDelPlano`).
  */
 /**
- * `sinPistas`: con la guía del primer uso abierta, la píldora de pistas sobraría.
  * `conFicha`: está abierta la ficha de lo elegido; en el móvil le quita alto al plano.
  */
-export default function Lienzo({ children, sinPistas = false, conFicha = false }: { children?: ReactNode; sinPistas?: boolean; conFicha?: boolean }) {
+export default function Lienzo({ children, conFicha = false }: { children?: ReactNode; conFicha?: boolean }) {
   const documento = useEditor((e) => e.documento)
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
@@ -456,9 +455,9 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
           <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
             <Icono nombre="encuadrar" /><span className="controles__texto">{textos.lienzo.encuadrar}</span>
           </button>
+          <PistasDelPlano />
         </div>
       </ControlesDeVista>
-      {!sinPistas && <PistasDelPlano />}
     </div>
   )
 }
