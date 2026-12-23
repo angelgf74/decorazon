@@ -56,9 +56,11 @@ describe.skipIf(!hay('index.html') && !process.env.EXIGIR_DIST)('presupuesto de 
     expect(kB(css[0]!)).toBeLessThanOrEqual(PRESUPUESTO_CSS_KB)
   })
 
-  it('la página de administración se carga aparte: el arranque no lleva su CSS', () => {
+  it('la página de administración y «Cómo funciona» se cargan aparte: el arranque no lleva su CSS', () => {
     const { css } = arranque()
-    expect(readFileSync(new URL(css[0]!, dist), 'utf8')).not.toContain('.administracion')
+    const estilos = readFileSync(new URL(css[0]!, dist), 'utf8')
+    expect(estilos).not.toContain('.administracion')
+    expect(estilos).not.toContain('.como-funciona')
   })
 
   it(`el fragmento 3D pesa como mucho ${PRESUPUESTO_3D_KB} kB`, () => {

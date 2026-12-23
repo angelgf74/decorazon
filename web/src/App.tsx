@@ -14,7 +14,6 @@ import AnfitrionDeVistasPrevias from './disenos/vistaPrevia/AnfitrionDeVistasPre
 import Editor from './editor/Editor'
 import SinFallos from './editor/comunes/SinFallos'
 import Inicio from './paginas/Inicio'
-import ComoFunciona from './paginas/ComoFunciona'
 import Privacidad from './paginas/Privacidad'
 import Metadatos from './Metadatos'
 import { versionCargada } from './recargaPorVersion'
@@ -23,6 +22,14 @@ import { textos } from './textos'
 // Solo la abre quien administra: su código y su CSS no van en el arranque de todos (pruebas-build/presupuesto.test.ts).
 const Administracion = lazy(() =>
   import('./administracion/Administracion').then((modulo) => {
+    versionCargada()
+    return modulo
+  }),
+)
+
+// Es de lectura: quien diseña no necesita su CSS. No arrastra módulos del editor, que partirían el arranque en más ficheros.
+const ComoFunciona = lazy(() =>
+  import('./paginas/ComoFunciona').then((modulo) => {
     versionCargada()
     return modulo
   }),
@@ -46,7 +53,12 @@ export default function App() {
         <Route path="/contrasena/olvido" element={<><Metadatos pagina="olvido" /><OlvidoContrasena /></>} />
         <Route path="/contrasena/restablecer" element={<><Metadatos pagina="restablecer" /><RestablecerContrasena /></>} />
         <Route path="/cuenta" element={<><Metadatos pagina="cuenta" /><MiCuenta /></>} />
-        <Route path="/como-funciona" element={<><Metadatos pagina="comoFunciona" /><ComoFunciona /></>} />
+        <Route path="/como-funciona" element={
+          <SinFallos alternativa={<p>{textos.administracion.sinCarga}</p>}>
+            <Metadatos pagina="comoFunciona" />
+            <Suspense fallback={null}><ComoFunciona /></Suspense>
+          </SinFallos>
+        } />
         <Route path="/privacidad" element={<><Metadatos pagina="privacidad" /><Privacidad /></>} />
         <Route path="/administracion" element={
           <SinFallos alternativa={<p>{textos.administracion.sinCarga}</p>}>

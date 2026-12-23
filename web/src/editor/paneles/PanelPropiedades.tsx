@@ -316,6 +316,12 @@ function Atajos({ paso }: { paso: number }) {
 }
 
 /** Propiedades de lo seleccionado. En el paso 1: pared, esquina, abertura o estructura; en el paso 2, el elemento. */
+/** La × se va con la ficha: sin pasarlo a la pestaña del paso, el foco se perdería. */
+const soltar = () => {
+  almacen.getState().seleccionar(null)
+  document.querySelector<HTMLElement>('.editor__pestanas [aria-current]')?.focus()
+}
+
 export default function PanelPropiedades() {
   const doc = useEditor((e) => e.documento)
   const seleccion = useEditor((e) => e.seleccion)
@@ -345,7 +351,7 @@ export default function PanelPropiedades() {
     <div className="panel-propiedades">
       {contenido !== null && (
         /* En móvil la ficha tapa parte del plano y no hay Escape. */
-        <button type="button" className="boton-icono solo-movil panel__soltar" title={t.soltar} onClick={() => almacen.getState().seleccionar(null)}>
+        <button type="button" className="boton-icono solo-movil panel__soltar" title={t.soltar} onClick={soltar}>
           <Icono nombre="cerrar" /><span className="solo-lectores">{t.soltar}</span>
         </button>
       )}

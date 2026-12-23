@@ -118,3 +118,11 @@ test('en el paso 1, tocar una pared o una esquina no encoge el plano y la deja a
     await expect.poll(async () => Math.round((await caja()).y)).toBe(Math.round(antes.y))
   }
 })
+
+test('con el teclado, la × de la ficha deja el foco en la pestaña del paso', async ({ page }) => {
+  await estancia(page)
+  await soltarMesita(page, { x: 195, y: 300 })
+  await ficha(page).getByRole('button', { name: 'Soltar la selección' }).press('Enter')
+  await expect(ficha(page)).toBeHidden()
+  await expect(pestana(page)).toBeFocused()
+})
