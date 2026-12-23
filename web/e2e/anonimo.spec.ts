@@ -90,7 +90,7 @@ test('vista 3D: los botones de la barra reciben clics reales del ratón', async 
   await page.getByRole('button', { name: 'Crear estancia' }).click()
   await page.getByRole('button', { name: '3D', exact: true }).click()
 
-  const boton = page.getByRole('button', { name: 'Ocultar paredes delante' })
+  const boton = page.getByRole('button', { name: 'Ocultar paredes' })
   // Se mide antes de cada clic: si algo mueve la barra entre los dos (un aviso que aparece), el clic sigue yendo al botón.
   const clicReal = async () => {
     const caja = (await boton.boundingBox())!

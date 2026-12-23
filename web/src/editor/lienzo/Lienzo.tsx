@@ -20,6 +20,7 @@ import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
 import { puntosDeSeleccion } from './puntosDeSeleccion'
 import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, pellizcar, zoomEn, type Vista2D } from './vista'
+import ControlesDeVista from '../comunes/ControlesDeVista'
 import Icono from '../comunes/Icono'
 import './lienzo.css'
 
@@ -435,25 +436,28 @@ export default function Lienzo({ children, sinPistas = false, conFicha = false }
       {paso === 2 && elegido && arrastrado === null && !midiendo && (
         <BarraDeMueble e={elegido} planta={documento.estancia.planta} vista={vista} lienzo={tamanoSvg} />
       )}
-      <div className="lienzo__controles" role="group" aria-label={textos.lienzo.controles}>
-        <button type="button" className="boton-icono lienzo__medir" aria-label={textos.lienzo.medir} title={textos.lienzo.medirPista}
-          aria-pressed={midiendo} onClick={alternarMedir}>
-          <Icono nombre="regla" />
-        </button>
-        <span className="lienzo__separador" aria-hidden="true" />
-        <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.alejar} title={textos.lienzo.alejar}
-          disabled={vista.escala <= ESCALA_MIN} onClick={() => zoomPorBoton(1 / FACTOR_ZOOM_BOTON)}>
-          <Icono nombre="menos" />
-        </button>
-        <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.acercar} title={textos.lienzo.acercar}
-          disabled={vista.escala >= ESCALA_MAX} onClick={() => zoomPorBoton(FACTOR_ZOOM_BOTON)}>
-          <Icono nombre="mas" />
-        </button>
-        <span className="lienzo__separador" aria-hidden="true" />
-        <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
-          <Icono nombre="encuadrar" />
-        </button>
-      </div>
+      <ControlesDeVista>
+        <div className="lienzo__controles" role="group" aria-label={textos.lienzo.controles}>
+          <span className="lienzo__separador" aria-hidden="true" />
+          <button type="button" className="boton-icono lienzo__medir" aria-label={textos.lienzo.medir} title={textos.lienzo.medirPista}
+            aria-pressed={midiendo} onClick={alternarMedir}>
+            <Icono nombre="regla" />
+          </button>
+          <span className="lienzo__separador" aria-hidden="true" />
+          <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.alejar} title={textos.lienzo.alejar}
+            disabled={vista.escala <= ESCALA_MIN} onClick={() => zoomPorBoton(1 / FACTOR_ZOOM_BOTON)}>
+            <Icono nombre="menos" />
+          </button>
+          <button type="button" className="boton-icono lienzo__zoom" aria-label={textos.lienzo.acercar} title={textos.lienzo.acercar}
+            disabled={vista.escala >= ESCALA_MAX} onClick={() => zoomPorBoton(FACTOR_ZOOM_BOTON)}>
+            <Icono nombre="mas" />
+          </button>
+          <span className="lienzo__separador" aria-hidden="true" />
+          <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
+            <Icono nombre="encuadrar" />
+          </button>
+        </div>
+      </ControlesDeVista>
       {!sinPistas && <PistasDelPlano />}
     </div>
   )

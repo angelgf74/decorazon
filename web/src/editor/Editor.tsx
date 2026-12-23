@@ -20,6 +20,7 @@ import Lienzo from './lienzo/Lienzo'
 import AvisoVista3D from './comunes/AvisoVista3D'
 import Icono from './comunes/Icono'
 import SinFallos from './comunes/SinFallos'
+import { SitioDeControles } from './comunes/sitioDeControles'
 import { useAlSoltar } from './comunes/usarAlSoltar'
 import { useAtajos } from './usarAtajos'
 import { precargarVista3D } from './vista3d/precargar'
@@ -50,6 +51,8 @@ export default function Editor() {
   // También espera a soltar: arrastrar un tipo desde su asa cierra el catálogo, y hace falta el plano entero.
   const fichaLista = useAlSoltar((haySeleccion || avisosAbiertos) && !hojaDelPaso)
   const fichaAbierta = fichaLista && !hojaDelPaso
+  // Lienzo y Vista3D pintan aquí sus controles, junto a 2D/3D.
+  const [huecoDeControles, setHuecoDeControles] = useState<HTMLElement | null>(null)
   const [imprimiendo, setImprimiendo] = useState(false)
   // «Descargar imagen 3D»: el diseño que se está capturando fuera de la pantalla, tal como estaba al pedirlo.
   const [docCaptura, setDocCaptura] = useState<DocumentoDiseno | null>(null)
@@ -135,13 +138,18 @@ export default function Editor() {
           {paso === 1 ? <PanelEstancia /> : <PanelCatalogo alEmpezarArrastre={() => setHojaDelPaso(false)} />}
         </aside>
         <div className="editor__lienzo">
-          {vista === '3d' ? (
-            <SinFallos alternativa={<AvisoVista3D texto={textos.vista3d.sinCarga} />} alFallar={() => setVista3D(vista3dPerezosa)}>
-              <Suspense fallback={textos.vista3d.cargando}><Vista3D /></Suspense>
-            </SinFallos>
-          ) : <Lienzo sinPistas={guia} conFicha={fichaAbierta} />}
+          <SitioDeControles value={huecoDeControles}>
+            {vista === '3d' ? (
+              <SinFallos alternativa={<AvisoVista3D texto={textos.vista3d.sinCarga} />} alFallar={() => setVista3D(vista3dPerezosa)}>
+                <Suspense fallback={textos.vista3d.cargando}><Vista3D /></Suspense>
+              </SinFallos>
+            ) : <Lienzo sinPistas={guia} conFicha={fichaAbierta} />}
+          </SitioDeControles>
           <div className="editor__avisos"><AvisosDelPlano /></div>
-          <SelectorDeVista />
+          <div className="editor__controles">
+            <SelectorDeVista />
+            <div ref={setHuecoDeControles} className="editor__hueco" />
+          </div>
         </div>
         <aside className={`editor__derecha hoja${fichaAbierta ? ' hoja--abierta' : ''}${hayPanel ? '' : ' editor__derecha--oculta'}`}>
           {avisosAbiertos && <ListaDeAvisos />}
@@ -163,7 +171,7 @@ export default function Editor() {
   )
 }
 
-/** 2D/3D flota sobre el plano y sobre la vista 3D: está junto a lo que cambia, y el Lienzo se desmonta al pasar a 3D. */
+/** Lo primero de la barra de abajo, en las dos vistas. Lo pinta Editor: el Lienzo se desmonta al pasar a 3D y se llevaría el foco. */
 function SelectorDeVista() {
   const vista = useEditor((e) => e.vista)
   const cambiarVista = useEditor((e) => e.cambiarVista)

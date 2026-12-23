@@ -103,6 +103,17 @@ describe('GuiaInicial', () => {
     expect(anillo.style.top).toBe('794px')
   })
 
+  it('el último paso señala la barra de abajo entera', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const y = this.classList.contains('editor__controles') ? 700 : 10
+      return { x: 100, y, left: 100, top: y, right: 140, bottom: y + 40, width: 40, height: 40, toJSON: () => ({}) } as DOMRect
+    })
+    render(<><div className="editor__controles"><div className="lienzo__controles" /></div><GuiaInicial alCerrar={() => {}} /></>)
+    await userEvent.click(screen.getByRole('button', { name: t.siguiente }))
+    await userEvent.click(screen.getByRole('button', { name: t.siguiente }))
+    expect(document.querySelector<HTMLElement>('.guia__objetivo')!.style.top).toBe('694px')
+  })
+
   it('con un localStorage que lanza, no rompe: la guía se enseña y se puede saltar', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('bloqueado') })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('bloqueado') })

@@ -71,6 +71,23 @@ describe('Editor: selector de vista sobre el plano', () => {
     expect(within(vista).getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('group', { name: textos.barra.vista })).toBeInTheDocument()
   })
+
+  it('comparte barra con los controles del plano, y pasar a 3D no le quita el foco', async () => {
+    almacen.getState().cambiarVista('2d')
+    render(<Editor />, { wrapper: MemoryRouter })
+    // Por la precarga: importar aquí el módulo de prueba lo dejaría en caché para los tests del fragmento que falla.
+    const { alCargar } = precarga.precargar.mock.calls[0][0] as { alCargar: (m: { default: () => React.ReactNode }) => void }
+    act(() => alCargar({ default: () => <p>Vista 3D precargada</p> }))
+    const barra = document.querySelector<HTMLElement>('.editor__controles')!
+    expect(within(barra).getByRole('button', { name: textos.lienzo.medir })).toBeInTheDocument()
+    const en3d = within(barra).getByRole('button', { name: '3D' })
+    en3d.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByText('Vista 3D precargada')).toBeInTheDocument()
+    expect(within(barra).getByRole('button', { name: '3D' })).toBe(en3d)
+    expect(en3d).toHaveFocus()
+    expect(screen.queryByRole('button', { name: textos.lienzo.medir })).toBeNull()
+  })
 })
 
 describe('Editor: fragmento 3D', () => {
