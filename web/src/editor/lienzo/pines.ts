@@ -1,6 +1,8 @@
 import { escalar, obstaculosDeEstancia, rectangulo, restar, sumar, type Conflicto, type DocumentoDiseno, type Punto } from '../../nucleo'
 
 export const DIAMETRO_PIN_PX = 24
+/** Más números no se leen, y separarlos cuesta cada vez más: los que se pintan son los primeros (los errores van delante). */
+export const MAXIMO_DE_PINES = 50
 const SEPARACION_PX = DIAMETRO_PIN_PX + 2
 
 /** El contorno en planta de lo que nombra un conflicto: un mueble, un tramo de pared (`pared:<índice>`) o una pieza de la estancia. */

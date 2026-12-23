@@ -13,20 +13,25 @@ const recortar = (n: number, min: number, max: number) => Math.max(min, Math.min
 
 /**
  * Esquina superior izquierda de la barra de un mueble, en px del svg: centrada sobre él, por el lado contrario al tirador de
- * giro (`null` si no lo hay) y, si ahí no cabe, por el otro. Sin sitio en ninguno (un mueble mayor que el plano), dentro.
+ * giro (`null` si no lo hay) y, si ahí no cabe, por el otro. Si el tirador estorba (un mueble contra la pared de abajo), a un
+ * lado de él. Sin sitio encima ni debajo (un mueble mayor que el plano), dentro, también sin tapar el tirador.
  */
 export function colocarBarra(caja: Caja, barra: Tamano, lienzo: Tamano, tirador: Punto | null): Punto {
-  const x = recortar((caja.minX + caja.maxX - barra.ancho) / 2, MARGEN_LATERAL_PX, Math.max(MARGEN_LATERAL_PX, lienzo.ancho - barra.ancho - MARGEN_LATERAL_PX))
+  const derecha = Math.max(MARGEN_LATERAL_PX, lienzo.ancho - barra.ancho - MARGEN_LATERAL_PX)
+  const centrada = recortar((caja.minX + caja.maxX - barra.ancho) / 2, MARGEN_LATERAL_PX, derecha)
   const encima = caja.minY - SEPARACION_BARRA_PX - barra.alto
   const debajo = caja.maxY + SEPARACION_BARRA_PX
   const ultima = lienzo.alto - RESERVA_PX - barra.alto
-  const vale = (y: number) => {
-    if (y < RESERVA_PX || y > ultima) return false
-    if (tirador === null) return true
-    const h = HOLGURA_TIRADOR_PX
-    return tirador.x < x - h || tirador.x > x + barra.ancho + h || tirador.y < y - h || tirador.y > y + barra.alto + h
-  }
+  const h = HOLGURA_TIRADOR_PX
+  const libre = ({ x, y }: Punto) => tirador === null
+    || tirador.x <= x - h || tirador.x >= x + barra.ancho + h || tirador.y <= y - h || tirador.y >= y + barra.alto + h
   const tiradorEncima = tirador !== null && tirador.y < (caja.minY + caja.maxY) / 2
-  const y = (tiradorEncima ? [debajo, encima] : [encima, debajo]).find(vale)
-  return { x, y: y ?? recortar(encima, RESERVA_PX, Math.max(RESERVA_PX, ultima)) }
+  const alturas = (tiradorEncima ? [debajo, encima] : [encima, debajo]).filter((y) => y >= RESERVA_PX && y <= ultima)
+  const dentro = recortar(encima, RESERVA_PX, Math.max(RESERVA_PX, ultima))
+  // A cada lado del tirador, si cabe en el plano; antes, el que menos la aparta del mueble.
+  const aUnLado = tirador === null ? [] : [tirador.x - h - barra.ancho, tirador.x + h]
+    .filter((x) => x >= MARGEN_LATERAL_PX && x <= derecha)
+    .sort((a, b) => Math.abs(a - centrada) - Math.abs(b - centrada))
+  const en = (xs: number[], ys: number[]) => ys.flatMap((y) => xs.map((x) => ({ x, y })))
+  return [...en([centrada], alturas), ...en(aUnLado, alturas), ...en([centrada, ...aUnLado], [dentro])].find(libre) ?? { x: centrada, y: dentro }
 }

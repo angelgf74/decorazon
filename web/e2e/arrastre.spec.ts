@@ -148,3 +148,34 @@ test('resolver el último aviso a mitad de un arrastre no corta el arrastre ni c
   expect((await pieza.boundingBox())!.y - aMitad.y).toBeGreaterThan(40)
   await expect(lista).toBeVisible()
 })
+
+test('contra la pared de abajo, la barra no tapa el círculo de giro', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  for (let i = 0; i < 2; i++) await page.keyboard.press('r')
+  for (let i = 0; i < 14; i++) await page.keyboard.press('Shift+ArrowDown')
+  const [barra, giro] = [page.locator('.lienzo__barra'), page.locator('[data-giro]')]
+  const g = (await giro.boundingBox())!, m = (await page.locator('[data-elemento] .capa-elementos__huella').first().boundingBox())!
+  expect(g.y).toBeLessThan(m.y)
+  await expect(barra).toBeVisible()
+  await expect.poll(() => page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.hasAttribute('data-giro'), [g.x + g.width / 2, g.y + g.height / 2])).toBe(true)
+})
+
+test('pulsar varias veces seguidas en la barra, sin mover el ratón, repite la acción', async ({ page }) => {
+  await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Cama/ }).first().click()
+  const antes = (await expect.poll(() => rotaciones(page)).toHaveLength(1), (await rotaciones(page))![0]!)
+  const punto = async (nombre: string) => {
+    const b = (await page.locator('.lienzo__barra').getByRole('button', { name: nombre }).boundingBox())!
+    return [b.x + b.width / 2, b.y + b.height / 2] as const
+  }
+  const girar = await punto('Girar 90°')
+  for (let i = 0; i < 3; i++) await page.mouse.click(...girar)
+  await expect.poll(async () => (await rotaciones(page))![0]).toBe((antes + 270) % 360)
+  // Al apartar el ratón, la barra vuelve a su sitio junto al mueble.
+  await page.mouse.move(5, 5)
+  const duplicar = await punto('Duplicar')
+  for (let i = 0; i < 2; i++) await page.mouse.click(...duplicar)
+  await expect(page.locator('[data-elemento]')).toHaveCount(3)
+})

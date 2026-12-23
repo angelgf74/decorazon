@@ -302,12 +302,12 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   }
 
   // Paso 2: un tipo arrastrado desde el catálogo se añade donde se suelta.
-  const alPasarPorEncima = (ev: DragEvent<SVGSVGElement>) => {
+  const alPasarPorEncima = (ev: DragEvent) => {
     if (paso !== 2 || !ev.dataTransfer.types.includes(MIME_TIPO)) return
     ev.preventDefault()
     ev.dataTransfer.dropEffect = 'copy'
   }
-  const alSoltarTipo = (ev: DragEvent<SVGSVGElement>) => {
+  const alSoltarTipo = (ev: DragEvent) => {
     const tipo = ev.dataTransfer.getData(MIME_TIPO)
     if (paso !== 2 || !tipo) return
     ev.preventDefault()
@@ -319,7 +319,8 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
   const enArrastre = arrastrado === null ? undefined : documento.elementos.find((e) => e.id === arrastrado)
 
   return (
-    <div className="lienzo">
+    // Soltar un tipo vale en todo el plano, también sobre la barra del mueble y los controles que flotan en él.
+    <div className="lienzo" onDragOver={alPasarPorEncima} onDrop={alSoltarTipo}>
       <svg
         ref={svg}
         className={`lienzo__svg${arrastrando ? ' lienzo__svg--arrastrando' : ''}${midiendo ? ' lienzo__svg--midiendo' : ''}`}
@@ -331,8 +332,6 @@ export default function Lienzo({ children, sinPistas = false }: { children?: Rea
         onPointerMove={alMover}
         onPointerUp={(ev) => alSoltar(ev, false)}
         onPointerCancel={(ev) => alSoltar(ev, true)}
-        onDragOver={alPasarPorEncima}
-        onDrop={alSoltarTipo}
       >
         <defs><PatronRayado id="lienzo-rayado" /></defs>
         {/* --escala deja el texto del plano a tamaño constante en pantalla (lienzo.css). */}

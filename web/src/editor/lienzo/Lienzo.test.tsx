@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bloquearElemento, catalogoBase, desplazarPoligono, elementoNuevo, longitudPared, type Abertura, type Punto } from '../../nucleo'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import { conflictosDe } from '../estado/conflictos'
-import { hayArrastre } from './arrastres'
+import { hayArrastre, MIME_TIPO } from './arrastres'
 import Lienzo from './Lienzo'
 import { encuadrar, ESCALA_MAX } from './vista'
 import { usePuntoDelPlano } from './usarPuntoDelPlano'
@@ -932,5 +932,23 @@ describe('Lienzo: números de los avisos', () => {
     expect(pines().at(-1)).toHaveAttribute('data-pin', 'aviso')
     expect(container.querySelector('.capa-pines')).toHaveAttribute('pointer-events', 'none')
     expect(container.querySelector('.capa-pines')).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('Lienzo: barra y números, revisión', () => {
+  it('con muchísimos avisos en el mismo sitio pinta los 50 primeros números', () => {
+    for (let i = 0; i < 14; i++) colocar('comoda', `k${i}`, { x: 200, y: 165 })
+    expect(conflictosDe(almacen.getState().documento).length).toBeGreaterThan(50)
+    act(() => almacen.getState().abrirAvisos(true))
+    const { container } = render(<Lienzo />)
+    expect(container.querySelectorAll('[data-pin]')).toHaveLength(50)
+  })
+
+  it('un tipo del catálogo soltado sobre la barra también se añade', () => {
+    colocar('cama', 'c', { x: 200, y: 165 })
+    render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    fireEvent.drop(screen.getByRole('group', { name: 'Acciones del mueble' }), { dataTransfer: { types: [MIME_TIPO], getData: () => 'mesita' } })
+    expect(almacen.getState().documento!.elementos).toHaveLength(2)
   })
 })

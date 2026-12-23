@@ -21,3 +21,12 @@ describe('colocarBarra', () => {
     expect(colocarBarra(caja(-200, -200, 1000, 900), B, L, null)).toEqual({ x: 300, y: 60 })
   })
 })
+
+describe('colocarBarra: sin sitio debajo y con el tirador encima (un mueble contra la pared de abajo)', () => {
+  it('va encima, a un lado del tirador', () => {
+    expect(colocarBarra(caja(300, 440, 500, 540), B, L, { x: 400, y: 400 })).toEqual({ x: 188, y: 384 })
+  })
+  it('y al otro lado si por el primero se sale', () => {
+    expect(colocarBarra(caja(50, 440, 250, 540), B, L, { x: 150, y: 400 })).toEqual({ x: 162, y: 384 })
+  })
+})
