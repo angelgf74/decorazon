@@ -82,6 +82,27 @@ describe('GuiaInicial', () => {
     expect(anillo.style.left).toBe('294px')
   })
 
+  it('«Amueblar» se señala donde se ve: en la barra en escritorio y en las pestañas de abajo en móvil', async () => {
+    let movil = false
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const abajo = this.closest('.editor__pestanas') !== null
+      const lado = this.tagName !== 'BUTTON' || abajo === movil ? 40 : 0
+      const y = abajo ? 800 : 10
+      return { x: 100, y, left: 100, top: y, right: 100 + lado, bottom: y + lado, width: lado, height: lado, toJSON: () => ({}) } as DOMRect
+    })
+    render(<>
+      <nav className="pasos"><button className="pasos__paso" /><button className="pasos__paso" /></nav>
+      <nav className="editor__pestanas"><button /><button /><button /></nav>
+      <GuiaInicial alCerrar={() => {}} />
+    </>)
+    await userEvent.click(screen.getByRole('button', { name: t.siguiente }))
+    const anillo = document.querySelector<HTMLElement>('.guia__objetivo')!
+    expect(anillo.style.top).toBe('4px')
+    movil = true
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(anillo.style.top).toBe('794px')
+  })
+
   it('con un localStorage que lanza, no rompe: la guía se enseña y se puede saltar', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('bloqueado') })
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('bloqueado') })

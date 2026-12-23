@@ -137,6 +137,27 @@ test('lo movido se guarda solo en el servidor y sigue ahí al recargar', async (
   await expect.poll(() => distanciaDelArmarioA(page, movido)).toBeLessThan(3)
 })
 
+test('en un móvil de 320 px, con un nombre largo y un guardado que falla, la barra sigue en una fila', async ({ page }) => {
+  await entrar(page, contrasena)
+  await expect(page).toHaveURL(/\/disenos$/)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await abrirDiseno(page)
+  const nombre = page.getByLabel('Nombre del diseño')
+  const guardar = async (texto: string) => { await nombre.fill(texto); await nombre.press('Enter') }
+  await page.route('**/disenos/*', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500 }) : r.continue()))
+  await guardar('Salón de casa de los abuelos con el sofá nuevo y dos butacas')
+  await expect(indicador(page)).toHaveText('No se pudo guardar')
+  await expect(indicador(page)).toBeInViewport({ ratio: 1 })
+  await expect(nombre).toBeInViewport({ ratio: 1 })
+  expect((await nombre.boundingBox())!.width).toBeGreaterThan(80)
+  expect(await page.locator('.barra').evaluate((b) => b.clientHeight)).toBeLessThanOrEqual(60)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  // Los demás tests lo buscan por su nombre.
+  await page.unroute('**/disenos/*')
+  await guardar('Mi primer diseño')
+  await expect(indicador(page)).toHaveText('Guardado')
+})
+
 // La API corre en Development, que nunca entrega al buzón real: la sugerencia va a su log.
 test('sugerencias: con sesión no pide correo; sin ella, desde el inicio, sí', async ({ page, browser }) => {
   await entrar(page, contrasena)

@@ -5,8 +5,8 @@ import { marcarGuiaVista } from './marcaDeGuia'
 
 const t = textos.guia
 
-/** A qué se señala en cada paso: el plano, el botón «2 Amueblar» y el zoom con Encuadrar. */
-const OBJETIVOS = ['.lienzo__svg', '.pasos .pasos__paso:last-child', '.lienzo__controles'] as const
+/** A qué se señala en cada paso: el plano, «Amueblar» (en la barra o, en móvil, en las pestañas de abajo) y el zoom con Encuadrar. */
+const OBJETIVOS = ['.lienzo__svg', '.pasos .pasos__paso:last-child, .editor__pestanas button:nth-child(2)', '.lienzo__controles'] as const
 /** Aire entre el anillo y lo que señala. */
 const MARGEN_PX = 6
 
@@ -41,7 +41,9 @@ export default function GuiaInicial({ alCerrar }: { alCerrar(): void }) {
       const el = anillo.current
       const carta = tarjeta.current
       if (!el || !carta) return
-      const objetivo = document.querySelector(OBJETIVOS[paso] ?? OBJETIVOS[0])
+      const candidatos = [...document.querySelectorAll(OBJETIVOS[paso] ?? OBJETIVOS[0])]
+      // El que oculta el CSS no tiene tamaño.
+      const objetivo = candidatos.find((c) => c.getBoundingClientRect().width > 0) ?? candidatos[0]
       if (!objetivo) {
         el.style.display = 'none'
         return
