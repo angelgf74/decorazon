@@ -179,3 +179,17 @@ test('pulsar varias veces seguidas en la barra, sin mover el ratón, repite la a
   for (let i = 0; i < 2; i++) await page.mouse.click(...duplicar)
   await expect(page.locator('[data-elemento]')).toHaveCount(3)
 })
+
+test('en móvil el foco entra en la lista de avisos al abrirla y vuelve al chip al cerrarla', async ({ page }) => {
+  await dormitorioConCama(page)
+  for (let i = 0; i < 2; i++) await page.locator('.panel-catalogo').getByRole('button', { name: /^Cama/ }).first().click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const chip = page.getByRole('button', { name: /^\d+ avisos?$/ })
+  const cerrar = page.getByRole('button', { name: 'Cerrar avisos' })
+  for (const accion of [() => cerrar.click(), () => page.keyboard.press('Escape')]) {
+    await chip.click()
+    await expect(cerrar).toBeFocused()
+    await accion()
+    await expect(chip).toBeFocused()
+  }
+})

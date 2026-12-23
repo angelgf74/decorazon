@@ -840,10 +840,13 @@ describe('Lienzo: girar con dos dedos (M-27)', () => {
     // Un giro pequeño no salta.
     fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'touch', clientX: 295, clientY: 190 })
     expect(rotacion()).toBe(0)
+    // Girando, la barra de acciones se quita, como con el círculo de giro.
+    expect(screen.queryByRole('group', { name: 'Acciones del mueble' })).toBeNull()
     // Un cuarto de vuelta, sí.
     fireEvent.pointerMove(svg, { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 265 })
     expect(rotacion()).toBe(90)
     fireEvent.pointerUp(svg, { pointerId: 2, pointerType: 'touch' })
+    expect(screen.getByRole('group', { name: 'Acciones del mueble' })).toBeInTheDocument()
     fireEvent.pointerUp(huella, { pointerId: 1, pointerType: 'touch' })
     expect(almacen.getState().documento!.elementos.find((e) => e.id === 'a')!.posicion).toEqual({ x: 200, y: 165 })
     expect(almacen.getState().pasado.length).toBe(pasos + 1)
@@ -942,6 +945,16 @@ describe('Lienzo: barra y números, revisión', () => {
     act(() => almacen.getState().abrirAvisos(true))
     const { container } = render(<Lienzo />)
     expect(container.querySelectorAll('[data-pin]')).toHaveLength(50)
+  })
+
+  it('la rueda sobre la barra también hace zoom', () => {
+    colocar('cama', 'c', { x: 200, y: 165 })
+    const { container } = render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
+    const vista = () => container.querySelector('svg.lienzo__svg > g')!.getAttribute('transform')
+    const antes = vista()
+    fireEvent.wheel(screen.getByRole('button', { name: 'Duplicar' }), { deltaY: -100 })
+    expect(vista()).not.toBe(antes)
   })
 
   it('un tipo del catálogo soltado sobre la barra también se añade', () => {

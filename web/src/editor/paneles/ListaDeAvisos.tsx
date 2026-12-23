@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { Conflicto, DocumentoDiseno } from '../../nucleo'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
@@ -33,8 +34,11 @@ function ir(c: Conflicto): void {
 export default function ListaDeAvisos({ alCerrar }: { alCerrar?(): void }) {
   const ordenados = ordenarConflictos(useConflictos())
   const cerrar = () => {
-    almacen.getState().abrirAvisos(false)
-    alCerrar?.()
+    // Ya pintado: en móvil el chip está oculto mientras la hoja está abierta, y algo oculto no recibe el foco.
+    flushSync(() => {
+      almacen.getState().abrirAvisos(false)
+      alCerrar?.()
+    })
     document.querySelector<HTMLElement>('.avisos__chip--mal')?.focus()
   }
   const alTeclear = (e: KeyboardEvent) => {

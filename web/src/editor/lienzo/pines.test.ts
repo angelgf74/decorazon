@@ -25,6 +25,12 @@ describe('puntoDeConflicto', () => {
     const con = { ...d, estructura: [{ id: 'c', tipo: 'columna' as const, centro: { x: 190, y: 165 }, ancho: 20, fondo: 20, rotacion: 0 }] }
     expect(puntoDeConflicto(con, conflicto(['a', 'c']))!.x).toBe(160)
   })
+  it('contra un radiador, entre el mueble y el radiador', () => {
+    const d = doc(mueble('a', { x: 100, y: 100 }))
+    const con = { ...d, estructura: [{ id: 'r', tipo: 'radiador' as const, pared: 0, posicion: 100, ancho: 80, alto: 60, fondo: 10, alturaSuelo: 20 }] }
+    // El radiador sobresale 10 cm de la pared de arriba y el mueble empieza en 75.
+    expect(puntoDeConflicto(con, conflicto(['a', 'r']))!.y).toBe(42.5)
+  })
   it('con un solo id, el centro del mueble; sin sus piezas, null', () => {
     expect(puntoDeConflicto(doc(mueble('a', { x: 90, y: 165 })), conflicto(['a']))).toEqual({ x: 90, y: 165 })
     expect(puntoDeConflicto(doc(), conflicto(['a', 'b']))).toBeNull()

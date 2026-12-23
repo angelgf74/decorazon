@@ -30,3 +30,14 @@ describe('colocarBarra: sin sitio debajo y con el tirador encima (un mueble cont
     expect(colocarBarra(caja(50, 440, 250, 540), B, L, { x: 150, y: 400 })).toEqual({ x: 162, y: 384 })
   })
 })
+
+describe('colocarBarra: un mueble muy grande en un plano estrecho', () => {
+  const movil = { ancho: 390, alto: 500 }
+  const grande = caja(-100, -100, 500, 600)
+  it('sin sitio a los lados del tirador, va justo debajo de él', () => {
+    expect(colocarBarra(grande, B, movil, { x: 195, y: 90 })).toEqual({ x: 100, y: 102 })
+  })
+  it('o justo encima, si el tirador sale por arriba: así no tapa el mueble', () => {
+    expect(colocarBarra(caja(-100, 380, 500, 900), B, movil, { x: 195, y: 340 })).toEqual({ x: 100, y: 284 })
+  })
+})
