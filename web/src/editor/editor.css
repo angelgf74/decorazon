@@ -466,6 +466,15 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__cuerpo--sin-panel { grid-template-columns: 16rem 1fr; }
 }
 
+/* Con dos columnas al plano le quedaban 256 px: la ficha va debajo, y el plano conserva el ancho y el zoom (Lienzo, `conFicha`). */
+@media (max-width: 1023px) {
+  .editor__cuerpo { grid-template: 1fr auto / 16rem 1fr; }
+  .editor__izquierda { grid-row: 1 / 3; }
+  .editor__derecha { max-height: 40vh; border: solid var(--borde-suave); border-width: 1px 0 0; }
+  /* Con una hoja abierta el plano queda bajo: las pistas taparían el mueble y su barra. */
+  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas) { display: none; }
+}
+
 /* --- Móvil: los paneles pasan a hojas que se abren desde las pestañas de abajo --- */
 
 @media (max-width: 767px) {
@@ -484,8 +493,7 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__lienzo { flex: 1 1 auto; min-height: 8rem; }
   /* 2D/3D va en las pestañas y las acciones del mueble, en su ficha, que no lleva los atajos de teclado. */
   .editor__vista, .lienzo__barra, .atajos { display: none; }
-  /* Con una hoja abierta el plano queda pequeño: las pistas lo taparían. El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
-  .editor__cuerpo:has(.hoja--abierta) :is(.lienzo__pistas, .lienzo__mostrar-pistas),
+  /* El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
   .editor__cuerpo:has(.editor__izquierda.hoja--abierta, .lista-avisos) .editor__avisos { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }
   .editor__pestanas {
