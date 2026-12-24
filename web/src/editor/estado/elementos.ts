@@ -21,8 +21,8 @@ function alAnadir(id: string, tipo: string): void {
   evento('mueble-anadido', { tipo })
 }
 
-/** Lo que puede tardar en buscarse un sitio: más se notaría entre el clic y el mueble. */
-const BUSQUEDA_MS = 120
+/** Lo que puede tardar en buscarse un sitio. Lo normal son unos milisegundos; con la CPU frenada como en un móvil, de 30 a 240. */
+const BUSQUEDA_MS = 300
 
 /** `e`, que no está en `doc`, en el sitio libre más cercano al suyo; si no da tiempo a encontrarlo, en el mejor visto. */
 function enSitioLibre(doc: DocumentoDiseno, e: Elemento, libre: boolean): Elemento {

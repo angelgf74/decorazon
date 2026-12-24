@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ponerEncima } from './ponerEncima'
 
 /** Los avisos cuelgan de un chip sobre el plano: se abre si hace falta antes de buscar uno. */
 async function abrirAvisos(page: Page) {
@@ -34,7 +35,7 @@ test('diseño anónimo: crear, amueblar, mover, deshacer, recargar y cambiar la 
 
   await page.getByRole('button', { name: '2 Amueblar' }).click()
   await page.getByRole('button', { name: /^Armario(?! de espejo| esquinero)/ }).click()
-  await page.getByRole('button', { name: /^Cama/ }).click()
+  await ponerEncima(page, /^Cama/)
   await expect(page.locator('[data-elemento]')).toHaveCount(2)
   await abrirAvisos(page)
   await expect(aviso(page, 'se solapan').first()).toBeVisible()
