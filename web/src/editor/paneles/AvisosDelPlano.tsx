@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
 import { almacen, useEditor } from '../estado/almacen'
-import { useConflictos } from '../estado/conflictos'
+import { useGruposDeAvisos } from '../estado/conflictos'
 
 const t = textos.avisos
 
@@ -32,7 +32,7 @@ function useAnuncio(n: number): string {
  * pulsarlo, abre o cierra la lista de la columna derecha (`ListaDeAvisos`).
  */
 export default function AvisosDelPlano() {
-  const n = useConflictos().length
+  const n = useGruposDeAvisos().length
   const hayDocumento = useEditor((e) => e.documento !== null)
   const abiertos = useEditor((e) => e.avisosAbiertos)
   const anuncio = useAnuncio(n)

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { catalogoBase, elementoNuevo } from '../nucleo'
 import { textos } from '../textos'
 import { almacen, reiniciarAlmacen } from './estado/almacen'
-import { conflictosDe } from './estado/conflictos'
+import { agruparConflictos, conflictosDe } from './estado/conflictos'
 import * as descargas from './comunes/descargar'
 import Editor from './Editor'
 
@@ -171,7 +171,7 @@ describe('Editor: pestañas de abajo (móvil)', () => {
     const def = catalogoBase.get('armario')
     if (!def) throw new Error('armario')
     almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(def, { x: 1000, y: 100 }, 'a')] }))
-    const n = conflictosDe(almacen.getState().documento!).length
+    const n = agruparConflictos(conflictosDe(almacen.getState().documento!)).length
     expect(n).toBeGreaterThan(0)
     render(<Editor />, { wrapper: MemoryRouter })
     const lienzo = document.querySelector<HTMLElement>('.editor__lienzo')!

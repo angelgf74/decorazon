@@ -4,7 +4,7 @@ import type { Conflicto, DocumentoDiseno } from '../../nucleo'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
 import { almacen, type Paso, type Seleccion } from '../estado/almacen'
-import { ordenarConflictos, useConflictos } from '../estado/conflictos'
+import { useGruposDeAvisos } from '../estado/conflictos'
 
 const t = textos.avisos
 
@@ -26,13 +26,17 @@ function ir(c: Conflicto): void {
   seleccionar(d.seleccion)
 }
 
+/** La gravedad se ve por el color y la forma del número; para quien no los ve, va escrita. */
+const Mensaje = ({ c }: { c: Conflicto }) => <><span className="solo-lectores">{t.gravedad[c.gravedad]}:</span> {c.mensaje}</>
+
 /**
- * Los avisos, en lo alto de la columna derecha (en móvil, en su hoja): se leen mientras se arregla el plano. Cada uno lleva el
+ * Los avisos, en lo alto de la columna derecha (en móvil, en su hoja): se leen mientras se arregla el plano. Los de la misma pareja
+ * van juntos, con el más grave delante. Cada entrada lleva el
  * mismo número que en el plano (`CapaPines`) y lleva a su pieza. Sin avisos sigue abierta: si se cerrara sola a mitad de un
  * arrastre, la columna desaparecería y el plano cambiaría de tamaño bajo el puntero.
  */
 export default function ListaDeAvisos() {
-  const ordenados = ordenarConflictos(useConflictos())
+  const grupos = useGruposDeAvisos()
   const cerrar = () => {
     // Ya pintado: en móvil el chip está oculto mientras la lista está abierta, y algo oculto no recibe el foco.
     flushSync(() => almacen.getState().abrirAvisos(false))
@@ -50,13 +54,13 @@ export default function ListaDeAvisos() {
         <h2>{t.titulo}</h2>
         <button type="button" className="boton-icono" aria-label={t.cerrar} title={t.cerrar} onClick={cerrar}><Icono nombre="cerrar" /></button>
       </div>
-      {ordenados.length === 0 ? <p className="avisos__chip--bien">{t.todoBien}</p> : (
+      {grupos.length === 0 ? <p className="avisos__chip--bien">{t.todoBien}</p> : (
         <ol>
-          {ordenados.map((c, i) => (
+          {grupos.map(({ principal: c, otros }, i) => (
             <li key={`${c.tipo}-${c.ids.join('|')}-${i}`}>
               <button type="button" className="lista-avisos__aviso" onClick={() => ir(c)}>
                 <span className={`lista-avisos__numero${c.gravedad === 'aviso' ? ' lista-avisos__numero--aviso' : ''}`} aria-hidden="true">{i + 1}</span>
-                <span>{c.mensaje}</span>
+                <span><Mensaje c={c} />{otros.map((o, j) => <small key={j}> <Mensaje c={o} /></small>)}</span>
               </button>
             </li>
           ))}

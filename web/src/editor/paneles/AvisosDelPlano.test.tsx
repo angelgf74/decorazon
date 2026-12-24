@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { anadirElemento, catalogoBase, type DocumentoDiseno } from '../../nucleo'
 import { textos } from '../../textos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
-import { conflictosDe } from '../estado/conflictos'
+import { agruparConflictos, conflictosDe } from '../estado/conflictos'
 import AvisosDelPlano from './AvisosDelPlano'
 
 function poner(doc: DocumentoDiseno, tipo: string, x: number, y: number): DocumentoDiseno {
@@ -38,7 +38,7 @@ describe('AvisosDelPlano', () => {
   it('con conflictos el chip dice cuántos y abre y cierra la lista', async () => {
     const doc = dosCamas()
     render(<AvisosDelPlano />)
-    expect(chip()).toHaveTextContent(textos.barra.avisos(conflictosDe(doc).length))
+    expect(chip()).toHaveTextContent(textos.barra.avisos(agruparConflictos(conflictosDe(doc)).length))
     expect(chip()).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(chip())
     expect(chip()).toHaveAttribute('aria-expanded', 'true')
@@ -90,7 +90,7 @@ describe('AvisosDelPlano: anuncio al lector de pantalla', () => {
   it('anuncia cuántos avisos hay pasados 600 ms, y no antes; al volver a cero, que todo cabe', () => {
     render(<AvisosDelPlano />)
     act(() => { dosCamas() })
-    const n = conflictosDe(almacen.getState().documento!).length
+    const n = agruparConflictos(conflictosDe(almacen.getState().documento!)).length
     act(() => { vi.advanceTimersByTime(500) })
     expect(anuncio()).toHaveTextContent('')
     act(() => { vi.advanceTimersByTime(100) })

@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { anadirElemento, catalogoBase, type Abertura, type DocumentoDiseno } from '../../nucleo'
 import { textos } from '../../textos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
-import { conflictosDe } from '../estado/conflictos'
+import { agruparConflictos, conflictosDe } from '../estado/conflictos'
 import AvisosDelPlano from './AvisosDelPlano'
 import ListaDeAvisos from './ListaDeAvisos'
 
 const puerta: Abertura = { id: 'p', tipo: 'puerta', pared: 0, posicion: 20, ancho: 80, alto: 210, hoja: 'abatible', bisagra: 'izquierda', abreHacia: 'dentro' }
 const poner = (doc: DocumentoDiseno, tipo: string, x: number, y: number) => anadirElemento(doc, catalogoBase, tipo, { x, y }).documento
 
-/** Dos camas en el mismo sitio: un solape (error) y un paso estrecho (aviso). */
+/** Dos camas en el mismo sitio, solapadas (error), y a un paso estrecho de una pared (aviso). */
 function dosCamas(): DocumentoDiseno {
   const doc = poner(poner(almacen.getState().documento!, 'cama', 100, 200), 'cama', 100, 200)
   almacen.getState().cambiar(() => doc)
@@ -28,14 +28,27 @@ beforeEach(() => {
 })
 
 describe('ListaDeAvisos', () => {
-  it('es una lista ordenada, con el solape antes que el paso estrecho, y el nombre de cada botón es el mensaje sin el número', () => {
+  it('es una lista ordenada, con el solape antes que el paso estrecho, y el nombre de cada botón es la gravedad y el mensaje, sin el número', () => {
     const doc = dosCamas()
     render(<ListaDeAvisos />)
     expect(within(lista()).getByRole('list').tagName).toBe('OL')
-    expect(avisos()).toHaveLength(conflictosDe(doc).length)
-    expect(avisos()[0]!).toHaveAccessibleName(conflictosDe(doc).find((c) => c.gravedad === 'error')!.mensaje)
+    expect(avisos()).toHaveLength(agruparConflictos(conflictosDe(doc)).length)
+    expect(avisos()[0]!).toHaveAccessibleName(`Error: ${conflictosDe(doc).find((c) => c.gravedad === 'error')!.mensaje}`)
+    expect(avisos().at(-1)!).toHaveAccessibleName(/^Aviso: Paso estrecho/)
     expect(avisos()[0]!).toHaveTextContent(/^1/)
     expect(avisos().at(-1)!.textContent).toContain('Paso estrecho')
+  })
+
+  it('un armario encima de una cómoda es una sola entrada con todos sus mensajes, y el chip cuenta lo mismo', () => {
+    const doc = poner(poner(almacen.getState().documento!, 'armario', 200, 165), 'comoda', 200, 165)
+    almacen.getState().cambiar(() => doc)
+    render(<><AvisosDelPlano /><ListaDeAvisos /></>)
+    const deLaPareja = conflictosDe(doc).filter((c) => c.ids.length === 2 && doc.elementos.every((e) => c.ids.includes(e.id)))
+    expect(deLaPareja.length).toBeGreaterThan(1)
+    const entrada = avisos().filter((b) => b.textContent!.includes('se solapan'))
+    expect(entrada).toHaveLength(1)
+    for (const c of deLaPareja) expect(entrada[0]!).toHaveTextContent(c.mensaje)
+    expect(screen.getByRole('button', { name: /^\d+ avisos?$/ })).toHaveTextContent(textos.barra.avisos(avisos().length))
   })
 
   it('elegir el aviso de una puerta va al paso 1 y la selecciona; la lista sigue abierta', async () => {
@@ -44,7 +57,7 @@ describe('ListaDeAvisos', () => {
     almacen.getState().cambiar(() => doc)
     almacen.getState().irAPaso(2)
     render(<ListaDeAvisos />)
-    await userEvent.click(within(lista()).getByRole('button', { name: c.mensaje }))
+    await userEvent.click(within(lista()).getByRole('button', { name: new RegExp(c.mensaje) }))
     expect(almacen.getState().paso).toBe(1)
     expect(almacen.getState().seleccion).toEqual({ tipo: 'abertura', id: 'p' })
     expect(almacen.getState().avisosAbiertos).toBe(true)
@@ -55,7 +68,7 @@ describe('ListaDeAvisos', () => {
     almacen.getState().cambiar((d) => ({ ...d, aberturas: [puerta], estructura: [columna] }))
     almacen.getState().irAPaso(2)
     render(<ListaDeAvisos />)
-    await userEvent.click(within(lista()).getByRole('button', { name: 'La columna tapa la puerta' }))
+    await userEvent.click(within(lista()).getByRole('button', { name: 'Error: La columna tapa la puerta' }))
     expect(almacen.getState().paso).toBe(1)
     expect(almacen.getState().seleccion).toEqual({ tipo: 'estructura', id: 'c' })
   })

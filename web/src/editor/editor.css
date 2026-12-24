@@ -533,7 +533,8 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   color: var(--sobre-peligro);
   font-weight: 700;
 }
-.lista-avisos__numero--aviso { background: var(--aviso); color: #2b2622; }
+.lista-avisos__aviso small { display: block; color: var(--gris); font-size: 0.75rem; }
+.lista-avisos__numero--aviso { border-radius: 0.25rem; background: var(--aviso); color: #2b2622; }
 
 /* --- Tableta --- */
 

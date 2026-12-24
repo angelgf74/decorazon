@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
-import { useConflictos } from '../estado/conflictos'
+import { useConflictos, useGruposDeAvisos } from '../estado/conflictos'
 import { almacen, useEditor, type Seleccion } from '../estado/almacen'
 import { alternarSeleccion, anadirTipo } from '../estado/elementos'
 import { cortarArrastre, EVENTO_SOLTAR_TIPO, MIME_TIPO, pulsarAbertura, pulsarElemento, pulsarEstructura, UMBRAL_ARRASTRE_PX, type APlano, type DetalleSoltarTipo } from './arrastres'
@@ -83,6 +83,7 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
   const conflictos = useConflictos()
+  const grupos = useGruposDeAvisos()
   const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
   const svg = useRef<SVGSVGElement>(null)
   const plano = useRef<SVGGElement>(null)
@@ -427,7 +428,7 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
             {/* Las vigas van por el techo: encima de los muebles. */}
             <CapaEstructura documento={documento} seleccion={seleccion} vigas alPulsar={paso === 1 && !midiendo ? pulsar.estructura : undefined} />
             <CapaConflictos conflictos={conflictos} />
-            {avisosAbiertos && <CapaPines documento={documento} conflictos={conflictos} escala={vista.escala} />}
+            {avisosAbiertos && <CapaPines documento={documento} grupos={grupos} escala={vista.escala} />}
             {paso === 1 && (
               <>
                 <CapaCotas documento={documento} seleccion={seleccion} escala={vista.escala} soloVer={midiendo} />
