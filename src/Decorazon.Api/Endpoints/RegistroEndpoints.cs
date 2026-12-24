@@ -41,10 +41,13 @@ public static class RegistroEndpoints
             .Produces<RespuestaDeMensaje>(StatusCodes.Status429TooManyRequests)
             .Produces<RespuestaDeMensaje>(StatusCodes.Status503ServiceUnavailable);
 
+        // Da una sesión, así que comparte cubo con entrar.
         grupo.MapPost("/confirmar", ConfirmarAsync)
+            .RequireRateLimiting(LimitesDePeticiones.InicioDeSesion)
             .WithName("confirmarRegistro")
-            .Produces<RespuestaDeMensaje>()
-            .Produces<RespuestaDeMensaje>(StatusCodes.Status400BadRequest);
+            .Produces<RespuestaDeRegistroConfirmado>()
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status400BadRequest)
+            .Produces<RespuestaDeMensaje>(StatusCodes.Status429TooManyRequests);
     }
 
     private static async Task<IResult> SolicitarAsync(
@@ -89,17 +92,24 @@ public static class RegistroEndpoints
 
     private static async Task<IResult> ConfirmarAsync(
         [FromBody] PeticionDeConfirmarRegistro peticion,
+        HttpResponse respuesta,
         CompletarRegistro casoDeUso,
         CancellationToken cancelacion)
     {
-        var resultado = await casoDeUso.EjecutarAsync(
+        // Lleva una sesión: que no quede en ningún almacén intermedio.
+        respuesta.Headers.CacheControl = "no-store";
+
+        var alta = await casoDeUso.EjecutarAsync(
             peticion.Token, peticion.Nombre, peticion.Contrasena, cancelacion);
 
-        return resultado switch
+        if (alta is { Resultado: ResultadoDeCompletarRegistro.Completado, Acceso: { } acceso, Correo: { } correo })
         {
-            ResultadoDeCompletarRegistro.Completado =>
-                Results.Ok(new RespuestaDeMensaje("Cuenta creada. Ya puedes iniciar sesión.")),
+            return Results.Ok(new RespuestaDeRegistroConfirmado(
+                "Cuenta creada.", acceso.Token, acceso.Caducidad, correo, alta.DisenoId));
+        }
 
+        return alta.Resultado switch
+        {
             ResultadoDeCompletarRegistro.NombreNoValido =>
                 Results.BadRequest(new RespuestaDeMensaje(
                     $"Indica tu nombre, de {PeticionDeConfirmarRegistro.LongitudMaximaDeNombre} caracteres como mucho.")),

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Decorazon.Contratos.Cuentas;
 using Decorazon.Contratos.Disenos;
 using Decorazon.Infraestructura.Persistencia;
 using Microsoft.AspNetCore.Hosting;
@@ -137,6 +138,29 @@ public class CarrerasTests(ApiConCarrerasFixture api) : IClassFixture<ApiConCarr
         Assert.Equal("\"1\"", respuesta.Headers.ETag?.Tag);
         Assert.Equal(id, (await respuesta.Content.ReadFromJsonAsync<RespuestaDeDiseno>())!.Id);
         Assert.Equal(id, Assert.Single((await cliente.GetFromJsonAsync<List<RespuestaDeResumenDeDiseno>>("/disenos"))!).Id);
+    }
+
+    /// <summary>El mismo enlace del alta usado a la vez en dos pestañas: una cuenta y una sola sesión.</summary>
+    [Fact]
+    public async Task DosConfirmacionesSimultaneasDelMismoEnlace_SoloUnaDaSesion()
+    {
+        var correo = $"carrera-{Guid.NewGuid():N}@ejemplo.com";
+        var cliente = api.CreateClient();
+        await cliente.PostAsJsonAsync("/cuentas/registro", new PeticionDeRegistro { Correo = correo });
+        var peticion = new PeticionDeConfirmarRegistro
+        {
+            Token = api.Correo.TokenEnviadoA(correo),
+            Nombre = "Carrera",
+            Contrasena = CuentasDePrueba.Contrasena
+        };
+        HttpResponseMessage? laOtra = null;
+        api.Carrera.Armar(async () => laOtra = await cliente.PostAsJsonAsync("/cuentas/registro/confirmar", peticion));
+
+        var respuesta = await cliente.PostAsJsonAsync("/cuentas/registro/confirmar", peticion);
+
+        Assert.Equal(HttpStatusCode.OK, laOtra!.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        Assert.DoesNotContain("token", await respuesta.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     private Task BorrarDisenoAsync(Guid id) =>

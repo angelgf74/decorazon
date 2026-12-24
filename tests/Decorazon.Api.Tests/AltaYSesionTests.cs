@@ -18,6 +18,72 @@ public class AltaYSesionTests(ApiConPostgresFixture api) : IClassFixture<ApiConP
 {
     private const string ContrasenaValida = "una-contrasena-larga";
 
+    /// <summary>
+    /// Confirmar deja dentro (M-55): quien abre el enlace ya ha demostrado que lee ese correo
+    /// y acaba de elegir la contraseña.
+    /// </summary>
+    [Fact]
+    public async Task Confirmar_DevuelveUnaSesionQueVale_YNoSeGuardaEnCaches()
+    {
+        var correo = CorreoUnico();
+        var (respuesta, cliente) = await ConfirmarAsync(correo);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.True(respuesta.Headers.CacheControl?.NoStore);
+        var confirmado = (await respuesta.Content.ReadFromJsonAsync<RespuestaDeRegistroConfirmado>())!;
+        Assert.Equal(correo, confirmado.Correo);
+        Assert.Null(confirmado.DisenoId);
+        Assert.False(string.IsNullOrWhiteSpace(confirmado.Mensaje));
+        Assert.True(confirmado.Caducidad > DateTimeOffset.UtcNow);
+
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", confirmado.Token);
+        Assert.Equal(correo, (await cliente.GetFromJsonAsync<RespuestaDeMiCuenta>("/cuentas/yo"))!.Correo);
+    }
+
+    [Fact]
+    public async Task ElMismoEnlace_NoDaOtraSesion()
+    {
+        var correo = CorreoUnico();
+        await ConfirmarAsync(correo);
+
+        var segunda = await api.CreateClient().PostAsJsonAsync("/cuentas/registro/confirmar", new PeticionDeConfirmarRegistro
+        {
+            Token = api.Correo.TokenEnviadoA(correo),
+            Nombre = "Ana Pérez",
+            Contrasena = ContrasenaValida
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, segunda.StatusCode);
+        Assert.DoesNotContain("token", await segunda.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task LaSesionDelAlta_MuereAlCambiarLaContrasena()
+    {
+        var (respuesta, cliente) = await ConfirmarAsync(CorreoUnico());
+        var confirmado = (await respuesta.Content.ReadFromJsonAsync<RespuestaDeRegistroConfirmado>())!;
+        cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", confirmado.Token);
+
+        var cambio = await cliente.PostAsJsonAsync("/cuentas/contrasena",
+            new PeticionDeCambioDeContrasena { Actual = ContrasenaValida, Nueva = "otra-contrasena-larga" });
+
+        Assert.True(cambio.IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync("/cuentas/yo")).StatusCode);
+    }
+
+    private async Task<(HttpResponseMessage Respuesta, HttpClient Cliente)> ConfirmarAsync(string correo)
+    {
+        var cliente = api.CreateClient();
+        await cliente.PostAsJsonAsync("/cuentas/registro", new PeticionDeRegistro { Correo = correo });
+
+        return (await cliente.PostAsJsonAsync("/cuentas/registro/confirmar", new PeticionDeConfirmarRegistro
+        {
+            Token = api.Correo.TokenEnviadoA(correo),
+            Nombre = "Ana Pérez",
+            Contrasena = ContrasenaValida
+        }), cliente);
+    }
+
     [Fact]
     public async Task AltaCompleta_PermiteIniciarSesionYUsarElToken()
     {

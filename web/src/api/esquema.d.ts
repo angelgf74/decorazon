@@ -450,6 +450,15 @@ export interface components {
             correo: string;
             esAdministrador: boolean;
         };
+        RespuestaDeRegistroConfirmado: {
+            mensaje: string;
+            token: string;
+            /** Format: date-time */
+            caducidad: string;
+            correo: string;
+            /** Format: uuid */
+            disenoId: null | string;
+        };
         RespuestaDeResumenDeDiseno: {
             /** Format: uuid */
             id: string;
@@ -926,11 +935,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                    "application/json": components["schemas"]["RespuestaDeRegistroConfirmado"];
                 };
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaDeMensaje"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

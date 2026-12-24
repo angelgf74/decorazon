@@ -160,6 +160,7 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
             new RepositorioDeSolicitudesDeRegistroEf(contexto),
             Tokens,
             Hasheador,
+            new EmisorDePrueba(),
             new RelojDelSistema());
 
     private static RestablecerContrasena Restablecer(DecorazonDbContext contexto) =>
@@ -202,7 +203,7 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
     {
         var cadena = await postgres.NuevaBaseAsync();
         var tokens = await SolicitudesDeAltaAsync(cadena, "doble@example.com", 2);
-        ResultadoDeCompletarRegistro? delOtro = null;
+        AltaCompletada? delOtro = null;
         var carrera = new CarreraAntesDeGuardar(async () =>
         {
             await using var otro = PostgresFixture.Contexto(cadena);
@@ -212,8 +213,8 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
 
         var resultado = await Completar(contexto).EjecutarAsync(tokens[0], "Una", "una contraseña larga");
 
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, delOtro);
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, delOtro?.Resultado);
+        Assert.Equal(new AltaCompletada(ResultadoDeCompletarRegistro.EnlaceNoValido), resultado);
         await using var lectura = PostgresFixture.Contexto(cadena);
         Assert.Equal("Otra", (await lectura.Usuarios.SingleAsync()).Nombre.Valor);
     }
@@ -223,7 +224,7 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
     {
         var cadena = await postgres.NuevaBaseAsync();
         var token = (await SolicitudesDeAltaAsync(cadena, "mismo@example.com", 1))[0];
-        ResultadoDeCompletarRegistro? delOtro = null;
+        AltaCompletada? delOtro = null;
         var carrera = new CarreraAntesDeGuardar(async () =>
         {
             await using var otro = PostgresFixture.Contexto(cadena);
@@ -233,8 +234,8 @@ public sealed class CarrerasConPostgresTests(PostgresFixture postgres)
 
         var resultado = await Completar(contexto).EjecutarAsync(token, "Una", "una contraseña larga");
 
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, delOtro);
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, delOtro?.Resultado);
+        Assert.Equal(new AltaCompletada(ResultadoDeCompletarRegistro.EnlaceNoValido), resultado);
         await using var lectura = PostgresFixture.Contexto(cadena);
         Assert.Single(await lectura.Usuarios.ToListAsync());
     }

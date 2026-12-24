@@ -309,10 +309,11 @@ public sealed class PersistenciaConPostgresTests(PostgresFixture postgres)
                 new RepositorioDeSolicitudesDeRegistroEf(contexto),
                 tokens,
                 new HasheadorPbkdf2(),
+                new EmisorDePrueba(),
                 reloj);
 
-            var resultado = await caso.EjecutarAsync(token, "Nueva", "una contraseña larga");
-            Assert.Equal(ResultadoDeCompletarRegistro.Completado, resultado);
+            var alta = await caso.EjecutarAsync(token, "Nueva", "una contraseña larga");
+            Assert.Equal(ResultadoDeCompletarRegistro.Completado, alta.Resultado);
         }
 
         await using var lectura = PostgresFixture.Contexto(cadena);

@@ -132,6 +132,43 @@ public class LimiteDeCambioDeContrasenaTests(ApiConLimiteEstrechoParaCambioDeCon
     }
 }
 
+/// <summary>Fixture propio, con el inicio de sesión bajado a dos por ventana.</summary>
+public sealed class ApiConLimiteEstrechoParaSesionesFixture : ApiConPostgresFixture
+{
+    protected override int MaximoDeIniciosDeSesionPorVentana => 2;
+}
+
+[Trait("Categoria", "Integracion")]
+public class LimiteDeConfirmarTests(ApiConLimiteEstrechoParaSesionesFixture api)
+    : IClassFixture<ApiConLimiteEstrechoParaSesionesFixture>
+{
+    /// <summary>Confirmar el alta da una sesión: comparte cubo con entrar.</summary>
+    [Fact]
+    public async Task ConfirmarSinParar_Responde429ConMensaje_YCuentaComoEntrar()
+    {
+        var cliente = api.CreateClient();
+        var inventada = new PeticionDeConfirmarRegistro
+        {
+            Token = "inventado",
+            Nombre = "Ana",
+            Contrasena = CuentasDePrueba.Contrasena
+        };
+
+        for (var intento = 0; intento < 2; intento++)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await cliente.PostAsJsonAsync("/cuentas/registro/confirmar", inventada)).StatusCode);
+        }
+
+        var rechazada = await cliente.PostAsJsonAsync("/cuentas/registro/confirmar", inventada);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rechazada.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace((await rechazada.Content.ReadFromJsonAsync<RespuestaDeMensaje>())?.Mensaje));
+
+        var entrar = await cliente.PostAsJsonAsync("/sesiones",
+            new PeticionDeInicioDeSesion { Correo = "nadie@ejemplo.com", Contrasena = CuentasDePrueba.Contrasena });
+        Assert.Equal(HttpStatusCode.TooManyRequests, entrar.StatusCode);
+    }
+}
+
 /// <summary>Fixture propio, con la lectura de diseños compartidos bajada a dos por ventana.</summary>
 public sealed class ApiConLimiteEstrechoParaLecturaCompartidaFixture : ApiConPostgresFixture
 {

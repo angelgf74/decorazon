@@ -7,7 +7,8 @@ namespace Decorazon.Aplicacion.Registro;
 /// <summary>
 /// Paso 2 del alta: el usuario abre el enlace, dice su nombre y elige contraseña.
 /// Es el único camino por el que nace un <see cref="Usuario"/>. Si la solicitud
-/// traía un diseño, la cuenta nace ya con él.
+/// traía un diseño, la cuenta nace ya con él. Quien la crea recibe también su sesión:
+/// ha demostrado que lee ese correo y acaba de elegir la contraseña.
 /// </summary>
 public sealed class CompletarRegistro(
     IRepositorioDeUsuarios usuarios,
@@ -15,9 +16,10 @@ public sealed class CompletarRegistro(
     IRepositorioDeSolicitudesDeRegistro solicitudes,
     IGeneradorDeTokens generadorDeTokens,
     IHasheadorDeContrasenas hasheador,
+    IEmisorDeAcceso emisorDeAcceso,
     IReloj reloj)
 {
-    public async Task<ResultadoDeCompletarRegistro> EjecutarAsync(
+    public async Task<AltaCompletada> EjecutarAsync(
         string token,
         string nombreIndicado,
         string contrasenaIndicada,
@@ -27,17 +29,17 @@ public sealed class CompletarRegistro(
         // tecleo quemaría el enlace y obligaría a pedir otro.
         if (!NombreDeUsuario.TryCrear(nombreIndicado, out var nombre))
         {
-            return ResultadoDeCompletarRegistro.NombreNoValido;
+            return new(ResultadoDeCompletarRegistro.NombreNoValido);
         }
 
         if (!Contrasena.TryCrear(contrasenaIndicada, out var contrasena))
         {
-            return ResultadoDeCompletarRegistro.ContrasenaNoValida;
+            return new(ResultadoDeCompletarRegistro.ContrasenaNoValida);
         }
 
         if (string.IsNullOrWhiteSpace(token))
         {
-            return ResultadoDeCompletarRegistro.EnlaceNoValido;
+            return new(ResultadoDeCompletarRegistro.EnlaceNoValido);
         }
 
         var solicitud = await solicitudes.BuscarPorHashDelTokenAsync(
@@ -47,7 +49,7 @@ public sealed class CompletarRegistro(
         // distinto para cada caso permitiría sondear qué tokens existieron.
         if (solicitud is null || !solicitud.Consumir(reloj.Ahora))
         {
-            return ResultadoDeCompletarRegistro.EnlaceNoValido;
+            return new(ResultadoDeCompletarRegistro.EnlaceNoValido);
         }
 
         // Carrera posible: dos solicitudes vivas para el mismo correo completadas a la vez.
@@ -59,7 +61,7 @@ public sealed class CompletarRegistro(
             // debe poder reintentarse.
             solicitud.DescartarDiseno();
             await solicitudes.GuardarCambiosAsync(cancelacion);
-            return ResultadoDeCompletarRegistro.EnlaceNoValido;
+            return new(ResultadoDeCompletarRegistro.EnlaceNoValido);
         }
 
         var usuario = Usuario.Crear(solicitud.Correo, nombre, hasheador.Hashear(contrasena), reloj.Ahora);
@@ -70,10 +72,11 @@ public sealed class CompletarRegistro(
         // guardado confirma a la vez usuario, diseño, consumo del token y solicitud sin diseño,
         // y no puede quedar ninguno a medias. solicitudes.GuardarCambiosAsync va después y es la
         // red de seguridad si algún adaptador no comparte contexto.
+        Diseno? diseno = null;
         if (solicitud.Diseno is { } pendiente)
         {
-            disenos.Anadir(
-                Diseno.Crear(usuario.Id, pendiente.Nombre, pendiente.Tipo, pendiente.Contenido, reloj.Ahora));
+            diseno = Diseno.Crear(usuario.Id, pendiente.Nombre, pendiente.Tipo, pendiente.Contenido, reloj.Ahora);
+            disenos.Anadir(diseno);
             solicitud.DescartarDiseno();
         }
 
@@ -81,14 +84,25 @@ public sealed class CompletarRegistro(
         // No se ha escrito nada, y para quien llama es un enlace que ya no sirve.
         if (!await usuarios.AnadirAsync(usuario, cancelacion))
         {
-            return ResultadoDeCompletarRegistro.EnlaceNoValido;
+            return new(ResultadoDeCompletarRegistro.EnlaceNoValido);
         }
 
         await solicitudes.GuardarCambiosAsync(cancelacion);
 
-        return ResultadoDeCompletarRegistro.Completado;
+        // Lo último: sin cuenta guardada no hay sesión.
+        return new(ResultadoDeCompletarRegistro.Completado, emisorDeAcceso.Emitir(usuario), usuario.Correo.Valor, diseno?.Id);
     }
 }
+
+/// <summary>Cómo ha acabado el alta. Todo lo que no es el resultado solo viene con <see cref="ResultadoDeCompletarRegistro.Completado"/>.</summary>
+/// <param name="Acceso">La sesión de la cuenta recién creada.</param>
+/// <param name="Correo">El de la cuenta: la web dice con cuál se ha entrado, porque el enlace pudo pedirlo otra persona.</param>
+/// <param name="DisenoId">El diseño que viajó con la solicitud, ya en la cuenta.</param>
+public sealed record AltaCompletada(
+    ResultadoDeCompletarRegistro Resultado,
+    AccesoEmitido? Acceso = null,
+    string? Correo = null,
+    Guid? DisenoId = null);
 
 public enum ResultadoDeCompletarRegistro
 {
