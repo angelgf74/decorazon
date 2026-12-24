@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { anadirElemento, catalogoBase } from '../../nucleo'
+import { anadirElemento, catalogoBase, detectarConflictos } from '../../nucleo'
 import { almacen, reiniciarAlmacen, useEditor } from '../estado/almacen'
 import AccionesDeMueble from './AccionesDeMueble'
 
@@ -53,6 +53,20 @@ describe('AccionesDeMueble', () => {
     poner('armario')
     render(<Montaje />)
     expect(nombres()).toEqual(['Girar 90°', 'Duplicar', 'Bloquear', 'Borrar'])
+  })
+
+  it('duplicar deja la copia seleccionada, libre y sin chocar con el original', async () => {
+    poner('armario')
+    const original = almacen.getState().documento!.elementos[0]!
+    almacen.getState().cambiar((d) => ({ ...d, elementos: [{ ...original, bloqueado: true, nombre: 'De Ana' }] }))
+    render(<Montaje />)
+    await userEvent.click(boton('Duplicar'))
+    const { documento, seleccion } = almacen.getState()
+    const copia = documento!.elementos[1]!
+    expect(seleccion).toEqual({ tipo: 'elemento', id: copia.id })
+    expect(copia).toMatchObject({ nombre: 'De Ana', rotacion: original.rotacion })
+    expect(copia.bloqueado).toBeUndefined()
+    expect(detectarConflictos(documento!, catalogoBase).filter((c) => c.tipo === 'solape' || c.tipo === 'apertura')).toEqual([])
   })
 
   it('en 3D solo se bloquea y se borra', () => {

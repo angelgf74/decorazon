@@ -19,6 +19,7 @@ export {
   alinearVertice, cambiarLongitudPared, esRectangular, longitudPared, moverVertice, partirPared, quitarVertice, redimensionarRectangulo,
 } from './edicion/planta'
 export { imantar, IMAN_CM } from './edicion/iman'
+export { sitioLibre } from './edicion/sitioLibre'
 export { cotasAParedes, cotasEnPared, type Cota } from './edicion/cotas'
 export { tiradorDeGiro } from './edicion/tiradorDeGiro'
 export { anadirElemento, bloquearElemento, cambiarTipo, desplazarElemento, desvincularTienda, duplicarElemento, editarElemento, moverElemento, quitarElemento, renombrarElemento, vincularTienda, voltearElemento } from './edicion/elementos'

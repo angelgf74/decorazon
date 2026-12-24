@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { capitalizar, catalogoBase, catalogoDeEstancia, puntoInterior, type DefinicionTipo, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
-import { anadirTipo } from '../estado/elementos'
+import { anadirTipoDondeQuepa } from '../estado/elementos'
 import { useEditor } from '../estado/almacen'
 import { EVENTO_SOLTAR_TIPO, MIME_TIPO, UMBRAL_ARRASTRE_PX, type DetalleSoltarTipo } from '../lienzo/arrastres'
 import { alternarFavorito, useCatalogoLocal } from './catalogoLocal'
@@ -135,7 +135,7 @@ function Grupo({ titulo, conTitulo, tipos, centro, favoritos, alPulsarAsa, conDe
             <li key={def.id} className="panel-catalogo__tarjeta" data-tipo={def.id}>
               {/* El clic que sigue a soltar el asa no cuenta como pulsar la tarjeta. */}
               <button type="button" draggable className="panel-catalogo__tipo" title={t.ayuda} onDragStart={empezarArrastre(def)}
-                onClick={(ev) => { if (!(ev.target as Element).closest('.panel-catalogo__asa')) anadirTipo(def.id, centro) }}>
+                onClick={(ev) => { if (!(ev.target as Element).closest('.panel-catalogo__asa')) anadirTipoDondeQuepa(def.id, centro) }}>
                 <MiniaturaDeTipo def={def} />
                 <span className="panel-catalogo__nombre">{nombre}</span>{' '}
                 <small>{`${def.medidas.ancho.defecto} × ${def.medidas.fondo.defecto} cm`}</small>
@@ -197,7 +197,7 @@ function useRecientesQuietos(recientes: string[]): { recientes: string[]; ponerA
 }
 
 /**
- * Paso 2: los tipos del catálogo; pulsar uno lo pone en el centro de la estancia y arrastrarlo (con el dedo, por su asa),
+ * Paso 2: los tipos del catálogo; pulsar uno lo pone en el centro de la estancia (o en el sitio libre más cercano) y arrastrarlo (con el dedo, por su asa),
  * donde se suelte en el plano. Una pestaña siempre elegida: los de la estancia, la decoración, el resto, o los favoritos (por
  * nombre) con los usados hace poco (el último, primero). Buscar mira en todos. `alEmpezarArrastre` avisa al empezar a arrastrar con el dedo, para cerrar la hoja.
  */
