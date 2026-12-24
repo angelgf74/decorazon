@@ -109,7 +109,7 @@ Paletas:
 
 Paredes, con los colores de hoy y en su orden: Blanco roto, Crema, Arena, Verde agua, Rosa palo, Blanco. Suelo: Roble, Haya, Nogal, Piedra, Cemento, Marfil.
 
-- [ ] **Step 1:** tests que fallan. En `muestras.test.ts`:
+- [x] **Step 1:** tests que fallan. En `muestras.test.ts`:
 
 ```ts
 it('cada paleta tiene seis colores distintos en minúsculas; el vidrio, ninguno', () => {
@@ -155,10 +155,10 @@ it('cambiar el material de las patas cambia las muestras y no el color', async (
 ```
 
   En `PanelEstancia.test.tsx`, los nombres con el código pasan a los nuevos («Color de las paredes: Arena», con la etiqueta que haya en `textos.estancia`), y pulsar la muestra elegida no añade un paso de deshacer.
-- [ ] **Step 2:** `cd web && npx vitest run src/editor/comunes src/editor/paneles/PanelPropiedades.test.tsx src/editor/paneles/PanelEstancia.test.tsx`. Expected: FAIL (no existe `muestras.ts`).
-- [ ] **Step 3:** implementar. `SelectorColor` y `luminancia` se mueven de `PanelEstancia`, sin copiarlos. La guarda `if (m.color !== valor.toLowerCase())` va en `SelectorColor`: `editarElemento` devuelve un documento nuevo aunque nada cambie. Una zona sin color guardado usa `zona.defecto`, como hoy.
-- [ ] **Step 4:** los mismos ficheros en verde; después `npx vitest run src/editor`, `npx tsc -b` y `npm run lint`. Expected: PASS.
-- [ ] **Step 5:** commit `feat(web): muestras de color por material en los muebles`.
+- [x] **Step 2:** `cd web && npx vitest run src/editor/comunes src/editor/paneles/PanelPropiedades.test.tsx src/editor/paneles/PanelEstancia.test.tsx`. Expected: FAIL (no existe `muestras.ts`).
+- [x] **Step 3:** implementar. `SelectorColor` y `luminancia` se mueven de `PanelEstancia`, sin copiarlos. La guarda `if (m.color !== valor.toLowerCase())` va en `SelectorColor`: `editarElemento` devuelve un documento nuevo aunque nada cambie. Una zona sin color guardado usa `zona.defecto`, como hoy.
+- [x] **Step 4:** los mismos ficheros en verde; después `npx vitest run src/editor`, `npx tsc -b` y `npm run lint`. Expected: PASS.
+- [x] **Step 5:** commit `feat(web): muestras de color por material en los muebles`.
 
 ### Task 2: opciones a la vista y el nombre al final
 
@@ -170,7 +170,7 @@ it('cambiar el material de las patas cambia las muestras y no el color', async (
 - Consumes: `SelectorColor` de la tarea 1; `valoresVariante`, `etiquetaValor`.
 - Produces: `Opciones` con dos props nuevas y opcionales: `todas?: string[]` (los textos de todos los valores, para decidir; por defecto, los de `opciones`) y `lista?: boolean` (siempre desplegable). `const LETRAS_EN_BOTONES = 22`. En el DOM, `div.opciones[role=group][aria-labelledby]` con un `button[aria-pressed]` por opción.
 
-- [ ] **Step 1:** tests que fallan:
+- [x] **Step 1:** tests que fallan:
 
 ```tsx
 it('las opciones cortas son botones y las largas, un desplegable', async () => {
@@ -190,10 +190,10 @@ it('el nombre va detrás de los colores')
 ```
 
   Los que hoy usan `selectOptions` con Puertas, Cisterna vista, Chaise longue y Lado pasan a pulsar el botón y conservan lo que comprueban; «Senos» comprueba que con menos de 1 m solo sale el botón «1». «Base» y los materiales siguen con `selectOptions`.
-- [ ] **Step 2:** `npx vitest run src/editor/paneles/PanelPropiedades.test.tsx`. Expected: FAIL en los nuevos.
-- [ ] **Step 3:** implementar. La guarda de «ya elegida» va en `Opciones`. El orden de `.panel__resto` queda: variantes, colores, nombre, tienda, «Seleccionar varios». Hoja, bisagra y sentido de una puerta salen como botones por la misma regla.
-- [ ] **Step 4:** `npx vitest run src/editor`, `npx tsc -b`, `npm run lint`. Expected: PASS.
-- [ ] **Step 5:** commit `feat(web): opciones de los muebles a la vista`.
+- [x] **Step 2:** `npx vitest run src/editor/paneles/PanelPropiedades.test.tsx`. Expected: FAIL en los nuevos.
+- [x] **Step 3:** implementar. La guarda de «ya elegida» va en `Opciones`. El orden de `.panel__resto` queda: variantes, colores, nombre, tienda, «Seleccionar varios». Hoja, bisagra y sentido de una puerta salen como botones por la misma regla.
+- [x] **Step 4:** `npx vitest run src/editor`, `npx tsc -b`, `npm run lint`. Expected: PASS.
+- [x] **Step 5:** commit `feat(web): opciones de los muebles a la vista`.
 
 ### Task 3: aspecto y recorridos
 
@@ -206,29 +206,45 @@ it('el nombre va detrás de los colores')
 - Consumes: `.opciones`, `.selector-color*` y `data-elegido` de las tareas 1 y 2.
 - Produces: nada para otras tareas.
 
-- [ ] **Step 1:** e2e que fallan, en `propiedades.spec.ts`, con letra Arial fijada:
+- [x] **Step 1:** e2e que fallan, en `propiedades.spec.ts`, con letra Arial fijada:
   - `las opciones caben enteras y las muestras en una fila`: a 320, 390, 768, 1024 y 1280 px, con cama, sofá y escritorio: ningún botón de `.opciones` con `scrollWidth > clientWidth`, y todas las muestras de una zona con la misma `y`.
   - `los colores se ven sin bajar`: a 1280 × 800 y 1024 × 768, con cama, sofá y escritorio, la última fila de muestras acaba dentro de `.editor__derecha` con `scrollTop` 0 (guarda: hoy ya se cumple a 1280).
   - `el rango sale al entrar en el campo`: a 1280 y a 320 px, `.campo-numero__ayuda` de «Giro» y de «Ancho» oculta; con el foco, visible y entera dentro del panel.
   - `la unidad va al final del campo`: a 768 px, el borde derecho de «cm» a menos de 16 px del borde derecho del campo.
   - `una flecha tras elegir una opción mueve el mueble`: pulsar «2» en Plazas, pulsar `ArrowRight`: el sofá cambia de `x` y «2» sigue pulsada.
   - Con el dedo: muestras de 36 px y opciones de 44 px de alto como mínimo.
-- [ ] **Step 2:** `npm run build && npx playwright test propiedades`. Expected: FAIL en los nuevos, salvo la guarda.
-- [ ] **Step 3:** CSS.
+- [x] **Step 2:** `npm run build && npx playwright test propiedades`. Expected: FAIL en los nuevos, salvo la guarda.
+- [x] **Step 3:** CSS.
   - `.opciones`: `display: flex; padding: 3px`, fondo `--crema-oscura`, radio `--radio`. Sus botones: `flex: 1 1 auto; min-width: 0; min-height: 2.125rem; padding: 0 7px`, sin borde ni fondo, `--texto-s` y 600, `text-overflow: ellipsis`. La elegida: fondo `--superficie` y `box-shadow: inset 0 0 0 1px var(--gris)`; solo con el fondo no llegaría a 3:1.
   - `.selector-color`: la etiqueta y `children` en una fila (`justify-content: space-between`; el `select` a `width: auto`). Muestras y «otro color» de 28 px, con 4 px de separación; con `pointer: coarse`, 36 px y 6 px. `[data-elegido]` lleva el mismo anillo que la muestra elegida.
   - `.panel-propiedades .campo-numero__ayuda`: oculta; con `:focus-within`, `position: absolute` bajo el campo, fondo `--tinta` y texto `--sobre-tinta`. En `EnPared` y en la estancia (paso 1) el panel izquierdo no cambia.
   - `.panel__rejilla .campo-numero__unidad { left: 100%; }`.
-- [ ] **Step 4:** `npx playwright test propiedades` en verde; después, a la vez, `npm run e2e` por un lado y `npx vitest run pruebas-build src/estilos src/editor` por otro **cuando el primero haya compilado**. `rendimiento.test.ts` mide tiempo: si falla con carga, se repite solo. Apuntar el CSS de arranque.
-- [ ] **Step 5:** commit `feat(web): panel de propiedades más corto, con colores y opciones a la vista`.
+- [x] **Step 4:** `npx playwright test propiedades` en verde; después, a la vez, `npm run e2e` por un lado y `npx vitest run pruebas-build src/estilos src/editor` por otro **cuando el primero haya compilado**. `rendimiento.test.ts` mide tiempo: si falla con carga, se repite solo. Apuntar el CSS de arranque.
+- [x] **Step 5:** commit `feat(web): panel de propiedades más corto, con colores y opciones a la vista`.
 
 ### Task 4: comprobarlo a la vista y documentar
 
 **Files:**
 - Modify: `CLAUDE.md` (variantes, material por zona y la ficha del móvil), `web/public/capturas/*.webp` que enseñen el panel
 
-- [ ] **Step 1:** capturas a 1440, 1280, 1024, 768, 390 y 320 px, en claro y en oscuro: cama, sofá, escritorio, televisión (vidrio), una planta, una puerta y un mueble de tienda. Mirarlas.
-- [ ] **Step 2:** repetir la primera tabla del diagnóstico con el resultado real.
-- [ ] **Step 3:** rehacer las capturas de «Cómo funciona» en las que cambie el panel y mirarlas en la página.
-- [ ] **Step 4:** actualizar `CLAUDE.md`: la regla de las 22 letras, las paletas en `comunes/muestras.ts` y que el rango solo sale con el foco.
-- [ ] **Step 5:** `npm run e2e:cuentas`. Expected: PASS. Commit `docs: propiedades y colores (plan 39)`.
+- [x] **Step 1:** capturas a 1440, 1280, 1024, 768, 390 y 320 px, en claro y en oscuro: cama, sofá, escritorio, televisión (vidrio), una planta, una puerta y un mueble de tienda. Mirarlas.
+- [x] **Step 2:** repetir la primera tabla del diagnóstico con el resultado real.
+- [x] **Step 3:** rehacer las capturas de «Cómo funciona» en las que cambie el panel y mirarlas en la página.
+- [x] **Step 4:** actualizar `CLAUDE.md`: la regla de las 22 letras, las paletas en `comunes/muestras.ts` y que el rango solo sale con el foco.
+- [x] **Step 5:** `npm run e2e:cuentas`. Expected: PASS. Commit `docs: propiedades y colores (plan 39)`.
+
+## Resultado (24 dic 2026)
+
+- Hecho en la rama `feature/propiedades-y-colores`. CSS de arranque: de 46.805 a 47.780 bytes (objetivo, 47.500; tope, 48.000). Se juntaron reglas repetidas de los diálogos y de los paneles.
+
+| Ventana | Mueble | Primer color | Fin de los colores | Alto del contenido |
+|---|---|---|---|---|
+| 1280 × 800 | Cama | 406 px | 499 px | 759 px |
+| 1280 × 800 | Escritorio | 406 px | 522 px | 782 px |
+| 768 × 1024 | Cama | 417 px | 526 px | 785 px |
+| 390 × 844 | Cama | 452 px | 561 px | 787 px |
+| 320 × 568 | Cama | 529 px | 638 px | 864 px |
+
+- Cambios sobre el plan: la regla de los botones cuenta también cuántos son (letras + 2 por opción, 28 como mucho), porque «Hacia dentro · Hacia fuera» cabe y quedaba suelto entre dos filas de botones; «Otro color» es un arcoíris si el color puesto es una muestra, porque parecía otra igual (también en paredes y suelo); con el dedo y 1024 px o más, las muestras van en dos filas.
+- De la revisión final: la ayuda del formulario de tienda se había quedado oculta, el rango flotante se tragaba el toque en lo que tapaba, desbordaba la ficha con las coordenadas de una viga y, a 320 px, quedaba bajo el borde de la hoja al tocar «Giro».
+- Pendiente, menor: «Frigorifico» sin tilde (núcleo).
