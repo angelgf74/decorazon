@@ -147,7 +147,7 @@ Orden nuevo: **Enlace · Nombre · Tienda · texto de medidas · Ancho, Fondo, A
 
 ## Resultado (24 dic 2026)
 
-Hecho en la rama `feature/entrar-y-comprar`, sin subir ni publicar. En verde: `dotnet test` (753), Vitest (2340), presupuesto (25), Playwright (109) y `e2e:cuentas` (14). CSS de arranque: 43,43 kB.
+PR #112, publicado el 24 dic 2026 (`20261224-181108-bf2b4e7`, web y API). En verde: `dotnet test` (753), Vitest (2340), presupuesto (25), Playwright (109) y `e2e:cuentas` (14). CSS de arranque: 43,43 kB.
 
 Las dos revisiones no encontraron nada grave. Corregido, con tests:
 
