@@ -49,6 +49,8 @@ for (const ancho of [360, 390]) {
     await page.setViewportSize({ width: ancho, height: 844 })
     await page.getByRole('button', { name: 'Encuadrar' }).click()
     await expect(page.locator('.capa-cotas__pared')).toHaveCount(6)
+    // La letra del sistema cambia de ancho con cada equipo: en Linux dos nombres se pisaban y en Windows no.
+    await page.addStyleTag({ content: '.lienzo__texto { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' })
     const textos = await page.locator('[data-cota] text').evaluateAll((ts) => ts.map((x) => ({ texto: x.textContent, caja: x.getBoundingClientRect().toJSON() as Caja })))
     for (const [i, a] of textos.entries()) for (const b of textos.slice(i + 1)) expect(sePisan(a.caja, b.caja), `${a.texto} y ${b.texto}`).toBe(false)
   })

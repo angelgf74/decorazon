@@ -60,8 +60,11 @@ export default function CapaCotas({ documento, seleccion, escala, soloVer = fals
         const a = sumar(h.cercano, escalar(h.n, -fuera))
         const b = sumar(a, escalar(h.d, l))
         const m = sumar(a, escalar(h.d, l * sitio(i)))
-        // Hacia fuera: debajo de la medida en las paredes de abajo y encima en las demás.
-        const nombre = (h.n.y < -0.5 ? 1 : -1) * SEPARACION_NOMBRE_PX / escala
+        // Hacia fuera: debajo de la medida en las paredes de abajo y encima en las demás. En la pared vertical de un entrante,
+        // del lado contrario a la esquina: al otro quedaría a la altura del nombre de la pared vecina.
+        const s = sitio(i)
+        const debajo = s !== 1 / 2 && Math.abs(h.d.y) > 0.5 ? (s > 1 / 2) === h.d.y > 0 : h.n.y < -0.5
+        const nombre = (debajo ? 1 : -1) * SEPARACION_NOMBRE_PX / escala
         return (
           <g key={i} data-cota={i} className={`capa-cotas__cota${pared === i ? ' lienzo--seleccionado' : ''}`} onPointerDown={soloVer ? undefined : pulsar(i)}>
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
