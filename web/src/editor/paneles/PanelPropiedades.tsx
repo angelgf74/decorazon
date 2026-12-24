@@ -27,16 +27,41 @@ type CambiosEnPared = Partial<Pick<Radiador, 'pared' | 'posicion' | 'ancho' | 'a
 const intentar = (f: (d: DocumentoDiseno) => ResultadoEdicion) => almacen.getState().intentar(f)
 const quitar = (id: string) => almacen.getState().cambiar((d) => quitarDeEstancia(d, id))
 
-function Opciones<T extends string>({ etiqueta, valor, opciones, alCambiar }: {
+/** Hasta aquí caben enteras en una fila en el panel más estrecho (223 px, a 1024 de ancho), también con una letra algo más ancha que la de Windows. */
+const LETRAS_EN_BOTONES = 22
+
+/**
+ * Elegir uno de varios valores: botones si los textos caben y, si no, un desplegable. Son botones con `aria-pressed` y no
+ * radios, que se recorren con las flechas, y aquí mueven muebles.
+ */
+function Opciones<T extends string>({ etiqueta, valor, opciones, todas = Object.values(opciones), lista = false, alCambiar }: {
   etiqueta: string; valor: T; opciones: Record<T, string>; alCambiar(v: T): void
+  /** Los textos de todos los valores posibles, por si ahora se ofrecen menos: el control no cambia de forma al cambiar una medida. */
+  todas?: string[]
+  /** Siempre un desplegable. */
+  lista?: boolean
 }) {
   const id = useId()
+  const claves = Object.keys(opciones) as T[]
+  if (lista || todas.join('').length > LETRAS_EN_BOTONES) {
+    return (
+      <div className="panel__campo">
+        <label htmlFor={id}>{etiqueta}</label>
+        <select id={id} value={valor} onChange={(e) => alCambiar(e.target.value as T)}>
+          {claves.map((k) => <option key={k} value={k}>{opciones[k]}</option>)}
+        </select>
+      </div>
+    )
+  }
   return (
     <div className="panel__campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <select id={id} value={valor} onChange={(e) => alCambiar(e.target.value as T)}>
-        {(Object.keys(opciones) as T[]).map((k) => <option key={k} value={k}>{opciones[k]}</option>)}
-      </select>
+      <span id={id} className="panel__etiqueta">{etiqueta}</span>
+      <div className="opciones" role="group" aria-labelledby={id}>
+        {claves.map((k) => (
+          // La elegida no vuelve a aplicarse: apuntaría un paso de deshacer que no cambia nada.
+          <button key={k} type="button" aria-pressed={k === valor} onClick={() => { if (k !== valor) alCambiar(k) }}>{opciones[k]}</button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -88,7 +113,7 @@ function EnPared({ doc, h, alCambiar }: {
   }
   return (
     <>
-      <Opciones etiqueta={t.pared} valor={String(h.pared)} opciones={paredes} alCambiar={cambiarPared} />
+      <Opciones lista etiqueta={t.pared} valor={String(h.pared)} opciones={paredes} alCambiar={cambiarPared} />
       <div className="panel__rejilla">
       <CampoNumero etiqueta={t.posicion} valor={h.posicion} min={0} max={2000} unidad="cm" alCambiar={(n) => alCambiar({ posicion: n })} />
       <CampoNumero etiqueta={t.ancho} valor={h.ancho} min={10} max={2000} unidad="cm" alCambiar={(n) => alCambiar({ ancho: n })} />
@@ -224,12 +249,10 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
       {/* En móvil, lo de aquí abajo va plegado (editor.css): la ficha deja a la vista las acciones y las medidas. */}
       <button type="button" className="solo-movil panel__mas" aria-expanded={todo} onClick={() => setTodo(!todo)}>{t.masDelMueble}</button>
       <div className={`panel__resto${todo ? ' panel__resto--abierto' : ''}`}>
-      <CampoTexto etiqueta={t.nombre} valor={e.nombre ?? ''} placeholder={nombrePorDefecto} maxLength={LIMITE_NOMBRE_ELEMENTO}
-        alCambiar={(nombre) => almacen.getState().cambiar((d) => renombrarElemento(d, e.id, nombre))} />
       {/* Una variante dependiente que solo admite un valor para este elemento (el lado de una cama con patas) no se enseña. */}
       {def.variantes.filter((v) => !v.ocultarConUnValor || valoresVariante(def, e, v.clave).length > 1).map((v) => (
         <Opciones key={v.clave} etiqueta={v.etiqueta} valor={String(valorVariante(def, e, v.clave))}
-          opciones={Object.fromEntries(valoresVariante(def, e, v.clave).map((x) => [String(x), etiquetaValor(x, v)]))}
+          opciones={Object.fromEntries(valoresVariante(def, e, v.clave).map((x) => [String(x), etiquetaValor(x, v)]))} todas={v.valores.map((x) => etiquetaValor(x, v))}
           alCambiar={(s) => editar({ variantes: { [v.clave]: v.valores.find((x) => String(x) === s) ?? v.defecto } })} />
       ))}
       {def.zonasColor.map((z) => {
@@ -246,6 +269,8 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
           </SelectorColor>
         )
       })}
+      <CampoTexto etiqueta={t.nombre} valor={e.nombre ?? ''} placeholder={nombrePorDefecto} maxLength={LIMITE_NOMBRE_ELEMENTO}
+        alCambiar={(nombre) => almacen.getState().cambiar((d) => renombrarElemento(d, e.id, nombre))} />
       <ProductoDeTienda e={e} def={def} />
       {!en3d && (
         /* En el móvil no hay Mayúsculas: este modo hace que cada toque en un mueble lo añada o lo quite (M-02). */

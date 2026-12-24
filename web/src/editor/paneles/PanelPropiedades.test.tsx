@@ -14,6 +14,10 @@ beforeEach(() => {
   almacen.getState().crear('dormitorio', 400, 330, 250)
 })
 
+/** Una opción que sale como botón: `opcion('Plazas', '2')`. */
+const opcion = (grupo: string, nombre: string) => within(screen.getByRole('group', { name: grupo })).getByRole('button', { name: nombre })
+const opciones = (grupo: string) => within(screen.getByRole('group', { name: grupo })).getAllByRole('button').map((b) => b.textContent)
+
 async function escribir(etiqueta: string, valor: string) {
   const campo = screen.getByLabelText(etiqueta)
   await userEvent.clear(campo)
@@ -81,10 +85,10 @@ describe('PanelPropiedades con un elemento', () => {
   it('con puertas correderas el armario no tiene zonas de apertura', async () => {
     colocar('armario')
     render(<PanelPropiedades />)
-    await userEvent.selectOptions(screen.getByLabelText('Puertas'), 'correderas')
+    await userEvent.click(opcion('Puertas', 'Correderas'))
     expect(elemento().variantes.puertas).toBe('correderas')
     expect(catalogoBase.get('armario')!.zonasApertura(elemento())).toEqual([])
-    expect((screen.getByRole('option', { name: 'Correderas' }) as HTMLOptionElement).selected).toBe(true)
+    expect(opcion('Puertas', 'Correderas')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('"Duplicar" añade una copia y "Borrar" quita el elemento y la selección', async () => {
@@ -117,17 +121,16 @@ describe('PanelPropiedades con un elemento', () => {
     colocar('inodoro')
     render(<PanelPropiedades />)
     expect(screen.getByLabelText('Alto')).toBeTruthy()
-    await userEvent.selectOptions(screen.getByLabelText('Cisterna vista'), 'false')
+    await userEvent.click(opcion('Cisterna vista', 'No'))
     expect(screen.queryByLabelText('Alto')).toBeNull()
   })
 
   it('lavabo de menos de 1 m: "Senos" solo ofrece uno; al ensancharlo, también dos', async () => {
     colocar('lavabo')
     render(<PanelPropiedades />)
-    const senos = () => [...(screen.getByLabelText('Senos') as HTMLSelectElement).options].map((o) => o.value)
-    expect(senos()).toEqual(['1'])
+    expect(opciones('Senos')).toEqual(['1'])
     await escribir('Ancho', '120')
-    expect(senos()).toEqual(['1', '2'])
+    expect(opciones('Senos')).toEqual(['1', '2'])
   })
 
   it('solo los tipos con altura editable tienen el campo de altura desde el suelo', () => {
@@ -156,6 +159,59 @@ describe('PanelPropiedades con un elemento', () => {
     expect(elemento().colores.cuerpo).toBe('#222222')
     almacen.getState().deshacer()
     expect(elemento().colores.cuerpo).toBe(inicial)
+  })
+})
+
+describe('PanelPropiedades: opciones a la vista', () => {
+  const elemento = () => almacen.getState().documento!.elementos[0]!
+
+  it('las opciones cortas son botones y las largas, un desplegable', async () => {
+    colocar('sofa')
+    const { unmount } = render(<PanelPropiedades />)
+    expect(opciones('Plazas')).toEqual(['2', '3'])
+    await userEvent.click(opcion('Plazas', '2'))
+    expect(elemento().variantes.plazas).toBe(2)
+    expect(opcion('Plazas', '2')).toHaveAttribute('aria-pressed', 'true')
+    expect(opcion('Plazas', '3')).toHaveAttribute('aria-pressed', 'false')
+    unmount()
+    colocar('cama')
+    render(<PanelPropiedades />)
+    expect(screen.getByRole('combobox', { name: 'Base' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Cabecero' })).toBeInTheDocument()
+  })
+
+  it('«Cajonera» es un desplegable también en un escritorio de menos de 100, que no admite «Ambas»', async () => {
+    colocar('escritorio')
+    render(<PanelPropiedades />)
+    await escribir('Ancho', '90')
+    const cajonera = screen.getByRole('combobox', { name: 'Cajonera' })
+    expect(within(cajonera).getAllByRole('option').map((o) => o.textContent)).toEqual(['No', 'Izquierda', 'Derecha'])
+  })
+
+  it('la pared de una puerta es un desplegable aunque la planta tenga tres paredes; la bisagra, botones', async () => {
+    almacen.getState().cambiar((d) => ({ ...d, aberturas: [puerta], estancia: { ...d.estancia, planta: d.estancia.planta.slice(0, 3) } }))
+    almacen.getState().seleccionar({ tipo: 'abertura', id: 'p' })
+    render(<PanelPropiedades />)
+    expect(within(screen.getByRole('combobox', { name: 'Pared' })).getAllByRole('option')).toHaveLength(3)
+    await userEvent.click(opcion('Bisagra', 'Derecha'))
+    expect(almacen.getState().documento!.aberturas[0]).toMatchObject({ bisagra: 'derecha' })
+  })
+
+  it('pulsar la opción elegida no apunta un paso de deshacer', async () => {
+    colocar('sofa')
+    render(<PanelPropiedades />)
+    await userEvent.click(opcion('Plazas', '2'))
+    await userEvent.click(opcion('Plazas', '2'))
+    act(() => almacen.getState().deshacer())
+    expect(elemento().variantes.plazas ?? 3).toBe(3)
+  })
+
+  it('el nombre va detrás de los colores', () => {
+    colocar('sofa')
+    render(<PanelPropiedades />)
+    const sigue = (a: HTMLElement, b: HTMLElement) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(sigue(screen.getByLabelText('Patas'), screen.getByLabelText('Nombre'))).toBeTruthy()
+    expect(sigue(screen.getByLabelText('Nombre'), screen.getByRole('button', { name: 'Es de una tienda' }))).toBeTruthy()
   })
 })
 
@@ -221,10 +277,10 @@ describe('PanelPropiedades: bloquear, voltear y nombre propio', () => {
   it('«Voltear» cambia de lado la chaise de un sofá; un armario no lo tiene', async () => {
     colocar('sofa')
     render(<PanelPropiedades />)
-    await userEvent.selectOptions(screen.getByLabelText('Chaise longue'), 'izquierda')
+    await userEvent.click(opcion('Chaise longue', 'Izquierda'))
     await userEvent.click(screen.getByRole('button', { name: 'Voltear' }))
     expect(elemento().variantes.chaise).toBe('derecha')
-    expect((screen.getByRole('option', { name: 'Derecha' }) as HTMLOptionElement).selected).toBe(true)
+    expect(opcion('Chaise longue', 'Derecha')).toHaveAttribute('aria-pressed', 'true')
     act(() => almacen.getState().seleccionar(null))
     colocar('armario')
     expect(screen.queryByRole('button', { name: 'Voltear' })).toBeNull()
@@ -238,9 +294,9 @@ describe('PanelPropiedades: bloquear, voltear y nombre propio', () => {
     expect(screen.queryByLabelText('Lado')).toBeNull()
     await userEvent.selectOptions(base, 'nido')
     expect(elemento().variantes.base).toBe('nido')
-    expect(within(screen.getByLabelText('Lado')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Izquierda', 'Derecha'])
+    expect(opciones('Lado')).toEqual(['Izquierda', 'Derecha'])
     await userEvent.selectOptions(screen.getByLabelText('Base'), 'cajones')
-    expect(within(screen.getByLabelText('Lado')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Izquierda', 'Derecha', 'Ambos'])
+    expect(opciones('Lado')).toEqual(['Izquierda', 'Derecha', 'Ambos'])
     // Con menos de 40 de alto solo caben las patas: la base tampoco se enseña.
     await escribir('Alto', '30')
     expect(screen.queryByLabelText('Base')).toBeNull()
