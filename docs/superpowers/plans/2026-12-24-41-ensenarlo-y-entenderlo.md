@@ -103,7 +103,7 @@ export function useGruposDeAvisos(): GrupoDeAvisos[]
 
 Un commit por tarea. La 4 va después de la 2, porque tocan la misma lista; las demás son independientes.
 
-## Resultado (24 dic 2026, rama `feature/ensenarlo`)
+## Resultado (24 dic 2026, PR #111; publicada la web `20261224-165208-f63c50d`)
 
 Hechas las tareas 1 a 5. Tres muebles apilados con la puerta delante dan 5 entradas; el ejemplo de «Cómo funciona» baja de 5 a 3. Arranque: 43,4 kB de CSS y unos 2 kB más de JS; el diálogo de compartir va aparte (3,6 kB).
 
@@ -115,6 +115,9 @@ Cambios respecto a lo escrito arriba:
 - El anuncio de la búsqueda lleva lo buscado («2 muebles para «silla»»): dos búsquedas con el mismo número no se distinguían.
 - «Más acciones» se salta las opciones desactivadas al recorrerlo con las flechas; con «Compartir» desactivada, que va la primera, no se podía avanzar.
 - Si se edita mientras se abre el diálogo de compartir, no se abre y lo dice.
+- En la pared vertical de ese entrante, el nombre va al lado contrario de la esquina: con la letra de Linux, más ancha, los dos nombres se pisaban (lo vio el CI).
+
+**Pendiente menor:** el build saca ahora un fragmento de arranque llamado `analitica-….js`. Hoy no lo filtran EasyList, EasyPrivacy ni la lista española, pero un bloqueador que lo hiciera dejaría la web en blanco: conviene darle otro nombre.
 
 **Aceptado:** en un móvil con la ficha abierta, el nombre de la pared de abajo puede quedar debajo de la ficha.
 
