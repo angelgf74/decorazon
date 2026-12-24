@@ -1,26 +1,54 @@
-import { anadirElemento, catalogoBase, desplazarElemento, duplicarElemento, moverElemento, quitarElemento, type Punto } from '../../nucleo'
+import {
+  anadirElemento, catalogoBase, desplazarElemento, duplicarElemento, elementoNuevo, moverElemento, quitarElemento, sitioLibre,
+  type DocumentoDiseno, type Elemento, type Punto,
+} from '../../nucleo'
 import { evento } from '../../analitica'
 import { anotarReciente } from '../paneles/catalogoLocal'
 import { almacen, type Seleccion } from './almacen'
 
 /** Añade un tipo del catálogo en `posicion` (cm enteros, imantado), lo deja seleccionado y lo apunta como usado hace poco. */
 export function anadirTipo(tipo: string, posicion: Punto): void {
-  const { documento, cambiar, seleccionar } = almacen.getState()
+  const { documento, cambiar } = almacen.getState()
   if (!documento || !catalogoBase.has(tipo)) return
   const r = anadirElemento(documento, catalogoBase, tipo, { x: Math.round(posicion.x), y: Math.round(posicion.y) })
   cambiar(() => r.documento)
-  seleccionar({ tipo: 'elemento', id: r.id })
+  alAnadir(r.id, tipo)
+}
+
+function alAnadir(id: string, tipo: string): void {
+  almacen.getState().seleccionar({ tipo: 'elemento', id })
   anotarReciente(tipo)
   evento('mueble-anadido', { tipo })
 }
 
-/** Duplica el elemento y deja seleccionada la copia. */
+/** Lo que puede tardar en buscarse un sitio. Lo normal son unos milisegundos; con la CPU frenada como en un móvil, de 30 a 240. */
+const BUSQUEDA_MS = 300
+
+/** `e`, que no está en `doc`, en el sitio libre más cercano al suyo; si no da tiempo a encontrarlo, en el mejor visto. */
+function enSitioLibre(doc: DocumentoDiseno, e: Elemento, libre: boolean): Elemento {
+  const fin = performance.now() + BUSQUEDA_MS
+  return { ...e, ...sitioLibre(doc, catalogoBase, e, { libre, seguir: () => performance.now() < fin }) }
+}
+
+/** Como `anadirTipo`, pero sin que el usuario haya dicho dónde: en `preferida` o, si allí choca, en el sitio libre más cercano. */
+export function anadirTipoDondeQuepa(tipo: string, preferida: Punto): void {
+  const { documento, cambiar } = almacen.getState()
+  const def = catalogoBase.get(tipo)
+  if (!documento || !def) return
+  const e = enSitioLibre(documento, elementoNuevo(def, { x: Math.round(preferida.x), y: Math.round(preferida.y) }), false)
+  cambiar((d) => ({ ...d, elementos: [...d.elementos, e] }))
+  alAnadir(e.id, tipo)
+}
+
+/** Duplica el elemento, con la copia en un sitio libre cercano, y la deja seleccionada. */
 export function duplicar(id: string): void {
   const { documento, cambiar, seleccionar } = almacen.getState()
   if (!documento) return
-  const r = duplicarElemento(documento, catalogoBase, id)
-  cambiar(() => r.documento)
-  seleccionar({ tipo: 'elemento', id: r.id })
+  const copia = duplicarElemento(documento, catalogoBase, id).documento.elementos.find((e) => e.id !== id && !documento.elementos.some((o) => o.id === e.id))
+  if (!copia) return
+  const puesta = enSitioLibre(documento, copia, true)
+  cambiar((d) => ({ ...d, elementos: [...d.elementos, puesta] }))
+  seleccionar({ tipo: 'elemento', id: puesta.id })
 }
 
 export function borrar(id: string): void {

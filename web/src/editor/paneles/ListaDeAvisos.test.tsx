@@ -50,6 +50,16 @@ describe('ListaDeAvisos', () => {
     expect(almacen.getState().avisosAbiertos).toBe(true)
   })
 
+  it('una columna que tapa una puerta: elegir su aviso va al paso 1 y selecciona la columna', async () => {
+    const columna = { id: 'c', tipo: 'columna', centro: { x: 60, y: 15 }, ancho: 30, fondo: 30, rotacion: 0 } as const
+    almacen.getState().cambiar((d) => ({ ...d, aberturas: [puerta], estructura: [columna] }))
+    almacen.getState().irAPaso(2)
+    render(<ListaDeAvisos />)
+    await userEvent.click(within(lista()).getByRole('button', { name: 'La columna tapa la puerta' }))
+    expect(almacen.getState().paso).toBe(1)
+    expect(almacen.getState().seleccion).toEqual({ tipo: 'estructura', id: 'c' })
+  })
+
   it('elegir el aviso de un mueble va al paso 2 y lo selecciona', async () => {
     const doc = dosCamas()
     render(<ListaDeAvisos />)

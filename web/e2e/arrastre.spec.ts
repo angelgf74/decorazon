@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ponerEncima } from './ponerEncima'
 
 /** Posiciones de los elementos tal como están guardados en localStorage. */
 const posicionesGuardadas = (page: Page) => page.evaluate(() => {
@@ -16,15 +17,16 @@ test('arrastrar una mesita hacia abajo pasando por encima de otra llega hasta do
   await page.getByRole('radio', { name: 'Dormitorio' }).check()
   await page.getByRole('button', { name: 'Crear estancia' }).click()
   await page.getByRole('button', { name: '2 Amueblar' }).click()
-  // Dos mesitas en el centro: la segunda nace encima de la primera y se lleva arriba con el teclado (10 cm por pulsación).
+  // Dos mesitas en el centro: la segunda se suelta encima de la primera y se lleva arriba con el teclado (10 cm por pulsación).
   await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
-  await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  await ponerEncima(page, /^Mesita/)
   for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowUp')
   await expect.poll(() => posicionesGuardadas(page)).toHaveLength(2)
   const antes = (await posicionesGuardadas(page))!
   const arriba = antes.reduce((a, b) => (a.y < b.y ? a : b))
   const abajo = antes.find((e) => e.id !== arriba.id)!
   expect(arriba.y).toBeLessThan(abajo.y - 60)
+  expect(Math.abs(arriba.x - abajo.x)).toBeLessThan(20)
 
   // Se arrastra la de arriba hacia abajo, cruzando a la otra, hasta 100 cm por debajo de ella.
   const pieza = page.locator(`[data-elemento="${arriba.id}"]`)
@@ -40,6 +42,16 @@ test('arrastrar una mesita hacia abajo pasando por encima de otra llega hasta do
   await page.mouse.up()
 
   await expect.poll(async () => (await posicionesGuardadas(page))!.find((e) => e.id === arriba.id)!.y).toBeGreaterThan(abajo.y + 80)
+})
+
+// Plan 40: amueblar a clics no apila los muebles en el centro.
+test('amueblar un dormitorio a clics no deja avisos', async ({ page }) => {
+  await dormitorioConCama(page)
+  for (const nombre of [/^Cama/, /^Armario(?! esquinero)/, /^Mesita/, /^Mesita/, /^Cómoda/]) {
+    await page.locator('.panel-catalogo').getByRole('button', { name: nombre }).first().click()
+  }
+  await expect(page.locator('[data-elemento]')).toHaveCount(5)
+  await expect(page.locator('.avisos__chip')).toHaveText('Todo cabe y se abre')
 })
 
 // M-02: Mayúsculas+clic añade a la selección y arrastrar uno del grupo mueve los dos lo mismo.
@@ -146,13 +158,14 @@ test('en móvil, tocar un mueble saca su ficha con las acciones y las medidas; e
 // Si la lista se cerrara sola al resolver el último aviso, la columna desaparecería y el plano se reencuadraría bajo el puntero.
 test('resolver el último aviso a mitad de un arrastre no corta el arrastre ni cierra la columna', async ({ page }) => {
   await dormitorioConCama(page)
-  for (let i = 0; i < 2; i++) await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  await page.locator('.panel-catalogo').getByRole('button', { name: /^Mesita/ }).click()
+  await ponerEncima(page, /^Mesita/)
   await page.locator('.avisos__chip--mal').click()
   const lista = page.getByRole('region', { name: 'Avisos' })
   await expect(lista).toBeVisible()
   await expect(page.locator('[data-pin]').first()).toBeAttached()
 
-  // La segunda nace sobre la primera: se lleva hasta la pared de la derecha (ahí ya no hay aviso) y, sin soltar, hacia abajo.
+  // La segunda está sobre la primera: se lleva hasta la pared de la derecha (ahí ya no hay aviso) y, sin soltar, hacia abajo.
   const suelo = (await page.locator('.capa-planta polygon').first().boundingBox())!
   const pieza = page.locator('[data-elemento]').last()
   const caja = (await pieza.boundingBox())!

@@ -3,7 +3,7 @@ import type { ZonaApertura } from '../catalogo/tipos'
 import { rectangulo, sectorCircunscrito } from '../geometria/formas'
 import { areaConSigno, contienePunto, distanciaAlBorde } from '../geometria/poligono'
 import type { Prisma } from '../geometria/prisma'
-import { PASO_MINIMO_CM } from './constantes'
+import { CERCA_DE_VENTANA_CM, PASO_MINIMO_CM } from './constantes'
 import { TOLERANCIA_CM } from '../geometria/tolerancia'
 import { cruz, escalar, longitud, normalizar, restar, sumar, type Punto } from '../geometria/vector'
 
@@ -11,11 +11,15 @@ export interface Obstaculo { id: string; nombre: string; genero: 'm' | 'f'; pris
 export interface ObstaculosEstancia {
   fisicos: Obstaculo[]
   protegidos: Obstaculo[]
+  /** Delante de cada ventana, hasta donde se avisa sin ser un error. */
+  cercaDeVentanas: Obstaculo[]
   aperturas: (ZonaApertura & { id: string })[]
 }
 
+/** Lo que un mueble puede asomar por un lado de una ventana sin contar como cercano a ella. */
+const ASOMA_CM = 10
 /** Fondo de la franja protegida delante de ventanas y radiadores. */
-const FRANJA_CM = 10
+export const FRANJA_CM = 10
 
 const angulo = (v: Punto): number => (Math.atan2(v.y, v.x) * 180) / Math.PI
 
@@ -29,7 +33,7 @@ export function hueco(planta: Punto[], pared: number, posicion: number): Hueco {
 }
 
 /** Rectángulo alineado con la pared: `ancho` a lo largo, de `desde` a `hasta` de fondo hacia dentro. */
-function franja(h: Hueco, ancho: number, desde: number, hasta: number): Punto[] {
+export function franja(h: Hueco, ancho: number, desde: number, hasta: number): Punto[] {
   const centro = sumar(sumar(h.cercano, escalar(h.d, ancho / 2)), escalar(h.n, (desde + hasta) / 2))
   return rectangulo(centro, ancho, hasta - desde, angulo(h.d))
 }
@@ -55,6 +59,7 @@ export function obstaculosDeEstancia(doc: DocumentoDiseno): ObstaculosEstancia {
   const { planta } = doc.estancia
   const fisicos: Obstaculo[] = obstaculosDeEstructura(doc)
   const protegidos: Obstaculo[] = []
+  const cercaDeVentanas: Obstaculo[] = []
   const aperturas: (ZonaApertura & { id: string })[] = []
 
   // Delante de cada radiador, una franja que no se debe tapar.
@@ -80,13 +85,16 @@ export function obstaculosDeEstancia(doc: DocumentoDiseno): ObstaculosEstancia {
     } else {
       const z = { zMin: a.alturaSuelo, zMax: a.alturaSuelo + a.alto }
       protegidos.push({ id: a.id, nombre: 'ventana', genero: 'f', prisma: { huella: franja(h, a.ancho, 0, FRANJA_CM), ...z } })
+      // Lo que solo asoma por un lado (un armario en la pared de al lado) no está delante de la ventana.
+      const margen = Math.min(ASOMA_CM, a.ancho / 4)
+      cercaDeVentanas.push({ id: a.id, nombre: 'ventana', genero: 'f', prisma: { huella: franja(hueco(planta, a.pared, a.posicion + margen), a.ancho - 2 * margen, 0, CERCA_DE_VENTANA_CM), ...z } })
       if (a.abreHaciaDentro) {
         aperturas.push({ id: a.id, nombre: 'la ventana', huella: franja(h, a.ancho, 0, a.ancho / 2), ...z })
       }
     }
   }
 
-  return { fisicos, protegidos, aperturas }
+  return { fisicos, protegidos, cercaDeVentanas, aperturas }
 }
 
 /** Punto estrictamente dentro de la huella: a más de TOLERANCIA_CM de su borde. */

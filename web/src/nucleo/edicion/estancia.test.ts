@@ -41,6 +41,30 @@ describe('anadirAbertura', () => {
   })
 })
 
+describe('lo nuevo busca un tramo libre de su pared', () => {
+  const posiciones = (d: DocumentoDiseno) => d.aberturas.map((a) => a.posicion)
+  it('una ventana tras una puerta va a su lado, lo más cerca del centro', () => {
+    const d = documento(anadirAbertura(documento(anadirAbertura(sala(), 'puerta', 0)), 'ventana', 0))
+    expect(posiciones(d)).toEqual([159, 39])
+  })
+  it('un radiador esquiva la puerta pero no la ventana, que va más alta', () => {
+    const conPuerta = documento(anadirEstructura(documento(anadirAbertura(sala(), 'puerta', 0)), 'radiador', 0))
+    expect((conPuerta.estructura[0] as Radiador).posicion).toBe(79)
+    const conVentana = documento(anadirEstructura(documento(anadirAbertura(sala(), 'ventana', 0)), 'radiador', 0))
+    expect((conVentana.estructura[0] as Radiador).posicion).toBe(160)
+  })
+  it('una puerta esquiva la columna que hay contra la pared', () => {
+    const doc = sala()
+    doc.estructura.push({ id: 'c', tipo: 'columna', centro: { x: 200, y: 15 }, ancho: 30, fondo: 30, rotacion: 0 })
+    expect(posiciones(documento(anadirAbertura(doc, 'puerta', 0)))).toEqual([103])
+  })
+  it('si no queda tramo, en el centro', () => {
+    let d = documentoNuevo('dormitorio', 200, 330, 250)
+    d = documento(anadirAbertura(d, 'puerta', 0))
+    expect(posiciones(documento(anadirAbertura(d, 'ventana', 0)))).toEqual([59, 40])
+  })
+})
+
 describe('editarAbertura', () => {
   it('aplica los cambios si cabe', () => {
     const doc = documento(anadirAbertura(sala(), 'puerta', 0))

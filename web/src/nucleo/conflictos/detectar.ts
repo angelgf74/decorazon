@@ -9,8 +9,9 @@ import { HUECO_IGNORADO_CM, PASO_MINIMO_CM } from './constantes'
 import { obstaculosDeEstancia, penetracionEnParedes } from './estancia'
 import {
   mensajeAperturaEstancia, mensajeAperturaMueble, mensajeFueraDeEstancia, mensajePasoEstrecho, mensajeSolape,
-  mensajeTapaRadiador, mensajeTapaVentana, mensajeTecho, mensajeViga, PARED, type Ref,
+  mensajeCercaDeVentana, mensajeTapa, mensajeTecho, mensajeViga, PARED, type Ref,
 } from './mensajes'
+import { solapesDeEstancia } from './solapesDeEstancia'
 import type { Conflicto } from './tipos'
 
 export { type Conflicto, type TipoConflicto } from './tipos'
@@ -133,7 +134,7 @@ export function detectarConflictos(doc: DocumentoDiseno, catalogo: Catalogo): Co
       if (par && par.p > TOLERANCIA_CM) {
         conflictos.push({
           tipo: esVentana ? 'tapaVentana' : 'tapaRadiador', gravedad: 'error', ids: [a.e.id, o.id], cantidadCm: cantidadMostrada(par.p),
-          mensaje: esVentana ? mensajeTapaVentana(a.ref) : mensajeTapaRadiador(a.ref), zona: zonaDe(par),
+          mensaje: mensajeTapa(a.ref, refDe(o)), zona: zonaDe(par),
         })
       }
     }
@@ -194,6 +195,20 @@ export function detectarConflictos(doc: DocumentoDiseno, catalogo: Catalogo): Co
   for (const { id, zona, b, par } of estancia.values()) {
     const n = cantidadMostrada(par.p)
     conflictos.push({ tipo: 'apertura', gravedad: 'error', ids: [id, b.e.id], cantidadCm: n, mensaje: mensajeAperturaEstancia(zona.nombre, b.ref, n), zona: zonaDe(par) })
+  }
+
+  // Cerca de una ventana sin llegar a taparla (aviso), si no choca ya con su hoja al abrirse. Solo los muebles que marcan
+  // un paso: una planta, una lámpara o una silla se apartan con una mano.
+  const tapados = new Set(conflictos.filter((c) => c.tipo === 'tapaVentana').map((c) => `${c.ids[1]}|${c.ids[0]}`))
+  for (const o of obstaculos.cercaDeVentanas) {
+    for (const a of piezas) {
+      const clave = `${o.id}|${a.e.id}`
+      if (a.def.sobreVentana || !a.def.bloqueaPaso || tapados.has(clave) || estancia.has(clave)) continue
+      const par = maxPenetracion(a.volumenes, [o.prisma])
+      if (par && par.p > TOLERANCIA_CM) {
+        conflictos.push({ tipo: 'cercaDeVentana', gravedad: 'aviso', ids: [a.e.id, o.id], cantidadCm: cantidadMostrada(par.p), mensaje: mensajeCercaDeVentana(a.ref), zona: zonaDe(par) })
+      }
+    }
   }
 
   // Pasos estrechos (aviso).
@@ -273,5 +288,5 @@ export function detectarConflictos(doc: DocumentoDiseno, catalogo: Catalogo): Co
     }
   }
 
-  return conflictos
+  return [...conflictos, ...solapesDeEstancia(doc)]
 }

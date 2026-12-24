@@ -235,6 +235,18 @@ describe('anadir_abertura', () => {
     expect(guardado(sim, disenoId).aberturas).toHaveLength(1)
   })
 
+  it('sin posición, no pisa la puerta que ya hay en esa pared, tampoco con otro ancho; con posición, manda la pedida y sale el conflicto', async () => {
+    const { mcp, disenoId } = await preparar()
+    await mcp.llamar('anadir_abertura', { disenoId, tipo: 'puerta', pared: 0 })
+
+    const libre = (await mcp.llamar('anadir_abertura', { disenoId, tipo: 'ventana', pared: 0, ancho: 100 })).json<{ abertura: Abertura; conflictos: Conflicto[] }>()
+    expect(libre.abertura.posicion).toBe(59)
+    expect(libre.conflictos).toEqual([])
+
+    const encima = (await mcp.llamar('anadir_abertura', { disenoId, tipo: 'ventana', pared: 0, posicion: 200 })).json<{ conflictos: Conflicto[] }>()
+    expect(encima.conflictos).toMatchObject([{ tipo: 'solapeEnEstancia', gravedad: 'error', mensaje: 'La puerta y la ventana se solapan 41 cm' }])
+  })
+
   it('con posición dada, la respeta; una ventana admite alturaSuelo y abreHaciaDentro', async () => {
     const { sim, mcp, disenoId } = await preparar()
 
@@ -350,6 +362,24 @@ describe('anadir_estructura', () => {
     expect(puts(sim)).toBe(1)
     expect(r.json<{ estructura: Estructura }>().estructura).toMatchObject({ tipo: 'columna', ancho: 40, fondo: 50, rotacion: 45, centro: { x: 100, y: 100 } })
     expect(guardado(sim, disenoId).estructura).toHaveLength(1)
+  })
+
+  it('un radiador sin posición esquiva la puerta de su pared, con el ancho dado', async () => {
+    const { mcp, disenoId } = await preparar()
+    await mcp.llamar('anadir_abertura', { disenoId, tipo: 'puerta', pared: 0 })
+
+    const r = (await mcp.llamar('anadir_estructura', { disenoId, tipo: 'radiador', pared: 0, ancho: 60 })).json<{ estructura: { posicion: number }; conflictos: Conflicto[] }>()
+    expect(r.estructura.posicion).toBe(99)
+    expect(r.conflictos).toEqual([])
+  })
+
+  it('un radiador más hondo de lo normal esquiva una columna separada de la pared', async () => {
+    const { mcp, disenoId } = await preparar()
+    await mcp.llamar('anadir_estructura', { disenoId, tipo: 'columna', centro: { x: 200, y: 30 } })
+
+    const r = (await mcp.llamar('anadir_estructura', { disenoId, tipo: 'radiador', pared: 0, fondo: 25 })).json<{ estructura: { posicion: number }; conflictos: Conflicto[] }>()
+    expect(r.estructura.posicion).toBe(105)
+    expect(r.conflictos).toEqual([])
   })
 
   it('una viga de serie cruza la estancia, y se puede dar canto y extremos', async () => {

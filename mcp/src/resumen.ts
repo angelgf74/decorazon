@@ -34,7 +34,7 @@ export interface ResumenDeElemento {
   producto?: Omit<OrigenTienda, 'tipo'>
 }
 
-/** `tipo`: `fueraDeEstancia`, `solape`, `techo`, `viga`, `apertura`, `tapaVentana`, `tapaRadiador` o `pasoEstrecho`. */
+/** `tipo`: `fueraDeEstancia`, `solape`, `techo`, `viga`, `apertura`, `tapaVentana`, `tapaRadiador`, `pasoEstrecho`, `solapeEnEstancia` o `cercaDeVentana`. */
 export interface ResumenDeConflicto { tipo: TipoConflicto; gravedad: 'error' | 'aviso'; mensaje: string; ids: string[] }
 
 export interface ResumenDeDiseno {

@@ -2,8 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import {
   anadirAbertura, anadirEstructura, cajaPlanta, cambiarLongitudPared, editarAbertura, editarEstancia, editarEstructura, esRectangular,
-  longitudPared, moverVertice, partirPared, quitarDeEstancia, quitarVertice, redimensionarRectangulo,
-  type Abertura, type DocumentoDiseno, type Estructura, type ResultadoEdicion,
+  moverVertice, partirPared, posicionLibreEnPared, quitarDeEstancia, quitarVertice, redimensionarRectangulo,
+  type Abertura, type DocumentoDiseno, type Estructura, type Radiador, type ResultadoEdicion,
 } from '../../../web/src/nucleo/index'
 import { ErrorDeHerramienta } from '../api'
 import type { Contexto } from '../contexto'
@@ -36,7 +36,7 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Un color se escribe #rrggbb
 
 const pared = entero(0, 1000).describe('Número de pared, desde 0 (leer_diseno).')
 const camposDeAbertura = {
-  posicion: entero(0, 2000).optional().describe('Cm desde el extremo `desde` de la pared hasta el borde más cercano del hueco. Al añadir, sin ella el hueco queda centrado.'),
+  posicion: entero(0, 2000).optional().describe('Cm desde el extremo `desde` de la pared hasta el borde más cercano del hueco. Al añadir, sin ella el hueco va al tramo libre más cercano al centro.'),
   ancho: entero(10, ANCHO_MAXIMO_DE_ABERTURA).optional().describe('Cm. De serie 82 en una puerta y 120 en una ventana.'),
   alto: entero(10, 400).optional().describe('Cm. De serie 203 en una puerta (o el alto de la estancia, si es menor) y 120 en una ventana. No puede pasar del techo.'),
   hoja: z.enum(['abatible', 'corredera']).optional().describe('Solo puertas.'),
@@ -50,7 +50,7 @@ const camposDeEstructura = {
   rotacion: entero(0, 359).optional().describe('Solo columnas: giro en grados, en el sentido de las agujas del reloj.'),
   desde: punto.optional().describe('Solo vigas: un extremo de la viga, en cm.'),
   hasta: punto.optional().describe('Solo vigas: el otro extremo, en cm.'),
-  posicion: entero(0, 2000).optional().describe('Solo radiadores: cm desde el extremo `desde` de su pared hasta el borde más cercano del radiador. Al añadir, sin ella queda centrado.'),
+  posicion: entero(0, 2000).optional().describe('Solo radiadores: cm desde el extremo `desde` de su pared hasta el borde más cercano del radiador. Al añadir, sin ella va al tramo libre más cercano al centro.'),
   ancho: entero(5, 2000).optional().describe('Cm: de la columna y de la viga (de 5 a 500) o del radiador (de 10 a 2000). De serie 30, 20 y 80.'),
   fondo: entero(1, 500).optional().describe('Cm: de la columna (de 5 a 500) o del radiador (de 1 a 100, lo que sale de la pared). De serie 30 y 10.'),
   canto: entero(1, 400).optional().describe('Solo vigas: cm de alto de la viga. De serie 30.'),
@@ -105,8 +105,15 @@ function exigirCampos(tipo: keyof typeof NOMBRE, dados: object, permitidos: read
   }
 }
 
-/** Posición que centra un hueco de ese ancho en la pared, sin salirse por el principio. */
-const centrado = (doc: DocumentoDiseno, n: number, ancho: number) => Math.max(0, Math.round((longitudPared(doc.estancia.planta, n) - ancho) / 2))
+/**
+ * Sin `posicion` pero con otras medidas, dónde queda la pieza que el núcleo acaba de poner en `doc` con las de serie: con las
+ * suyas, en el tramo libre más cercano al centro. undefined si no hay que recolocarla.
+ */
+function recolocada(doc: DocumentoDiseno, puesta: Abertura | Radiador | undefined, campos: { posicion?: number; ancho?: number; alto?: number; fondo?: number; alturaSuelo?: number }): number | undefined {
+  const medidas = sinIndefinidos({ ancho: campos.ancho, alto: campos.alto, fondo: campos.fondo, alturaSuelo: campos.alturaSuelo })
+  if (campos.posicion !== undefined || !puesta || !hayAlgo(medidas)) return campos.posicion
+  return Math.max(0, posicionLibreEnPared(doc, { ...puesta, ...medidas } as Abertura | Radiador))
+}
 
 const idsDe = (doc: DocumentoDiseno) => new Set([...doc.aberturas, ...doc.estructura].map((x) => x.id))
 const idNuevo = (antes: Set<string>, despues: DocumentoDiseno) => [...idsDe(despues)].find((id) => !antes.has(id)) ?? ''
@@ -234,8 +241,8 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
     'anadir_abertura',
     {
       title: 'Añadir una puerta o una ventana',
-      description: 'Añade una puerta o una ventana a una pared y la guarda. Sin más datos queda centrada en la pared con las medidas de serie; '
-        + 'con cualquiera de los campos opcionales queda así de una vez (con `ancho` y sin `posicion`, centrada con ese ancho). '
+      description: 'Añade una puerta o una ventana a una pared y la guarda. Sin más datos queda centrada en la pared (o en el tramo libre más cercano, si el centro está ocupado) con las medidas de serie; '
+        + 'con cualquiera de los campos opcionales queda así de una vez (con otras medidas y sin `posicion`, se coloca igual pero con ellas). '
         + 'Campos de una puerta: posicion, ancho, alto, hoja, bisagra, abreHacia. De una ventana: posicion, ancho, alto, alturaSuelo, abreHaciaDentro. '
         + UNIDADES + PAREDES + POSICION
         + 'Para esto el hueco de serie (82 cm una puerta, 120 una ventana) tiene que caber en la pared, aunque luego se le dé otro ancho: '
@@ -258,7 +265,7 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         const r = anadirAbertura(doc, tipo, pared)
         if (!r.ok) return r
         id = idNuevo(antes, r.documento)
-        const dados = sinIndefinidos({ ...campos, posicion: campos.posicion ?? (campos.ancho === undefined ? undefined : centrado(doc, pared, campos.ancho)) })
+        const dados = sinIndefinidos({ ...campos, posicion: recolocada(doc, r.documento.aberturas.find((a) => a.id === id), campos) })
         return hayAlgo(dados) ? editarAbertura(r.documento, id, dados) : r
       })
       return respuesta(editado, { abertura: aberturaDe(editado.documento, id) })
@@ -303,7 +310,7 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
     {
       title: 'Añadir una columna, una viga o un radiador',
       description: 'Añade una columna, una viga o un radiador y lo guarda. Sin más datos, una columna y una viga quedan dentro de la planta (la viga cruza de pared a pared) '
-        + 'y un radiador centrado en su pared, con las medidas de serie; con cualquiera de los campos opcionales queda así de una vez. '
+        + 'y un radiador centrado en su pared (o en el tramo libre más cercano), con las medidas de serie; con cualquiera de los campos opcionales queda así de una vez. '
         + 'Campos de una columna: centro, ancho, fondo, rotacion. De una viga: desde, hasta, ancho, canto. De un radiador: posicion, ancho, alto, fondo, alturaSuelo. '
         + '`pared` es obligatoria en un radiador y no vale para una columna ni una viga. '
         + UNIDADES + PAREDES + POSICION
@@ -329,8 +336,8 @@ export function registrarEstancia(servidor: McpServer, { api }: Contexto): void 
         const r = anadirEstructura(doc, tipo, pared)
         if (!r.ok) return r
         id = idNuevo(antes, r.documento)
-        const centrar = tipo === 'radiador' && campos.posicion === undefined && campos.ancho !== undefined ? centrado(doc, pared!, campos.ancho) : undefined
-        const dados = sinIndefinidos({ ...campos, posicion: campos.posicion ?? centrar })
+        const radiador = r.documento.estructura.find((x): x is Radiador => x.id === id && x.tipo === 'radiador')
+        const dados = sinIndefinidos({ ...campos, posicion: recolocada(doc, radiador, campos) })
         return hayAlgo(dados) ? editarEstructura(r.documento, id, dados) : r
       })
       return respuesta(editado, { estructura: estructuraDe(editado.documento, id) })

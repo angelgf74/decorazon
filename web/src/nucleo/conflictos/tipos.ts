@@ -1,6 +1,7 @@
 import type { Punto } from '../geometria/vector'
 
 export type TipoConflicto = 'fueraDeEstancia' | 'solape' | 'techo' | 'viga' | 'apertura' | 'tapaVentana' | 'tapaRadiador' | 'pasoEstrecho'
+  | 'solapeEnEstancia' | 'cercaDeVentana'
 
 export interface Conflicto {
   tipo: TipoConflicto

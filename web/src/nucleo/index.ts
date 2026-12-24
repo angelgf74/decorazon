@@ -19,11 +19,12 @@ export {
   alinearVertice, cambiarLongitudPared, esRectangular, longitudPared, moverVertice, partirPared, quitarVertice, redimensionarRectangulo,
 } from './edicion/planta'
 export { imantar, IMAN_CM } from './edicion/iman'
+export { sitioLibre } from './edicion/sitioLibre'
 export { cotasAParedes, cotasEnPared, type Cota } from './edicion/cotas'
 export { tiradorDeGiro } from './edicion/tiradorDeGiro'
 export { anadirElemento, bloquearElemento, cambiarTipo, desplazarElemento, desvincularTienda, duplicarElemento, editarElemento, moverElemento, quitarElemento, renombrarElemento, vincularTienda, voltearElemento } from './edicion/elementos'
 export { leerEnlace, type DatosDeEnlace } from './catalogo/enlace'
 export { esFechaPrecio, esPrecio, esUrlDeProducto, leerMedidas, LIMITES_TIENDA, limpiarUrl, TIENDAS_SUGERIDAS } from './modelo/tienda'
-export { anadirAbertura, anadirEstructura, editarAbertura, editarEstancia, editarEstructura, quitarDeEstancia } from './edicion/estancia'
+export { anadirAbertura, anadirEstructura, editarAbertura, editarEstancia, editarEstructura, posicionLibreEnPared, quitarDeEstancia } from './edicion/estancia'
 export { redondearNumeros, serializarDocumento } from './edicion/serializar'
 export * from './modelo3d'

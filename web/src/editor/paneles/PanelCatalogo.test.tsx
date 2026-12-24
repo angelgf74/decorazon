@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { catalogoBase, detectarConflictos } from '../../nucleo'
 import { contienePunto } from '../../nucleo/geometria/poligono'
 import { textos } from '../../textos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
@@ -69,6 +70,30 @@ describe('PanelCatalogo', () => {
     const armario = documento!.elementos[0]!
     expect(armario.tipo).toBe('armario')
     expect(seleccion).toEqual({ tipo: 'elemento', id: armario.id })
+  })
+
+  it('pulsar varias veces no los apila: cada uno va a un sitio libre, y quitarlo es un solo deshacer', async () => {
+    almacen.getState().crear('salon', 500, 500, 250)
+    almacen.getState().irAPaso(2)
+    render(<PanelCatalogo />)
+    await irA(tp.otros)
+    const boton = within(screen.getByRole('region', { name: 'Otros muebles' })).getByRole('button', { name: /^Armario(?! de espejo| esquinero)/ })
+    await userEvent.click(boton)
+    const uno = almacen.getState().documento!
+    await userEvent.click(boton)
+    const dos = almacen.getState().documento!
+    expect(dos.elementos).toHaveLength(2)
+    expect(detectarConflictos(dos, catalogoBase)).toEqual([])
+    act(() => almacen.getState().deshacer())
+    expect(almacen.getState().documento).toEqual(uno)
+  })
+
+  it('soltar un tipo encima de otro lo deja donde se suelta', () => {
+    almacen.getState().crear('salon', 500, 500, 250)
+    anadirTipo('armario', { x: 250, y: 250 })
+    anadirTipo('armario', { x: 250, y: 260 })
+    const [a, b] = almacen.getState().documento!.elementos
+    expect(Math.hypot(a!.posicion.x - b!.posicion.x, a!.posicion.y - b!.posicion.y)).toBeLessThan(20)
   })
 })
 
