@@ -1,16 +1,6 @@
-.disenos {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
 .disenos__cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .disenos__cabecera h1 { margin: 0; color: var(--terracota); }
 .disenos__cabecera-acciones { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
-.disenos__aviso { margin: 0; padding: 0.6rem 0.75rem; border-radius: 0.5rem; background: var(--crema); border: 1px solid var(--amarillo); }
 .disenos__vacio { color: var(--gris); }
 
 .disenos__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
@@ -47,9 +37,8 @@
 .disenos__fila .disenos__datos { flex: 1 1 10rem; }
 .disenos__datos { display: flex; flex-direction: column; gap: 0.15rem; }
 .disenos__datos span { color: var(--gris); font-size: 0.9rem; }
-.disenos__acciones, .disenos__renombrar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4rem; }
+.disenos__renombrar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4rem; }
 .disenos__renombrar label { display: flex; flex-direction: column; gap: 0.25rem; }
-.disenos__renombrar input { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--gris); border-radius: 0.4rem; }
 
 .disenos__datos .disenos__compartido { align-self: flex-start; padding: 0 0.45rem; border-radius: 999px; background: var(--crema-oscura); color: var(--tinta); font-size: var(--texto-s); font-weight: 600; }
 
@@ -58,7 +47,7 @@
 .dialogo-compartir h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
 .dialogo-compartir p { margin: 0; }
 .dialogo-compartir__campo { font-size: var(--texto-s); font-weight: 600; }
-.dialogo-compartir input { font: inherit; width: 100%; min-height: var(--objetivo); padding: 0.4rem 0.6rem; border: 1px solid var(--gris); border-radius: 0.4rem; background: var(--crema); }
+.dialogo-compartir input { width: 100%; }
 .dialogo-compartir__nota { color: var(--gris); font-size: var(--texto-s); }
 .dialogo-compartir__estado { margin-right: auto; align-self: center; color: var(--gris); font-size: var(--texto-s); }
 .dialogo-compartir__confirmar { display: flex; flex-direction: column; gap: var(--esp-2); padding: var(--esp-3); border: 1px solid var(--peligro); border-radius: var(--radio); }

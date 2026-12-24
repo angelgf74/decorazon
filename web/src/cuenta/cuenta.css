@@ -22,7 +22,6 @@
 .cuenta__tarjeta p { margin: 0; line-height: 1.4; }
 
 .cuenta__campo { display: flex; flex-direction: column; gap: 0.25rem; }
-.cuenta__campo input { font: inherit; padding: 0.5rem 0.6rem; border: 1px solid var(--gris); border-radius: 0.4rem; }
 
 .cuenta__ayuda { color: var(--gris); font-size: 0.9rem; }
 .cuenta__aviso { padding: 0.6rem 0.75rem; border-radius: 0.5rem; background: var(--crema); border: 1px solid var(--amarillo); }
@@ -45,7 +44,7 @@
 .tokens__estado:empty { position: absolute; }
 .tokens__estado { display: flex; flex-direction: column; gap: 0.4rem; }
 .tokens__valor { display: flex; flex-direction: column; gap: 0.5rem; }
-.tokens__valor input { min-width: 0; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.tokens__valor input { min-width: 0; }
 .tokens__acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 /* Cada parte con su h3: el formulario de generar y «Cómo conectar un agente». */
 .tokens__bloque { display: flex; flex-direction: column; gap: 0.9rem; }

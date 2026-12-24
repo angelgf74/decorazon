@@ -11,6 +11,7 @@ import { abrirDiseno, alBorrarseEnElServidor, elegirApertura, esperarGuardados, 
 import { textos } from '../../textos'
 import { crearDiseno, obtenerDiseno } from '../servidor'
 import RefrescoDeVistaPrevia from '../vistaPrevia/RefrescoDeVistaPrevia'
+import '../comun.css'
 
 const t = textos.editorDeDiseno
 

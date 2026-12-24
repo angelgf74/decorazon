@@ -56,11 +56,16 @@ describe.skipIf(!hay('index.html') && !process.env.EXIGIR_DIST)('presupuesto de 
     expect(kB(css[0]!)).toBeLessThanOrEqual(PRESUPUESTO_CSS_KB)
   })
 
-  it('la página de administración y «Cómo funciona» se cargan aparte: el arranque no lleva su CSS', () => {
+  it('las páginas que no son el inicio, el editor ni la vista compartida se cargan aparte: el arranque no lleva su CSS', () => {
     const { css } = arranque()
     const estilos = readFileSync(new URL(css[0]!, dist), 'utf8')
     expect(estilos).not.toContain('.administracion')
     expect(estilos).not.toContain('.como-funciona')
+    expect(estilos).not.toContain('.cuenta')
+    expect(estilos).not.toContain('.tokens__')
+    expect(estilos).not.toContain('.disenos__lista')
+    // Los avisos de un diseño que no se abre los pinta EditorDeDiseno, que sí va en el arranque.
+    expect(estilos).toContain('.disenos__aviso')
   })
 
   it(`el fragmento 3D pesa como mucho ${PRESUPUESTO_3D_KB} kB`, () => {
