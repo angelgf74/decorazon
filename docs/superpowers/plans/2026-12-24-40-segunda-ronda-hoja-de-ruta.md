@@ -101,7 +101,7 @@ Hoy la franja es de 10 cm (`FRANJA_CM`): un armario a 15 cm delante de una venta
 - Un diseño ya guardado puede enseñar avisos que ayer no tenía. Es lo que se busca, pero conviene decirlo en el PR.
 - El sitio elegido es «libre», no «bonito»: el prototipo deja la cama en mitad del cuarto. Pegar a la pared lo que va contra ella (cama, armario) queda fuera hasta ver cómo se usa.
 
-### Resultado (24 dic 2026, rama `feature/primer-diseno`)
+### Resultado (24 dic 2026, PR #110, web y MCP publicados)
 
 | Caso | Antes | Ahora |
 |---|---|---|
