@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { evento } from '../../analitica'
 import { anadirElemento, cambiarTipo, catalogoBase, vincularTienda, type OrigenTienda } from '../../nucleo'
 import { textos } from '../../textos'
 import { hoy } from '../comunes/formatos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import { guardarProducto, leerProductos, reiniciarMisProductos } from './misProductos'
 import PanelPropiedades from './PanelPropiedades'
+
+vi.mock('../../analitica', () => ({ evento: vi.fn() }))
 
 const t = textos.tienda
 let id = ''
@@ -431,6 +434,8 @@ describe('ProductoDeTienda: mis productos (M-17)', () => {
     expect(elemento().origen).toMatchObject({ tipo: 'tienda', proveedor: 'IKEA', nombre: 'PAX', precio: 179 })
     expect(elemento().medidas).toEqual({ ancho: 150, fondo: 58, alto: 236 })
     expect(almacen.getState().pasado.length).toBe(pasos + 1)
+    // Ni la tienda ni el producto: solo si hay sesión.
+    expect(evento).toHaveBeenCalledWith('producto-usado', { sesion: false })
     // Ya vinculado, se ve su ficha y el foco no cae en la página.
     expect(screen.getByRole('button', { name: t.editar })).toHaveFocus()
   })

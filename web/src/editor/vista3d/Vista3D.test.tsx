@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import { SitioDeControles } from '../comunes/sitioDeControles'
+import { evento } from '../../analitica'
+import { reiniciarPista } from './pistaDelSuelo'
 import Vista3D from './Vista3D'
+
+vi.mock('../../analitica', () => ({ evento: vi.fn() }))
 
 const fallo = vi.hoisted(() => ({ lanzar: false }))
 
@@ -28,6 +32,8 @@ beforeEach(() => {
   almacen.getState().crear('salon', 400, 330, 250)
   almacen.getState().cambiarVista('3d')
   fallo.lanzar = false
+  reiniciarPista()
+  vi.mocked(evento).mockClear()
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -118,21 +124,46 @@ describe('Vista3D', () => {
     expect(screen.getByRole('button', { name: 'Encuadrar' })).toBeInTheDocument()
   })
 
-  it('"Desde dentro" alterna y, mientras está dentro, "Ocultar paredes" queda desactivado', async () => {
+  it('"Desde dentro" alterna sin perder el foco y, mientras está dentro, "Otro sitio" ocupa el lugar de "Ocultar paredes"', async () => {
     conWebgl()
     render(<Vista3D />)
     const dentro = screen.getByRole('button', { name: 'Desde dentro' })
-    const ocultar = screen.getByRole('button', { name: 'Ocultar paredes' })
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar paredes' }))
+    expect(screen.queryByRole('button', { name: 'Otro sitio' })).toBeNull()
     expect(dentro).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(dentro)
     expect(dentro).toHaveAttribute('aria-pressed', 'true')
-    expect(ocultar).toBeDisabled()
-    // Dentro las paredes se ven: el botón no dice «pulsado» aunque conserve el ajuste para la vuelta.
-    expect(ocultar).toHaveAttribute('aria-pressed', 'false')
+    expect(dentro).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Ocultar paredes' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Otro sitio' })).toBeEnabled()
     await userEvent.click(dentro)
     expect(dentro).toHaveAttribute('aria-pressed', 'false')
-    expect(ocultar).toBeEnabled()
-    expect(ocultar).toHaveAttribute('aria-pressed', 'true')
+    // El ajuste de las paredes se conserva para la vuelta.
+    expect(screen.getByRole('button', { name: 'Ocultar paredes' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('la pista sale la primera vez, se va al cambiar de sitio y no vuelve; se cuenta entrar y solo el primer cambio', async () => {
+    conWebgl()
+    render(<Vista3D />)
+    const dentro = screen.getByRole('button', { name: 'Desde dentro' })
+    await userEvent.click(dentro)
+    expect(screen.getByText('Toca el suelo para moverte')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Otro sitio' }))
+    expect(screen.queryByText('Toca el suelo para moverte')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Otro sitio' }))
+    expect(vi.mocked(evento).mock.calls.filter(([n]) => n === 'vista-por-dentro')).toEqual([['vista-por-dentro', { sitio: 'entrada' }], ['vista-por-dentro', { sitio: 'boton' }]])
+    await userEvent.click(dentro)
+    await userEvent.click(dentro)
+    expect(screen.queryByText('Toca el suelo para moverte')).toBeNull()
+  })
+
+  it('en un cuarto con un solo sitio, "Otro sitio" va desactivado', async () => {
+    conWebgl()
+    almacen.getState().crear('bano', 120, 120, 250)
+    almacen.getState().cambiarVista('3d')
+    render(<Vista3D />)
+    await userEvent.click(screen.getByRole('button', { name: 'Desde dentro' }))
+    expect(screen.getByRole('button', { name: 'Otro sitio' })).toBeDisabled()
   })
 
   it('con WebGL monta el lienzo y libera el contexto de la comprobación', async () => {

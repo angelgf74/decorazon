@@ -1,11 +1,12 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer'
-import { useThree } from '@react-three/fiber'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect } from 'react'
-import { Vector3, type Camera, type DirectionalLight, type PointLight } from 'three'
+import { Ray, Vector3, type Camera, type DirectionalLight, type PointLight } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { camaraDesdeDentro, camaraInicial, catalogoBase, documentoNuevo, elementoNuevo, escenaEstancia, lucesInteriores, type DocumentoDiseno, type Vec3 } from '../../nucleo'
-import { reiniciarAlmacen } from '../estado/almacen'
+import { almacen, reiniciarAlmacen } from '../estado/almacen'
 import Escena3D from './Escena3D'
+import { camaraDeMirada, miradasDe } from './miradas'
 
 /** Controles de prueba: lo que Escena3D usa de OrbitControls (objetivo, update y el evento change). */
 interface ControlesFalsos { target: Vector3; update(): void }
@@ -171,6 +172,55 @@ describe('Escena3D: desde dentro', () => {
     expect(controles.props['enableZoom']).toBe(true)
     expect(controles.props['enablePan']).toBe(true)
     expect(controles.props['rotateSpeed']).toBe(1)
+  })
+
+  const dentro = (doc: DocumentoDiseno, sitio = 0, alPisar?: () => void) => (
+    <><Escena3D doc={doc} ocultar encuadres={0} desdeDentro sitio={sitio} alPisar={alPisar} /><Sonda /></>
+  )
+  type Escena = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>
+  const suelo = (r: Escena) => r.scene.findAll((n) => n.type === 'Mesh')[0]!.props['onClick'] as ((e: ThreeEvent<MouseEvent>) => void) | undefined
+  const tocar = (r: Escena, x: number, z: number, delta = 0) =>
+    ReactThreeTestRenderer.act(async () => suelo(r)!({ delta, ray: new Ray(new Vector3(x, 2, z), new Vector3(0, -1, 0)) } as ThreeEvent<MouseEvent>))
+
+  it('«Otro sitio» lleva a cada mirada', async () => {
+    const doc = documento()
+    const r = await ReactThreeTestRenderer.create(dentro(doc))
+    await r.update(dentro(doc, 1))
+    const c = camaraDeMirada(miradasDe(doc)[1]!)
+    expect(redondeado(sonda.camara.position.toArray())).toEqual(redondeado(c.posicion))
+    expect(redondeado(controles.instancia.target.toArray())).toEqual(redondeado(c.objetivo))
+  })
+
+  it('tocar el suelo lleva allí sin girar la cabeza, y añadir un mueble después no devuelve a la puerta', async () => {
+    const doc = documento(), alPisar = vi.fn()
+    const r = await ReactThreeTestRenderer.create(dentro(doc, 0, alPisar))
+    const mirada = controles.instancia.target.clone().sub(sonda.camara.position)
+    await tocar(r, 1.5, 2)
+    expect(redondeado(sonda.camara.position.toArray())).toEqual([1.5, 1.6, 2])
+    expect(redondear(controles.instancia.target.clone().sub(sonda.camara.position))).toEqual(redondear(mirada))
+    expect(alPisar).toHaveBeenCalledTimes(1)
+    await r.update(dentro({ ...doc, elementos: [elementoNuevo(catalogoBase.get('sofa')!, { x: 300, y: 250 }, 's')] }, 0, alPisar))
+    expect(redondeado(sonda.camara.position.toArray())).toEqual([1.5, 1.6, 2])
+  })
+
+  it('un arrastre no mueve; con un mueble elegido, el primer toque solo lo suelta; desde fuera, el suelo no escucha', async () => {
+    const doc = documento()
+    const r = await ReactThreeTestRenderer.create(dentro(doc))
+    const puerta = redondeado(sonda.camara.position.toArray())
+    await tocar(r, 1.5, 2, 6)
+    expect(redondeado(sonda.camara.position.toArray())).toEqual(puerta)
+    almacen.getState().crear('salon', 400, 330, 250)
+    almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(catalogoBase.get('sofa')!, { x: 300, y: 250 }, 's')] }))
+    almacen.getState().irAPaso(2)
+    almacen.getState().seleccionar({ tipo: 'elemento', id: 's' })
+    expect(almacen.getState().seleccion).not.toBeNull()
+    await tocar(r, 1.5, 2)
+    expect(almacen.getState().seleccion).toBeNull()
+    expect(redondeado(sonda.camara.position.toArray())).toEqual(puerta)
+    await tocar(r, 1.5, 2)
+    expect(redondeado(sonda.camara.position.toArray())).toEqual([1.5, 1.6, 2])
+    await r.update(escena(doc, true, 0, false))
+    expect(suelo(r)).toBeUndefined()
   })
 })
 

@@ -40,6 +40,9 @@ for (const [ancho, alto] of [[768, 1024], [1024, 768], [1280, 800], [1440, 900]]
     await comprobar()
     await a3D(page)
     await comprobar()
+    await page.getByRole('button', { name: 'Desde dentro' }).click()
+    await expect(barra(page).getByRole('button', { name: 'Otro sitio' })).toBeVisible()
+    await comprobar()
   })
 }
 
@@ -156,6 +159,10 @@ test.describe('con el dedo', () => {
       await expect(barra(page).getByRole('button', { name: 'Medir' })).toBeInViewport({ ratio: 1 })
       await a3D(page, page.locator('.editor__pestanas').getByRole('button', { name: 'Ver en 3D' }))
       await comprobar()
+      await page.getByRole('button', { name: 'Desde dentro' }).click()
+      await comprobar()
+      await expect(barra(page).getByRole('button', { name: 'Desde dentro' })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByText('Toca el suelo para moverte')).toBeInViewport({ ratio: 1 })
     })
   }
 })

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { evento } from '../../analitica'
+import { sesion } from '../../cuenta/sesion'
 
 /** Ids de los tipos marcados con la estrella. */
 const CLAVE_FAVORITOS = 'decorazon.catalogo.favoritos'
@@ -61,7 +63,10 @@ export const leerRecientes = (): string[] => leer(CLAVE_RECIENTES)
 /** Marca o desmarca un tipo como favorito. */
 export function alternarFavorito(id: string): void {
   const actuales = leerFavoritos()
-  escribir(CLAVE_FAVORITOS, actuales.includes(id) ? actuales.filter((x) => x !== id) : [...actuales, id])
+  const quitar = actuales.includes(id)
+  // Con sesión o sin ella: decide si merece la pena llevar los favoritos a la cuenta (M-57).
+  if (!quitar) evento('favorito-marcado', { sesion: sesion.getState().haySesion() })
+  escribir(CLAVE_FAVORITOS, quitar ? actuales.filter((x) => x !== id) : [...actuales, id])
 }
 
 /** Apunta un tipo como usado hace poco: pasa al principio y la lista se queda en `MAXIMO_RECIENTES`. */

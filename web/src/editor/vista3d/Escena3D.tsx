@@ -2,8 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { useThree } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import { Object3D, Vector3, type DirectionalLight } from 'three'
-import { cajaPlanta, camaraAPlano, camaraDesdeDentro, camaraInicial, direccionSol, DISTANCIA_MIRADA_M, lucesInteriores, paredesQueTapan, type DocumentoDiseno, type Vec3 } from '../../nucleo'
+import { cajaPlanta, camaraAPlano, camaraInicial, direccionSol, DISTANCIA_MIRADA_M, lucesInteriores, paredesQueTapan, type DocumentoDiseno, type Punto, type Vec3 } from '../../nucleo'
+import { soltarMueble } from './arrastre3d'
 import Estancia3D from './Estancia3D'
+import { camaraDeMirada, miradaDeEntrada, miradasDe, sitioPisable } from './miradas'
 import Mueble3D from './Mueble3D'
 import SombrasSuaves from './SombrasSuaves'
 import { useContextoRestaurado } from './usarContextoRestaurado'
@@ -37,11 +39,15 @@ interface Props {
   sinResaltes?: boolean
   /** La cámara dentro de la estancia, como al entrar por la puerta (M-09). */
   desdeDentro?: boolean
+  /** Desde dentro, cuál de `miradasDe` (M-56): 0 es la entrada. */
+  sitio?: number
+  /** Desde dentro, tras ir a un punto tocando el suelo. */
+  alPisar?: () => void
   /** 'suaves' (la captura): sombras acumuladas en el suelo (`SombrasSuaves`) en vez de la dura del sol; cuestan un horneado. */
   sombras?: 'duras' | 'suaves'
 }
 
-export default function Escena3D({ doc, ocultar, encuadres, sinResaltes = false, desdeDentro = false, sombras = 'duras' }: Props) {
+export default function Escena3D({ doc, ocultar, encuadres, sinResaltes = false, desdeDentro = false, sitio = 0, alPisar, sombras = 'duras' }: Props) {
   const [inicial] = useState(() => camaraInicial(doc))
   const camara = useThree((e) => e.camera)
   const invalidate = useThree((e) => e.invalidate)
@@ -59,20 +65,21 @@ export default function Escena3D({ doc, ocultar, encuadres, sinResaltes = false,
   // Sincroniza con la cámara, que vive fuera de React.
   useEffect(actualizarOcultas, [actualizarOcultas])
 
-  // "Encuadrar" y entrar o salir: la cámara va a la posición inicial del modo (fuera, la de siempre; dentro, la puerta).
+  // "Encuadrar", entrar o salir y «Otro sitio»: la cámara va a la posición inicial del modo (fuera, la de siempre; dentro, la
+  // puerta) o al sitio elegido.
   // Montada ya desde dentro, también entra (el valor previo empieza en «fuera»).
-  const anterior = useRef({ encuadres, desdeDentro: false })
+  const anterior = useRef({ encuadres, desdeDentro: false, sitio })
   useEffect(() => {
-    if (anterior.current.encuadres === encuadres && anterior.current.desdeDentro === desdeDentro) return
-    anterior.current = { encuadres, desdeDentro }
-    const c = desdeDentro ? camaraDesdeDentro(doc) : camaraInicial(doc)
+    if (anterior.current.encuadres === encuadres && anterior.current.desdeDentro === desdeDentro && anterior.current.sitio === sitio) return
+    anterior.current = { encuadres, desdeDentro, sitio }
+    const c = desdeDentro ? camaraDeMirada(miradasDe(doc)[sitio] ?? miradaDeEntrada(doc)) : camaraInicial(doc)
     camara.position.set(...c.posicion)
     controles.current?.target.set(...c.objetivo)
     controles.current?.update()
     // Las paredes que tapan dependen de dónde quedó la cámara (update emite change, pero no en todos los controles).
     actualizarOcultas()
     invalidate()
-  }, [encuadres, desdeDentro, doc, camara, invalidate, actualizarOcultas])
+  }, [encuadres, desdeDentro, sitio, doc, camara, invalidate, actualizarOcultas])
   const [objetivoSol] = useState(() => new Object3D())
   const { distanciaMin, distanciaMax, objetivo } = camaraInicial(doc)
   const c = cajaPlanta(doc.estancia.planta)
@@ -105,7 +112,7 @@ export default function Escena3D({ doc, ocultar, encuadres, sinResaltes = false,
     const c = controles.current
     if (!c) return
     if (desdeDentro) {
-      const dentro = camaraDesdeDentro(doc)
+      const dentro = camaraDeMirada(miradaDeEntrada(doc))
       camara.position.set(...dentro.posicion)
       c.target.set(...dentro.objetivo)
     } else {
@@ -116,6 +123,20 @@ export default function Escena3D({ doc, ocultar, encuadres, sinResaltes = false,
     c.update()
     invalidate()
   }, [ox, oy, oz, camara, invalidate, desdeDentro, doc])
+
+  // Desde dentro, tocar el suelo lleva allí sin girar la cabeza. Con un mueble elegido, el primer toque solo lo suelta.
+  const irA = (p: Punto) => {
+    const c = controles.current
+    if (!c || soltarMueble()) return
+    const pie = sitioPisable(doc, p)
+    if (pie === null) return
+    const paso = new Vector3(pie.x / 100 - camara.position.x, 0, pie.y / 100 - camara.position.z)
+    camara.position.add(paso)
+    c.target.add(paso)
+    c.update()
+    invalidate()
+    alPisar?.()
+  }
 
   return (
     <>
@@ -166,7 +187,7 @@ export default function Escena3D({ doc, ocultar, encuadres, sinResaltes = false,
         minPolarAngle={desdeDentro ? POLAR_DENTRO : 0.1}
         maxPolarAngle={desdeDentro ? Math.PI - POLAR_DENTRO : Math.PI / 2 - 0.05}
       />
-      <Estancia3D doc={doc} ocultas={ocultas} sueloConSombra={sombras === 'duras'} />
+      <Estancia3D doc={doc} ocultas={ocultas} sueloConSombra={sombras === 'duras'} alTocarSuelo={desdeDentro ? irA : undefined} />
       {doc.elementos.map((e) => <Mueble3D key={e.id} elemento={e} sinResaltes={sinResaltes} />)}
       {/* Después de los muebles: el horneado recorre la escena en su layout effect y tiene que encontrarlos montados. */}
       {sombras === 'suaves' && <SombrasSuaves planta={planta} centro={centro} radio={radio} sol={sol} />}
