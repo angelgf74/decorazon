@@ -23,7 +23,7 @@ export default function Vista3D() {
   const [encuadres, setEncuadres] = useState(0)
   // Desde dentro (como al entrar por la puerta) las paredes no se ocultan: no tendría sentido.
   const [dentro, setDentro] = useState(false)
-  const [sitio, setSitio] = useState(0)
+  const [cambiosDeSitio, setCambiosDeSitio] = useState(0)
   const [pista, setPista] = useState(false)
   const contado = useRef(false)
   const sitios = useMemo(() => (dentro && doc ? miradasDe(doc).length : 1), [dentro, doc])
@@ -33,7 +33,6 @@ export default function Vista3D() {
     if (!dentro) evento('vista-por-dentro', { sitio: 'entrada' })
     contado.current = false
     setPista(!dentro && tocaPista())
-    setSitio(0)
     setDentro(!dentro)
   }
   const alMoverse = (como: 'suelo' | 'boton') => {
@@ -54,9 +53,9 @@ export default function Vista3D() {
               <button type="button" aria-pressed={dentro} onClick={alternarDentro}>{t.desdeDentro}</button>
               {/* Dentro, las paredes se ven siempre: en su lugar, cambiar de sitio (también lo da el teclado; tocar el suelo, no). */}
               {dentro
-                ? <button key="sitio" type="button" disabled={sitios < 2} onClick={() => { setSitio((sitio + 1) % sitios); alMoverse('boton') }}>{t.otroSitio}</button>
+                ? <button key="sitio" type="button" disabled={sitios < 2} onClick={() => { setCambiosDeSitio(cambiosDeSitio + 1); alMoverse('boton') }}>{t.otroSitio}</button>
                 : <button key="paredes" type="button" aria-pressed={ocultar} title={t.ocultarParedesPista} onClick={() => setOcultar(!ocultar)}>{t.ocultarParedes}</button>}
-              <button type="button" className="boton-icono" aria-label={t.encuadrar} title={t.encuadrar} onClick={() => { setSitio(0); setEncuadres(encuadres + 1) }}>
+              <button type="button" className="boton-icono" aria-label={t.encuadrar} title={t.encuadrar} onClick={() => setEncuadres(encuadres + 1)}>
                 <Icono nombre="encuadrar" /><span className="controles__texto">{t.encuadrar}</span>
               </button>
             </div>
@@ -64,7 +63,7 @@ export default function Vista3D() {
           </ControlesDeVista>
           {/* Pulsar el vacío (o el suelo, mirando desde fuera) solo suelta un mueble: lo seleccionado en el paso 1 sigue. */}
           <Lienzo3D shadows frameloop="demand" dpr={[1, 2]} camera={{ fov: 45 }} onPointerMissed={() => soltarMueble()}>
-            <Escena doc={doc} ocultar={ocultar} encuadres={encuadres} desdeDentro={dentro} sitio={sitio} alPisar={() => alMoverse('suelo')} />
+            <Escena doc={doc} ocultar={ocultar} encuadres={encuadres} desdeDentro={dentro} cambiosDeSitio={cambiosDeSitio} alPisar={() => alMoverse('suelo')} />
           </Lienzo3D>
         </SinFallos>
       ) : aviso}

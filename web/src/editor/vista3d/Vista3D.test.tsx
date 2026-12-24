@@ -147,14 +147,14 @@ describe('Vista3D', () => {
     render(<Vista3D />)
     const dentro = screen.getByRole('button', { name: 'Desde dentro' })
     await userEvent.click(dentro)
-    expect(screen.getByText('Toca el suelo para moverte')).toBeInTheDocument()
+    expect(screen.getByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Otro sitio' }))
-    expect(screen.queryByText('Toca el suelo para moverte')).toBeNull()
+    expect(screen.queryByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Otro sitio' }))
     expect(vi.mocked(evento).mock.calls.filter(([n]) => n === 'vista-por-dentro')).toEqual([['vista-por-dentro', { sitio: 'entrada' }], ['vista-por-dentro', { sitio: 'boton' }]])
     await userEvent.click(dentro)
     await userEvent.click(dentro)
-    expect(screen.queryByText('Toca el suelo para moverte')).toBeNull()
+    expect(screen.queryByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toBeNull()
   })
 
   it('en un cuarto con un solo sitio, "Otro sitio" va desactivado', async () => {

@@ -42,6 +42,17 @@ describe('miradaDeEntrada', () => {
     expect(miradaDeEntrada(con(vacio, 'armario', delante(vacio, 0)))).toEqual(miradaDeEntrada(vacio))
   })
 
+  it.each(['espejo', 'cuadro', 'cortina'])('en un baño de 200, un %s en la pared de enfrente no desvía la mirada', (tipo) => {
+    const vacio = documentoNuevo('bano', 220, 200, 250)
+    expect(miradaDeEntrada(con(vacio, tipo, { x: 110, y: 197 }, { rotacion: 180 }))).toEqual(miradaDeEntrada(vacio))
+  })
+
+  it('en una L estrecha no se queda mirando a la pared del entrante', () => {
+    const doc = documentoNuevo('salon', 600, 600, 250, { forma: 'ele', esquina: 'abajo-derecha', entranteAncho: 450, entranteLargo: 450 })
+    // Desde la entrada y desde cada rincón, metro y medio por delante sigue siendo estancia.
+    for (const { pie, rumbo } of miradasDe(doc)) expect(contienePunto(doc.estancia.planta, sumar(pie, escalar(rumbo, 149)))).toBe(true)
+  })
+
   it('una columna también tapa', () => {
     const doc = salon()
     const c = delante(doc, 80)
@@ -73,6 +84,14 @@ describe('miradasDe', () => {
       expect(contienePunto(doc.estancia.planta, pie)).toBe(true)
       expect(distanciaAlBorde(doc.estancia.planta, pie)).toBeGreaterThan(55)
     }
+  })
+
+  it('en una U se llega al final de los dos brazos', () => {
+    const doc = documentoNuevo('salon', 600, 500, 250)
+    doc.estancia.planta = [[0, 0], [600, 0], [600, 500], [450, 500], [450, 150], [150, 150], [150, 500], [0, 500]].map(([x, y]) => ({ x: x!, y: y! }))
+    const pies = miradasDe(doc).map((m) => m.pie)
+    expect(pies.some((p) => p.y > 400 && p.x < 150)).toBe(true)
+    expect(pies.some((p) => p.y > 400 && p.x > 450)).toBe(true)
   })
 
   it('un rincón con un armario no cuenta, y en un cuarto pequeño solo queda la entrada', () => {

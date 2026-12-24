@@ -327,7 +327,7 @@ export const textos = {
     ocultarParedesPista: 'Ocultar paredes delante',
     desdeDentro: 'Desde dentro',
     otroSitio: 'Otro sitio',
-    tocaElSuelo: 'Toca el suelo para moverte',
+    tocaElSuelo: 'Toca el suelo o pulsa «Otro sitio» para moverte',
     encuadrar: 'Encuadrar',
   },
   disenos: {
@@ -589,7 +589,7 @@ export const textos = {
     anonimoTitulo: 'Sin cuenta',
     anonimo: 'El diseño que haces sin cuenta vive solo en tu navegador: no se envía a ningún sitio.',
     medimosTitulo: 'Qué medimos',
-    medimos: 'Medimos de forma anónima cuántas visitas hay y qué partes se usan (por ejemplo, cuántas veces se abre la vista 3D, qué muebles se colocan, qué se busca en el catálogo sin encontrarlo, sin correos ni números, o si se marcan favoritos con la sesión iniciada): sin tu cuenta, sin tu diseño y sin nada que te identifique. En la dirección de la página, el identificador de un diseño se sustituye por «:id» antes de contarla.',
+    medimos: 'Medimos de forma anónima cuántas visitas hay y qué partes se usan (por ejemplo, cuántas veces se abre la vista 3D, qué muebles se colocan, qué se busca en el catálogo sin encontrarlo, sin correos ni números, o si se marcan favoritos o se reutilizan productos de tienda con la sesión iniciada): sin tu cuenta, sin tu diseño y sin nada que te identifique. En la dirección de la página, el identificador de un diseño se sustituye por «:id» antes de contarla.',
     borrarTitulo: 'Borrar tu cuenta',
     borrar: 'Si borras tu cuenta, se borra todo lo que guardamos de ti, diseños incluidos.',
     contactoTitulo: 'Contacto',

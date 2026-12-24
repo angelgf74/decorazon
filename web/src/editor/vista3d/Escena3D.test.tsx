@@ -174,8 +174,8 @@ describe('Escena3D: desde dentro', () => {
     expect(controles.props['rotateSpeed']).toBe(1)
   })
 
-  const dentro = (doc: DocumentoDiseno, sitio = 0, alPisar?: () => void) => (
-    <><Escena3D doc={doc} ocultar encuadres={0} desdeDentro sitio={sitio} alPisar={alPisar} /><Sonda /></>
+  const dentro = (doc: DocumentoDiseno, cambios = 0, alPisar?: () => void) => (
+    <><Escena3D doc={doc} ocultar encuadres={0} desdeDentro cambiosDeSitio={cambios} alPisar={alPisar} /><Sonda /></>
   )
   type Escena = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>
   const suelo = (r: Escena) => r.scene.findAll((n) => n.type === 'Mesh')[0]!.props['onClick'] as ((e: ThreeEvent<MouseEvent>) => void) | undefined
@@ -189,6 +189,58 @@ describe('Escena3D: desde dentro', () => {
     const c = camaraDeMirada(miradasDe(doc)[1]!)
     expect(redondeado(sonda.camara.position.toArray())).toEqual(redondeado(c.posicion))
     expect(redondeado(controles.instancia.target.toArray())).toEqual(redondeado(c.objetivo))
+  })
+
+  it('«Otro sitio» siempre mueve: tras cambiar la planta o tras mover un mueble que reordena los sitios', async () => {
+    const doc = documento(), donde = () => redondeado(sonda.camara.position.toArray())
+    const r = await ReactThreeTestRenderer.create(dentro(doc))
+    let n = 0, antes = donde()
+    const mueve = async (d: DocumentoDiseno) => {
+      await r.update(dentro(d, ++n))
+      expect(donde()).not.toEqual(antes)
+      antes = donde()
+    }
+    const total = miradasDe(doc).length
+    for (let i = 1; i < total; i++) await mueve(doc)
+    const grande = { ...documentoNuevo('salon', 500, 330, 250), aberturas: doc.aberturas }
+    await r.update(dentro(grande, n))
+    antes = donde()
+    await mueve(grande)
+    const armarioEn = (x: number, y: number) => ({ ...grande, elementos: [elementoNuevo(catalogoBase.get('armario')!, { x, y }, 'a')] })
+    const ocupado = armarioEn(440, 270), libre = armarioEn(250, 30)
+    await r.update(dentro(ocupado, n))
+    for (let i = 0; i < 3; i++) { await mueve(ocupado); await r.update(dentro(libre, n)); await mueve(libre); await r.update(dentro(ocupado, n)) }
+  })
+
+  it('si la planta cambia sin cambiar de tamaño y deja la cámara fuera, vuelve a la entrada', async () => {
+    const doc = documentoNuevo('salon', 600, 600, 250)
+    const r = await ReactThreeTestRenderer.create(dentro(doc))
+    await tocar(r, 5.4, 5.4)
+    expect(redondeado(sonda.camara.position.toArray())).toEqual([5.4, 1.6, 5.4])
+    const ele = documentoNuevo('salon', 600, 600, 250, { forma: 'ele', esquina: 'abajo-derecha', entranteAncho: 200, entranteLargo: 200 })
+    await r.update(dentro(ele))
+    expect(redondeado(sonda.camara.position.toArray())).toEqual([3, 1.6, 0.6])
+  })
+
+  it('desde dentro, el toque en una alfombra pasa al suelo; en un sofá o desde fuera, selecciona', async () => {
+    almacen.getState().crear('salon', 400, 330, 250)
+    almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(catalogoBase.get('alfombra')!, { x: 200, y: 165 }, 'a'), elementoNuevo(catalogoBase.get('sofa')!, { x: 200, y: 270 }, 's')] }))
+    const doc = almacen.getState().documento!
+    const r = await ReactThreeTestRenderer.create(dentro(doc))
+    const pulsar = async (id: string) => {
+      const stopPropagation = vi.fn()
+      const color = doc.elementos.findIndex((e) => e.id === id)
+      const grupo = r.scene.findAll((n) => n.type === 'Group' && n.children.length > 0).at(color - doc.elementos.length)!
+      await ReactThreeTestRenderer.act(async () => (grupo.findAll((n) => n.type === 'Mesh')[0]!.props['onClick'] as (e: unknown) => void)({ delta: 0, stopPropagation }))
+      return stopPropagation.mock.calls.length
+    }
+    expect(await pulsar('a')).toBe(0)
+    expect(almacen.getState().seleccion).toBeNull()
+    expect(await pulsar('s')).toBe(1)
+    expect(almacen.getState().seleccion).toEqual({ tipo: 'elemento', id: 's' })
+    await r.update(escena(doc, true, 0, false))
+    expect(await pulsar('a')).toBe(1)
+    expect(almacen.getState().seleccion).toEqual({ tipo: 'elemento', id: 'a' })
   })
 
   it('tocar el suelo lleva allí sin girar la cabeza, y añadir un mueble después no devuelve a la puerta', async () => {

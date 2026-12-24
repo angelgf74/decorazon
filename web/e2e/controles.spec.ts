@@ -162,7 +162,7 @@ test.describe('con el dedo', () => {
       await page.getByRole('button', { name: 'Desde dentro' }).click()
       await comprobar()
       await expect(barra(page).getByRole('button', { name: 'Desde dentro' })).toBeInViewport({ ratio: 1 })
-      await expect(page.getByText('Toca el suelo para moverte')).toBeInViewport({ ratio: 1 })
+      await expect(page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toBeInViewport({ ratio: 1 })
     })
   }
 })

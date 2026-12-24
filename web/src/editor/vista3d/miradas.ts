@@ -20,6 +20,8 @@ const OJOS_CM = 160
 /** La misma inclinación que `camaraDesdeDentro` (lo comprueba miradas.test.ts). */
 const CABECEO_RAD = (-10 * Math.PI) / 180
 const DESPEJADO_CM = 150
+/** Lo que va pegado a la pared de enfrente (un espejo, una cortina) no quita más vista que ella. */
+const FONDO_PEGADO_CM = 40
 const PASO_GRADOS = 15
 /** Lo mínimo entre la cámara y una pared o un mueble alto: más cerca, el plano de corte de la cámara enseña lo de detrás. */
 const MARGEN_CM = 25
@@ -61,15 +63,16 @@ function despejado(poligonos: Punto[][], pie: Punto, rumbo: Punto): number {
 }
 
 /**
- * El rumbo más parecido a `preferido` con sitio por delante. Solo se cambia si lo que estorba es un mueble o una columna:
- * una pared cerca (un baño pequeño) no es algo que esquivar.
+ * El rumbo más parecido a `preferido` (hacia `centro`) con sitio por delante. En la entrada, una pared cerca solo se esquiva
+ * si tapa el centro (el entrante de una L): en un baño pequeño no hay nada que esquivar. En los rincones, `paredes` siempre.
  */
-function rumboDespejado(planta: Punto[], tapan: Punto[][], pie: Punto, preferido: Punto): { rumbo: Punto; cm: number } {
+function rumboDespejado(planta: Punto[], tapan: Punto[][], pie: Punto, preferido: Punto, paredes: boolean): { rumbo: Punto; cm: number } {
   // Dentro de un mueble se ve a través de él (las caras se pintan solo por fuera): no estorba.
   const estorbos = tapan.filter((h) => !contienePunto(h, pie))
   const todo = [planta, ...estorbos]
   let mejor = { rumbo: preferido, cm: despejado(todo, pie, preferido) }
-  if (despejado(estorbos, pie, preferido) >= Math.min(DESPEJADO_CM, despejado([planta], pie, preferido))) return mejor
+  const hastaPared = despejado([planta], pie, preferido)
+  if (despejado(estorbos, pie, preferido) >= Math.min(DESPEJADO_CM, hastaPared - FONDO_PEGADO_CM) && (!paredes || hastaPared >= DESPEJADO_CM)) return mejor
   for (let g = PASO_GRADOS; g <= 180; g += PASO_GRADOS) {
     for (const grados of [g, -g]) {
       const rumbo = rotar(preferido, grados), cm = despejado(todo, pie, rumbo)
@@ -83,11 +86,27 @@ function rumboDespejado(planta: Punto[], tapan: Punto[][], pie: Punto, preferido
 const seCabe = (planta: Punto[], tapan: Punto[][], p: Punto, margen = MARGEN_CM) =>
   contienePunto(planta, p) && distanciaAlBorde(planta, p) >= margen && tapan.every((h) => !contienePunto(h, p) && distanciaAlBorde(h, p) >= margen)
 
+const centroDe = (planta: Punto[]): Punto => {
+  const c = cajaPlanta(planta)
+  return { x: (c.minX + c.maxX) / 2, y: (c.minY + c.maxY) / 2 }
+}
+
 /** Como al entrar por la puerta, pero mirando a donde se ve algo. */
 export function miradaDeEntrada(doc: DocumentoDiseno, tapan = loQueTapa(doc)): Mirada {
   const { posicion: p, objetivo: o } = camaraDesdeDentro(doc)
   const pie = { x: p[0] * 100, y: p[2] * 100 }
-  return { pie, rumbo: rumboDespejado(doc.estancia.planta, tapan, pie, unitario({ x: o[0] - p[0], y: o[2] - p[2] })).rumbo }
+  const { planta } = doc.estancia, rumbo = unitario({ x: o[0] - p[0], y: o[2] - p[2] })
+  const sinCentro = hasta(planta, pie, rumbo) < distancia(pie, centroDe(planta))
+  return { pie, rumbo: rumboDespejado(planta, tapan, pie, rumbo, sinCentro).rumbo }
+}
+
+/** El que toca después de `actual`, saltando aquel en el que ya se está: la lista cambia al editar, y pulsar siempre tiene que mover. */
+export function siguienteSitio(miradas: Mirada[], actual: number, desde: Punto): number {
+  for (let i = 1; i <= miradas.length; i++) {
+    const k = (actual + i) % miradas.length
+    if (distancia(miradas[k]!.pie, desde) >= ENTRE_SITIOS_CM / 2) return k
+  }
+  return 0
 }
 
 /** Los sitios por los que pasa «Otro sitio»: la entrada y hasta cuatro rincones con vista, primero el más alejado de los ya elegidos. */
@@ -95,7 +114,7 @@ export function miradasDe(doc: DocumentoDiseno): Mirada[] {
   const { planta } = doc.estancia
   const tapan = loQueTapa(doc)
   const miradas = [miradaDeEntrada(doc, tapan)]
-  const caja = cajaPlanta(planta), centro = { x: (caja.minX + caja.maxX) / 2, y: (caja.minY + caja.maxY) / 2 }
+  const centro = centroDe(planta)
   const rincones = planta.flatMap((v, i): Mirada[] => {
     const antes = unitario(restar(v, planta.at(i - 1)!)), despues = unitario(restar(planta[(i + 1) % planta.length]!, v))
     // La planta va en sentido horario con la y hacia abajo: gira a la derecha en un rincón, y el interior queda a ese lado.
@@ -103,7 +122,7 @@ export function miradasDe(doc: DocumentoDiseno): Mirada[] {
     const n1 = { x: -antes.y, y: antes.x }, n2 = { x: -despues.y, y: despues.x }
     const pie = sumar(v, escalar(sumar(n1, n2), RINCON_CM / (1 + n1.x * n2.x + n1.y * n2.y)))
     if (!seCabe(planta, tapan, pie) || distancia(pie, centro) < 1) return []
-    const { rumbo, cm } = rumboDespejado(planta, tapan, pie, unitario(restar(centro, pie)))
+    const { rumbo, cm } = rumboDespejado(planta, tapan, pie, unitario(restar(centro, pie)), true)
     return cm >= ENTRE_SITIOS_CM ? [{ pie, rumbo }] : []
   })
   const lejos = (m: Mirada) => Math.min(...miradas.map((x) => distancia(x.pie, m.pie)))

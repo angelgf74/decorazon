@@ -55,7 +55,7 @@ test('vista 3D: canvas con contenido, sin errores y paredes alternables', async 
   await dentro.click()
   await expect(dentro).toHaveAttribute('aria-pressed', 'true')
   await expect(paredes).toHaveCount(0)
-  await expect(page.getByText('Toca el suelo para moverte')).toBeVisible()
+  await expect(page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toBeVisible()
   // «Otro sitio» y tocar el suelo cambian lo que se ve.
   const cambia = async (accion: () => Promise<void>) => {
     let quieta = await lienzo.screenshot()
@@ -64,7 +64,7 @@ test('vista 3D: canvas con contenido, sin errores y paredes alternables', async 
     await expect.poll(async () => Buffer.compare(await lienzo.screenshot(), quieta) !== 0, { timeout: 10000 }).toBe(true)
   }
   await cambia(() => page.getByRole('button', { name: 'Otro sitio' }).click())
-  await expect(page.getByText('Toca el suelo para moverte')).toHaveCount(0)
+  await expect(page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toHaveCount(0)
   await dentro.click()
   await expect(dentro).toHaveAttribute('aria-pressed', 'false')
   await expect(paredes).toBeVisible()
@@ -147,7 +147,7 @@ test.describe('vista 3D desde dentro, con el dedo', () => {
     await page.getByRole('button', { name: 'Crear estancia' }).click()
     await page.getByRole('button', { name: '3D', exact: true }).click()
     await page.getByRole('button', { name: 'Desde dentro' }).click()
-    const pista = page.getByText('Toca el suelo para moverte'), lienzo = page.locator('canvas')
+    const pista = page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte'), lienzo = page.locator('canvas')
     await expect(pista).toBeVisible()
     await expect(lienzo).toBeVisible()
     const c = (await lienzo.boundingBox())!, x = c.x + c.width / 2, y = c.y + c.height / 2
