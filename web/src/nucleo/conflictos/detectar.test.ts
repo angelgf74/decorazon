@@ -187,6 +187,31 @@ describe('detectarConflictos', () => {
     }
   })
 
+  describe('un mueble cerca de una ventana', () => {
+    const conVentana = (x: number, tipo = 'armario', abreHaciaDentro = false) => {
+      const doc = base()
+      doc.aberturas.push({ id: 'v1', tipo: 'ventana', pared: 1, posicion: 100, ancho: 100, alto: 120, alturaSuelo: 90, abreHaciaDentro })
+      doc.elementos.push(elemento(tipo, x, 150, 90, {}, {}, 'a1'))
+      return detectarConflictos(doc, catalogoBase).filter((c) => c.ids.includes('v1'))
+    }
+    // El armario tiene 60 de fondo: con el centro en 400 − 30 − d queda a d cm de la pared de la derecha.
+    it('a 5 cm la tapa, y no se repite con el aviso', () => {
+      expect(conVentana(365)).toMatchObject([{ tipo: 'tapaVentana', gravedad: 'error' }])
+    })
+    it('a 15 cm, aviso', () => {
+      expect(conVentana(355)).toMatchObject([{ tipo: 'cercaDeVentana', gravedad: 'aviso', ids: ['a1', 'v1'], mensaje: 'El armario queda a menos de 30 cm de la ventana' }])
+    })
+    it('a 30 cm, nada', () => {
+      expect(conVentana(340)).toEqual([])
+    })
+    it('un mueble más bajo que la ventana, nada', () => {
+      expect(conVentana(365, 'mesita')).toEqual([])
+    })
+    it('si la ventana abre hacia dentro y choca, solo el choque', () => {
+      expect(conVentana(355, 'armario', true).map((c) => c.tipo)).toEqual(['apertura'])
+    })
+  })
+
   it('cómoda delante de un radiador', () => {
     const doc = base()
     doc.estructura.push({ id: 'r1', tipo: 'radiador', pared: 0, posicion: 100, ancho: 80, alto: 60, fondo: 10, alturaSuelo: 20 })

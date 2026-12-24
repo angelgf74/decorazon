@@ -1,4 +1,5 @@
 import { textos } from '../../textos'
+import { enLaPared, tramosOcupados } from '../conflictos/solapesDeEstancia'
 import { puntoInterior, tramoVertical } from '../geometria/poligono'
 import type { Abertura, Columna, DocumentoDiseno, Estructura, Puerta, Radiador, Ventana, Viga } from '../modelo/documento'
 import { comprobarEstancia, longitudPared } from './planta'
@@ -6,23 +7,39 @@ import type { ResultadoEdicion } from './resultado'
 
 const falla = (motivo: string): ResultadoEdicion => ({ ok: false, motivo })
 
-/** Posición que centra un hueco de `ancho` en la pared, o null si la pared no existe. */
-function centrada(doc: DocumentoDiseno, pared: number, ancho: number): number | null {
-  const planta = doc.estancia.planta
-  if (!Number.isInteger(pared) || pared < 0 || pared >= planta.length) return null
-  return Math.round((longitudPared(planta, pared) - ancho) / 2)
+const existePared = (doc: DocumentoDiseno, pared: number) => Number.isInteger(pared) && pared >= 0 && pared < doc.estancia.planta.length
+
+/**
+ * Dónde va una pieza nueva en su pared: en el centro o, si allí pisa a otra que está a su altura, en el tramo libre más
+ * cercano. Si no cabe en ninguno, en el centro (y sale el aviso). `h.posicion` no se mira.
+ */
+export function posicionLibreEnPared(doc: DocumentoDiseno, h: Abertura | Radiador): number {
+  const largo = longitudPared(doc.estancia.planta, h.pared)
+  const centro = Math.round((largo - h.ancho) / 2)
+  const { zMin, zMax } = enLaPared(h)
+  const ocupados = tramosOcupados(doc, h.pared, zMin, zMax).sort((a, b) => a[0] - b[0])
+  let mejor: number | undefined
+  let desde = 0
+  for (const [a, b] of [...ocupados, [largo, largo] as [number, number]]) {
+    const min = Math.ceil(desde - 1e-6), max = Math.floor(a - h.ancho + 1e-6)
+    if (min <= max) {
+      const p = Math.min(Math.max(centro, min), max)
+      if (mejor === undefined || Math.abs(p - centro) < Math.abs(mejor - centro)) mejor = p
+    }
+    desde = Math.max(desde, b)
+  }
+  return mejor ?? centro
 }
 
 export function anadirAbertura(doc: DocumentoDiseno, tipo: 'puerta' | 'ventana', pared: number): ResultadoEdicion {
-  const ancho = tipo === 'puerta' ? 82 : 120
-  const posicion = centrada(doc, pared, ancho)
-  if (posicion === null) return falla(textos.edicion.cambioNoValido)
+  if (!existePared(doc, pared)) return falla(textos.edicion.cambioNoValido)
   const id = crypto.randomUUID()
   // Las medidas por defecto se recortan para que quepan bajo un techo bajo.
   const techo = doc.estancia.alto
   const abertura: Abertura = tipo === 'puerta'
-    ? { id, tipo, pared, posicion, ancho, alto: Math.min(203, techo), hoja: 'abatible', bisagra: 'izquierda', abreHacia: 'dentro' }
-    : { id, tipo, pared, posicion, ancho, alto: Math.min(120, techo - 90), alturaSuelo: 90, abreHaciaDentro: true }
+    ? { id, tipo, pared, posicion: 0, ancho: 82, alto: Math.min(203, techo), hoja: 'abatible', bisagra: 'izquierda', abreHacia: 'dentro' }
+    : { id, tipo, pared, posicion: 0, ancho: 120, alto: Math.min(120, techo - 90), alturaSuelo: 90, abreHaciaDentro: true }
+  abertura.posicion = posicionLibreEnPared(doc, abertura)
   return comprobarEstancia({ ...doc, aberturas: [...doc.aberturas, abertura] })
 }
 
@@ -30,9 +47,9 @@ export function anadirEstructura(doc: DocumentoDiseno, tipo: 'columna' | 'viga' 
   const id = crypto.randomUUID()
   let nueva: Estructura
   if (tipo === 'radiador') {
-    const posicion = centrada(doc, pared, 80)
-    if (posicion === null) return falla(textos.edicion.cambioNoValido)
-    nueva = { id, tipo, pared, posicion, ancho: 80, alto: 60, fondo: 10, alturaSuelo: 15 }
+    if (!existePared(doc, pared)) return falla(textos.edicion.cambioNoValido)
+    nueva = { id, tipo, pared, posicion: 0, ancho: 80, alto: 60, fondo: 10, alturaSuelo: 15 }
+    nueva.posicion = posicionLibreEnPared(doc, nueva)
   } else {
     // Dentro de la planta aunque sea una L; la viga cruza de pared a pared por la vertical de ese punto.
     const p = puntoInterior(doc.estancia.planta)

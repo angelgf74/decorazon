@@ -11,7 +11,8 @@ export function registrarConflictos(servidor: McpServer, { api }: Contexto): voi
     {
       title: 'Detectar conflictos',
       description: 'Comprueba el diseño con las mismas reglas que el editor y devuelve sus `conflictos`, sin cambiar nada ni guardar: '
-        + 'cada uno con su `tipo` (`fueraDeEstancia`, `solape`, `techo`, `viga`, `apertura`, `tapaVentana`, `tapaRadiador` o `pasoEstrecho`), '
+        + 'cada uno con su `tipo` (`fueraDeEstancia`, `solape`, `techo`, `viga`, `apertura`, `tapaVentana`, `tapaRadiador`, `pasoEstrecho`, '
+        + '`solapeEnEstancia` —puertas, ventanas, radiadores o columnas que se pisan— o `cercaDeVentana`), '
         + 'su `gravedad` (`error`: p. ej. un mueble que se sale de la estancia o pisa a otro; `aviso`: p. ej. un paso estrecho entre muebles), '
         + 'su `mensaje` ya redactado y los `ids` de los elementos implicados (el primero es al que se atribuye). Una lista vacía es un diseño sin conflictos. '
         + 'Devuelve como mucho 50, los errores primero; `conflictosSinMostrar` dice cuántos más hay. '
