@@ -73,3 +73,38 @@ describe('PanelCatalogo: búsquedas sin resultado (lo que falta en el catálogo)
     expect(sinResultados()).toEqual([])
   })
 })
+
+describe('PanelCatalogo: cuántos muebles encuentra la búsqueda (lector de pantalla)', () => {
+  const region = () => document.querySelector('.panel-catalogo [aria-live="polite"]')!
+  const tarjetas = () => document.querySelectorAll('.panel-catalogo li').length
+
+  it('la región está siempre, vacía, y al dejar de escribir dice el número final una sola vez', () => {
+    const nodo = region()
+    expect(nodo).toHaveTextContent('')
+    escribir('ca')
+    esperar(300)
+    escribir('cama')
+    esperar(300)
+    expect(nodo).toHaveTextContent('')
+    esperar(300)
+    expect(tarjetas()).toBeGreaterThan(1)
+    expect(nodo).toHaveTextContent(textos.catalogo.encontrados(tarjetas()))
+    expect(region()).toBe(nodo)
+  })
+
+  it('uno en singular; ninguno, con el mismo texto que se ve, y sin otro status que lo repita', () => {
+    expect(textos.catalogo.encontrados(1)).toBe('1 mueble')
+    escribir('piano')
+    esperar(600)
+    expect(region()).toHaveTextContent(textos.catalogo.sinResultados)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('borrar la búsqueda vacía el anuncio', () => {
+    escribir('cama')
+    esperar(600)
+    escribir('')
+    esperar(600)
+    expect(region()).toHaveTextContent('')
+  })
+})

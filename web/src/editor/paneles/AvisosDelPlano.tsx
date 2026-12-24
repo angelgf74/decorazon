@@ -1,31 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
+import { useAnuncio } from '../comunes/usarAnuncio'
 import { almacen, useEditor } from '../estado/almacen'
 import { useGruposDeAvisos } from '../estado/conflictos'
 
 const t = textos.avisos
-
-/** Cuánto espera el anuncio al lector de pantalla: un arrastre cambia los avisos muchas veces seguidas y solo cuenta el final. */
-const RETARDO_ANUNCIO_MS = 600
-
-/**
- * Texto para el lector de pantalla: el número de avisos cuando lleva `RETARDO_ANUNCIO_MS` sin cambiar. Un número que no cambia
- * no se vuelve a anunciar (mover un mueble que sigue en conflicto no dice nada nuevo) y lo que ya había al abrir tampoco: se
- * compara con el último valor visto, lo que también resiste el doble efecto de StrictMode.
- */
-function useAnuncio(n: number): string {
-  const [anuncio, setAnuncio] = useState('')
-  const anterior = useRef(n)
-  useEffect(() => {
-    if (n === anterior.current) return
-    anterior.current = n
-    const id = setTimeout(() => setAnuncio(n === 0 ? t.todoBien : textos.barra.avisos(n)), RETARDO_ANUNCIO_MS)
-    return () => clearTimeout(id)
-  }, [n])
-  return anuncio
-}
 
 /**
  * Chip sobre el plano, arriba a la izquierda, en las dos vistas: verde si todo cabe; si no, cuántos avisos hay y, al
@@ -35,7 +16,7 @@ export default function AvisosDelPlano() {
   const n = useGruposDeAvisos().length
   const hayDocumento = useEditor((e) => e.documento !== null)
   const abiertos = useEditor((e) => e.avisosAbiertos)
-  const anuncio = useAnuncio(n)
+  const anuncio = useAnuncio(n === 0 ? t.todoBien : textos.barra.avisos(n))
   if (!hayDocumento) return null
   const { abrirAvisos } = almacen.getState()
   const alternar = (e: MouseEvent<HTMLButtonElement>) => {

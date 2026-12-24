@@ -504,9 +504,11 @@ describe('BarraSuperior: «Compartir» en «Más acciones» (M-51)', () => {
     await userEvent.click(mas())
     expect(document.querySelector('.menu__opcion')).toHaveTextContent(t.boton)
     await userEvent.click(screen.getByRole('button', { name: t.boton }))
-    expect(await screen.findByLabelText(t.enlace)).toHaveValue(`${location.origin}/compartido/tok_1`)
+    // El diálogo se abre en un efecto, tras pintarse: hasta entonces sus botones no son accesibles.
+    const cerrar = await screen.findByRole('button', { name: t.cerrar })
+    expect(screen.getByLabelText(t.enlace)).toHaveValue(`${location.origin}/compartido/tok_1`)
     expect(screen.queryByRole('button', { name: t.crear })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: t.cerrar }))
+    await userEvent.click(cerrar)
     expect(screen.queryByRole('heading', { name: t.titulo('Cocina') })).toBeNull()
     expect(mas()).toHaveFocus()
   })

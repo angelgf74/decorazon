@@ -296,6 +296,7 @@ export const textos = {
     ayuda: 'Pulsa un mueble para ponerlo en un sitio libre o arrástralo al plano',
     buscar: 'Buscar mueble',
     sinResultados: 'Ningún mueble coincide',
+    encontrados: (n: number) => (n === 1 ? '1 mueble' : `${n} muebles`),
     grupos: 'Grupos del catálogo',
     pestanas: { decoracion: 'Decoración', otros: 'Otros', favoritos: 'Favoritos y usados hace poco' },
     sinFavoritos: 'Marca un mueble con la estrella y saldrá aquí',
