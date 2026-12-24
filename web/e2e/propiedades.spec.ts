@@ -105,6 +105,32 @@ test.describe('con ratón', () => {
     await expect(page.getByText(/^Por ejemplo/)).toBeVisible()
   })
 
+  for (const [ancho, alto] of [[390, 844], [1024, 768]] as const) {
+    test(`a ${ancho} px, un producto de tienda se guarda desde su enlace sin abrir lo plegado`, async ({ page }) => {
+      await dormitorio(page, 1280, 800)
+      await poner(page, 'cama')
+      await page.setViewportSize({ width: ancho, height: alto })
+      const mas = page.locator('.panel__mas')
+      if (await mas.isVisible()) await mas.click()
+      await page.getByRole('button', { name: 'Es de una tienda' }).click()
+      const formulario = page.locator('form.producto-tienda')
+      const desborde = () => page.locator('.editor__derecha').evaluate((d) => d.scrollWidth - d.clientWidth)
+      await formulario.getByLabel('Enlace').fill('https://www.mueblesgarcia.es/123')
+      await formulario.getByLabel('Nombre del producto').fill('Cama Roma')
+      await expect(formulario.getByLabel('Tienda')).toHaveValue('mueblesgarcia.es')
+      await expect(formulario.getByLabel('Precio (€)')).toBeHidden()
+      expect(await desborde()).toBe(0)
+      const plegado = formulario.getByRole('button', { name: 'Referencia, precio y fecha' })
+      await plegado.click()
+      await expect(formulario.getByLabel('Precio (€)')).toBeVisible()
+      expect(await desborde()).toBe(0)
+      await plegado.click()
+      await formulario.getByRole('button', { name: 'Guardar' }).click()
+      await expect(page.getByRole('heading', { name: 'Cama Roma' })).toBeVisible()
+      await expect(page.locator('.producto-tienda__ficha')).toContainText('mueblesgarcia.es')
+    })
+  }
+
   test('a 390 px, el rango de una viga no desborda la ficha', async ({ page }) => {
     await dormitorio(page, 1280, 800)
     await page.getByRole('button', { name: '1 Estancia' }).click()

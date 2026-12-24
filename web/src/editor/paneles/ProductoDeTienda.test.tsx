@@ -2,7 +2,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { anadirElemento, catalogoBase, vincularTienda, type OrigenTienda } from '../../nucleo'
+import { anadirElemento, cambiarTipo, catalogoBase, vincularTienda, type OrigenTienda } from '../../nucleo'
 import { textos } from '../../textos'
 import { hoy } from '../comunes/formatos'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
@@ -28,6 +28,8 @@ const elemento = () => almacen.getState().documento!.elementos[0]!
 
 async function rellenar(etiqueta: string, valor: string) {
   const campo = screen.getByLabelText(etiqueta)
+  // Referencia, precio y fecha van plegados.
+  if (campo.closest('[hidden]')) await userEvent.click(screen.getByRole('button', { name: t.masDatos }))
   await userEvent.clear(campo)
   if (valor) await userEvent.type(campo, valor)
 }
@@ -446,5 +448,82 @@ describe('ProductoDeTienda: mis productos (M-17)', () => {
     expect(leerProductos()).toEqual([])
     expect(elemento().origen.tipo).toBe('generico')
     expect(screen.queryByRole('list', { name: t.misProductos })).toBeNull()
+  })
+})
+
+describe('ProductoDeTienda: formulario corto (M-54)', () => {
+  const boton = () => screen.getByRole('button', { name: t.masDatos })
+  const valor = (etiqueta: string) => (screen.getByLabelText(etiqueta) as HTMLInputElement).value
+  async function abrir() {
+    render(<PanelPropiedades />)
+    await userEvent.click(screen.getByRole('button', { name: t.esDeTienda }))
+  }
+  async function pegarEnlace(texto: string) {
+    await userEvent.clear(screen.getByLabelText(t.campos.url))
+    await userEvent.click(screen.getByLabelText(t.campos.url))
+    await userEvent.paste(texto)
+  }
+
+  it('a la vista, enlace, nombre, tienda y medidas; referencia, precio y fecha, plegados', async () => {
+    await abrir()
+    const { url, nombre, proveedor, ancho, fondo, alto, referencia, precio, fechaPrecio } = t.campos
+    const formulario = screen.getByRole('form', { name: t.titulo })
+    const visibles = within(formulario).getAllByRole('textbox').concat(within(formulario).getAllByRole('combobox'))
+    for (const c of [url, nombre, proveedor, ancho, fondo, alto]) expect(visibles).toContain(screen.getByLabelText(c))
+    for (const c of [referencia, precio, fechaPrecio]) expect(screen.getByLabelText(c)).not.toBeVisible()
+    expect(boton()).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(boton())
+    for (const c of [referencia, precio, fechaPrecio]) expect(screen.getByLabelText(c)).toBeVisible()
+    expect(boton()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('de una tienda que no se conoce pone su dominio; otro enlace lo cambia y lo tecleado no', async () => {
+    await abrir()
+    await pegarEnlace('https://www.mueblesgarcia.es/123')
+    expect(valor(t.campos.proveedor)).toBe('mueblesgarcia.es')
+    expect(screen.getByText(t.rellenado)).toBeInTheDocument()
+    await pegarEnlace('https://www.ikea.com/es/es/p/malm-comoda-de-6-cajones-roble-80403586/')
+    expect(valor(t.campos.proveedor)).toBe('IKEA')
+    await rellenar(t.campos.proveedor, 'Mi tienda')
+    await pegarEnlace('https://otra.example/mesa-de-roble')
+    expect(valor(t.campos.proveedor)).toBe('Mi tienda')
+  })
+
+  it('un dominio larguísimo se recorta a lo que admite la tienda', async () => {
+    await abrir()
+    await pegarEnlace(`https://${'a'.repeat(50)}.${'b'.repeat(50)}.es/x`)
+    expect(valor(t.campos.proveedor)).toHaveLength(60)
+  })
+
+  it('un error en lo plegado lo abre y recibe el foco; antes van los de arriba, medidas extra incluidas', async () => {
+    almacen.getState().cambiar((d) => cambiarTipo(d, catalogoBase, id, 'armario-esquinero'))
+    await abrir()
+    await rellenar(t.campos.proveedor, 'IKEA')
+    await rellenar(t.campos.nombre, 'PAX')
+    await userEvent.click(boton())
+    await rellenar(t.campos.precio, 'mucho')
+    await userEvent.click(boton())
+    const extra = screen.getByLabelText(t.campoExtra(catalogoBase.get('armario-esquinero')!.medidasExtra![0]!.etiqueta))
+    await userEvent.clear(extra)
+    await userEvent.click(screen.getByRole('button', { name: t.guardar }))
+    expect(extra).toHaveFocus()
+    expect(screen.getByLabelText(t.campos.precio)).toBeVisible()
+
+    await userEvent.type(extra, '60')
+    await userEvent.click(boton())
+    await userEvent.click(screen.getByRole('button', { name: t.guardar }))
+    expect(screen.getByLabelText(t.campos.precio)).toBeVisible()
+    expect(screen.getByLabelText(t.campos.precio)).toHaveFocus()
+  })
+
+  it('con precio o referencia, «Editar producto» lo abre desplegado; plegarlo y guardar no pierde nada', async () => {
+    const origen: OrigenTienda = { tipo: 'tienda', proveedor: 'IKEA', nombre: 'PAX', referencia: '805', precio: 50, fechaPrecio: '2026-10-01' }
+    vincular(origen)
+    render(<PanelPropiedades />)
+    await userEvent.click(screen.getByRole('button', { name: t.editar }))
+    expect(boton()).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(boton())
+    await userEvent.click(screen.getByRole('button', { name: t.guardar }))
+    expect(elemento().origen).toEqual(origen)
   })
 })
