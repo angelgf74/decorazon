@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { capitalizar, catalogoBase, catalogoDeEstancia, puntoInterior, type DefinicionTipo, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
+import { useAnuncio } from '../comunes/usarAnuncio'
 import { anadirTipoDondeQuepa } from '../estado/elementos'
 import { useEditor } from '../estado/almacen'
 import { EVENTO_SOLTAR_TIPO, MIME_TIPO, UMBRAL_ARRASTRE_PX, type DetalleSoltarTipo } from '../lienzo/arrastres'
@@ -196,6 +197,12 @@ function useRecientesQuietos(recientes: string[]): { recientes: string[]; ponerA
   }
 }
 
+/** Cuántos muebles da la búsqueda, para el lector de pantalla; nada sin búsqueda. */
+function Encontrados({ n, buscado }: { n: number; buscado: string }) {
+  const anuncio = useAnuncio(buscado === '' ? '' : t.encontrados(n, buscado))
+  return <p className="solo-lectores" aria-live="polite">{anuncio}</p>
+}
+
 /**
  * Paso 2: los tipos del catálogo; pulsar uno lo pone en el centro de la estancia (o en el sitio libre más cercano) y arrastrarlo (con el dedo, por su asa),
  * donde se suelte en el plano. Una pestaña siempre elegida: los de la estancia, la decoración, el resto, o los favoritos (por
@@ -272,7 +279,8 @@ export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre
           ))}
         </div>
       </div>
-      {buscando && grupos.length === 0 && <p className="panel__nota" role="status">{t.sinResultados}</p>}
+      {buscando && grupos.length === 0 && <p className="panel__nota">{t.sinResultados}</p>}
+      <Encontrados n={grupos.reduce((s, g) => s + g.tipos.length, 0)} buscado={busqueda.trim()} />
       {!buscando && pestana === 'favoritos' && grupos[0]?.titulo !== t.favoritos && <p className="panel__nota">{t.sinFavoritos}</p>}
       {grupos.map((g) => (
         <Grupo key={g.titulo} titulo={g.titulo} conTitulo={conTitulo} tipos={g.tipos} centro={centro} favoritos={favoritos}

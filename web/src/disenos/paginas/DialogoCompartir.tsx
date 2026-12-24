@@ -5,6 +5,7 @@ import { useDialogoModal } from '../../editor/comunes/usarDialogoModal'
 import { textos } from '../../textos'
 import type { DocumentoDiseno } from '../../nucleo'
 import { compartirDiseno, dejarDeCompartir, direccionCompartida, obtenerDiseno, subirVistaPrevia, type ResumenDiseno } from '../servidor'
+import '../compartir.css'
 import { apuntarVistaPrevia } from '../vistaPrevia/frecuencia'
 import GeneradorDeVistaPrevia from '../vistaPrevia/GeneradorDeVistaPrevia'
 
@@ -14,14 +15,16 @@ const t = textos.compartir
 type Foco = 'copiar' | 'crear' | 'dejar' | 'cancelar'
 
 interface Props {
-  diseno: ResumenDiseno
+  diseno: Pick<ResumenDiseno, 'id' | 'nombre' | 'enlace'>
+  /** Desde dónde se abre: solo para saber cuánto se usa cada sitio. */
+  origen: 'lista' | 'editor'
   /** Tras crear o retirar el enlace: el nuevo, o null. */
   alCambiar(enlace: string | null): void
   alCerrar(): void
 }
 
 /** Crear el enlace de un diseño, copiarlo o dejar de compartirlo. */
-export default function DialogoCompartir({ diseno, alCambiar, alCerrar }: Props) {
+export default function DialogoCompartir({ diseno, origen, alCambiar, alCerrar }: Props) {
   const [ocupado, setOcupado] = useState(false)
   // Con una petición en marcha no se cierra (el navegador puede cerrarlo con dos Escape seguidos).
   const { ref, alCerrar: alCerrarlo } = useDialogoModal(true, () => { if (!ocupado) alCerrar() })
@@ -84,7 +87,7 @@ export default function DialogoCompartir({ diseno, alCambiar, alCerrar }: Props)
   const crear = () => intentar(async () => {
     await subirLaVistaPrevia()
     const nuevo = await compartirDiseno(diseno.id)
-    evento('enlace-creado')
+    evento('enlace-creado', { origen })
     foco.current = 'copiar'
     alCambiar(nuevo)
   })

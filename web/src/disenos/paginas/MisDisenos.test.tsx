@@ -167,7 +167,7 @@ describe('MisDisenos', () => {
     expect(rutas()).toContain('PUT /disenos/b/enlace')
     expect(within(fila).getByText('Compartido')).toBeInTheDocument()
     // Se cuenta el enlace creado, sin el id del diseño ni el enlace.
-    expect(evento).toHaveBeenCalledExactlyOnceWith('enlace-creado')
+    expect(evento).toHaveBeenCalledExactlyOnceWith('enlace-creado', { origen: 'lista' })
     // El botón pulsado desaparece: el foco pasa a «Copiar enlace» en vez de perderse.
     expect(document.activeElement).toBe(within(dialogo).getByRole('button', { name: 'Copiar enlace' }))
   })

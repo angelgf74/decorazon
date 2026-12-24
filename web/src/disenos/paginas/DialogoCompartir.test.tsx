@@ -17,7 +17,7 @@ describe('DialogoCompartir: enviar con la hoja del sistema', () => {
   it('con navigator.share, «Enviar» comparte el nombre y la dirección del enlace', async () => {
     const share = vi.fn(async () => {})
     conShare(share)
-    render(<DialogoCompartir diseno={DISENO} alCambiar={() => {}} alCerrar={() => {}} />)
+    render(<DialogoCompartir origen="lista" diseno={DISENO} alCambiar={() => {}} alCerrar={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: textos.compartir.enviar }))
     expect(share).toHaveBeenCalledWith({ title: 'Salón', url: `${location.origin}/compartido/tok_1` })
     expect(screen.queryByRole('alert')).toBeNull()
@@ -28,7 +28,7 @@ describe('DialogoCompartir: enviar con la hoja del sistema', () => {
       .mockRejectedValueOnce(new DOMException('cancelado', 'AbortError'))
       .mockRejectedValueOnce(new DOMException('no se puede', 'NotAllowedError'))
     conShare(share)
-    render(<DialogoCompartir diseno={DISENO} alCambiar={() => {}} alCerrar={() => {}} />)
+    render(<DialogoCompartir origen="lista" diseno={DISENO} alCambiar={() => {}} alCerrar={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: textos.compartir.enviar }))
     expect(screen.queryByRole('alert')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: textos.compartir.enviar }))
@@ -37,7 +37,7 @@ describe('DialogoCompartir: enviar con la hoja del sistema', () => {
 
   it('sin navigator.share no hay botón «Enviar» y sigue «Copiar enlace»', () => {
     conShare(undefined)
-    render(<DialogoCompartir diseno={DISENO} alCambiar={() => {}} alCerrar={() => {}} />)
+    render(<DialogoCompartir origen="lista" diseno={DISENO} alCambiar={() => {}} alCerrar={() => {}} />)
     expect(screen.queryByRole('button', { name: textos.compartir.enviar })).toBeNull()
     expect(screen.getByRole('button', { name: textos.compartir.copiar })).toBeInTheDocument()
   })

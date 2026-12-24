@@ -101,7 +101,7 @@ Hoy la franja es de 10 cm (`FRANJA_CM`): un armario a 15 cm delante de una venta
 - Un diseño ya guardado puede enseñar avisos que ayer no tenía. Es lo que se busca, pero conviene decirlo en el PR.
 - El sitio elegido es «libre», no «bonito»: el prototipo deja la cama en mitad del cuarto. Pegar a la pared lo que va contra ella (cama, armario) queda fuera hasta ver cómo se usa.
 
-### Resultado (24 dic 2026, rama `feature/primer-diseno`)
+### Resultado (24 dic 2026, PR #110, web y MCP publicados)
 
 | Caso | Antes | Ahora |
 |---|---|---|
@@ -125,6 +125,9 @@ Lo que cambió respecto a lo escrito arriba:
 ## Esbozo de las demás fases
 
 ### Fase 2: enseñarlo y entenderlo
+
+Detallada en el [plan 41](2026-12-24-41-ensenarlo-y-entenderlo.md).
+
 - **M-51:** `DialogoCompartir` solo se monta en `MisDisenos.tsx`. Opción «Compartir» en `MenuMas`; con cambios sin subir, espera como «Recuperar la versión anterior»; sin cuenta, lleva al registro. Mirar cuánto añade al arranque, porque el diálogo hoy se carga aparte.
 - **M-52:** en `ListaDeAvisos`, una entrada por pareja de ids, con el mensaje más grave y el resto debajo. El chip y los números del plano tienen que contar lo mismo que la lista.
 - **M-53:** número de cada pared en el plano al elegir una pared o tocar el desplegable «Pared»; no en el plano exportado.

@@ -3,7 +3,7 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bloquearElemento, catalogoBase, desplazarPoligono, elementoNuevo, longitudPared, type Abertura, type Punto } from '../../nucleo'
 import { almacen, reiniciarAlmacen } from '../estado/almacen'
-import { conflictosDe } from '../estado/conflictos'
+import { agruparConflictos, conflictosDe } from '../estado/conflictos'
 import { hayArrastre, MIME_TIPO } from './arrastres'
 import Lienzo from './Lienzo'
 import { encuadrar, ESCALA_MAX } from './vista'
@@ -993,17 +993,21 @@ describe('Lienzo: barra de acciones junto al mueble', () => {
 })
 
 describe('Lienzo: números de los avisos', () => {
-  it('con la lista abierta hay uno por aviso, el 1 es de un error, y dejan pasar el toque', () => {
+  it('con la lista abierta hay uno por entrada, el 1 es de un error, y dejan pasar el toque', () => {
     colocar('cama', 'c', { x: 100, y: 200 })
     colocar('cama', 'd', { x: 100, y: 200 })
     const { container } = render(<Lienzo />)
     const pines = () => [...container.querySelectorAll('[data-pin]')]
     expect(pines()).toHaveLength(0)
     act(() => almacen.getState().abrirAvisos(true))
-    const conflictos = conflictosDe(almacen.getState().documento)
-    expect(pines().map((p) => p.textContent)).toEqual(conflictos.map((_, i) => String(i + 1)))
+    const grupos = agruparConflictos(conflictosDe(almacen.getState().documento))
+    expect(pines().map((p) => p.textContent)).toEqual(grupos.map((_, i) => String(i + 1)))
     expect(pines()[0]).toHaveAttribute('data-pin', 'error')
     expect(pines().at(-1)).toHaveAttribute('data-pin', 'aviso')
+    // También por la forma, no solo por el color.
+    expect(pines()[0]!.querySelector('circle')).not.toBeNull()
+    expect(pines().at(-1)!.querySelector('circle')).toBeNull()
+    expect(pines().at(-1)!.querySelector('rect')).not.toBeNull()
     expect(container.querySelector('.capa-pines')).toHaveAttribute('pointer-events', 'none')
     expect(container.querySelector('.capa-pines')).toHaveAttribute('aria-hidden', 'true')
   })
@@ -1012,7 +1016,7 @@ describe('Lienzo: números de los avisos', () => {
 describe('Lienzo: barra y números, revisión', () => {
   it('con muchísimos avisos en el mismo sitio pinta los 50 primeros números', () => {
     for (let i = 0; i < 14; i++) colocar('comoda', `k${i}`, { x: 200, y: 165 })
-    expect(conflictosDe(almacen.getState().documento).length).toBeGreaterThan(50)
+    expect(agruparConflictos(conflictosDe(almacen.getState().documento)).length).toBeGreaterThan(50)
     act(() => almacen.getState().abrirAvisos(true))
     const { container } = render(<Lienzo />)
     expect(container.querySelectorAll('[data-pin]')).toHaveLength(50)
@@ -1034,5 +1038,83 @@ describe('Lienzo: barra y números, revisión', () => {
     act(() => almacen.getState().seleccionar({ tipo: 'elemento', id: 'c' }))
     fireEvent.drop(screen.getByRole('group', { name: 'Acciones del mueble' }), { dataTransfer: { types: [MIME_TIPO], getData: () => 'mesita' } })
     expect(almacen.getState().documento!.elementos).toHaveLength(2)
+  })
+})
+
+describe('Lienzo: qué pared es cada una (M-53)', () => {
+  const puerta: Abertura = { id: 'p', tipo: 'puerta', pared: 0, posicion: 20, ancho: 80, alto: 210, hoja: 'abatible', bisagra: 'izquierda', abreHacia: 'dentro' }
+  const nombres = (c: Element) => [...c.querySelectorAll('.capa-cotas__pared')].map((x) => x.textContent)
+  const resaltada = (c: Element) => c.querySelector('.capa-cotas__cota.lienzo--seleccionado')?.getAttribute('data-cota')
+
+  beforeEach(() => {
+    almacen.getState().irAPaso(1)
+    almacen.getState().cambiar((d) => ({
+      ...d, aberturas: [puerta],
+      estructura: [
+        { id: 'r', tipo: 'radiador', pared: 2, posicion: 100, ancho: 80, alto: 60, alturaSuelo: 15, fondo: 10 },
+        { id: 'k', tipo: 'columna', centro: { x: 200, y: 200 }, ancho: 30, fondo: 30, rotacion: 0 },
+      ],
+    }))
+  })
+
+  it('con una pared, puerta o radiador elegidos, cada pared dice su número y la suya va resaltada', () => {
+    const { container } = render(<Lienzo />)
+    expect(nombres(container)).toEqual([])
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 3 }))
+    expect(nombres(container)).toEqual(['Pared 1', 'Pared 2', 'Pared 3', 'Pared 4'])
+    expect(resaltada(container)).toBe('3')
+    act(() => almacen.getState().seleccionar({ tipo: 'abertura', id: 'p' }))
+    expect(nombres(container)).toHaveLength(4)
+    expect(resaltada(container)).toBe('0')
+    act(() => almacen.getState().cambiar((d) => ({ ...d, aberturas: [{ ...puerta, pared: 1 }] })))
+    expect(resaltada(container)).toBe('1')
+    act(() => almacen.getState().seleccionar({ tipo: 'estructura', id: 'r' }))
+    expect(resaltada(container)).toBe('2')
+  })
+
+  it('en una L, las dos paredes del entrante apartan sus textos de la esquina que comparten', () => {
+    const L = [[0, 0], [400, 0], [400, 150], [200, 150], [200, 330], [0, 330]].map(([x, y]) => ({ x: x!, y: y! }))
+    almacen.getState().cambiar((d) => ({ ...d, aberturas: [], estructura: [], estancia: { ...d.estancia, planta: L } }))
+    const { container } = render(<Lienzo />)
+    const medida = (i: number) => { const t = container.querySelector(`[data-cota="${i}"] text`)!; return { x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')) } }
+    expect(medida(2).x).toBeCloseTo(300)
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }))
+    // Esquina hacia dentro en (200, 150): el texto se va a tres cuartos, del lado contrario.
+    expect(medida(2).x).toBeCloseTo(350)
+    expect(medida(3).y).toBeCloseTo(285)
+    expect(medida(0).x).toBeCloseTo(200)
+  })
+
+  it('con una columna, sin nada elegido o midiendo, no', () => {
+    const { container } = render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'estructura', id: 'k' }))
+    expect(nombres(container)).toEqual([])
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(nombres(container)).toEqual([])
+  })
+})
+
+describe('Lienzo: la cinta dice qué tocar (M-60)', () => {
+  it('primer punto, segundo punto y, ya medido, nada; las pistas se cierran y su botón no se va', () => {
+    const { container } = render(<Lienzo />)
+    const svg = container.querySelector('svg.lienzo__svg')!
+    const tocar = (x: number) => {
+      fireEvent.pointerDown(svg, { pointerId: 1, button: 0, clientX: x, clientY: 100 })
+      fireEvent.pointerUp(svg, { pointerId: 1, button: 0, clientX: x, clientY: 100 })
+    }
+    const pistas = screen.getByRole('button', { name: 'Pistas' })
+    fireEvent.click(pistas)
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(screen.queryByRole('complementary', { name: 'Pistas' })).toBeNull()
+    expect(pistas).toBeDisabled()
+    expect(screen.getByText('Pulsa el primer punto')).toBeInTheDocument()
+    tocar(100)
+    expect(screen.getByText('Pulsa el segundo punto')).toBeInTheDocument()
+    tocar(200)
+    expect(container.querySelector('.lienzo__pistas')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(pistas).toBeEnabled()
+    expect(screen.queryByRole('complementary', { name: 'Pistas' })).toBeNull()
   })
 })

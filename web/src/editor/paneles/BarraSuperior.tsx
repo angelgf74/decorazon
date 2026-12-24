@@ -13,6 +13,7 @@ import { almacen, useEditor, type EstadoGuardado } from '../estado/almacen'
 import { abrirDiseno, esperarGuardados, renombrar } from '../persistencia/sincronizacion'
 import { obtenerVersionAnterior, recuperarVersionAnterior } from '../../disenos/servidor'
 import { mensajeDeError } from '../../cuenta/errores'
+import { useCompartir } from './usarCompartir'
 
 const t = textos.barra
 
@@ -69,6 +70,9 @@ interface Opcion {
   alElegir(): void
 }
 
+/** Una desactivada no recibe el foco: contándola, las flechas se quedarían paradas en ella. */
+const OPCION_ACTIVA = '.menu__opcion:not(:disabled)'
+
 /**
  * Menú "Más acciones": lo que no es del diseño ni del paso. Al elegir una opción, el menú se cierra y el foco vuelve al
  * botón que lo abrió ANTES de ejecutar la acción, para que quien guarde `document.activeElement` (la hoja para imprimir)
@@ -77,9 +81,9 @@ interface Opcion {
 function MenuMas({ opciones }: { opciones: Opcion[] }) {
   const { abierto, alternar, cerrar, raiz, disparador, alTeclear } = useDesplegable()
 
-  // Al abrirse, el foco va a la primera opción.
+  // Al abrirse, el foco va a la primera opción que se puede elegir.
   useEffect(() => {
-    if (abierto) raiz.current?.querySelector<HTMLElement>('.menu__opcion')?.focus()
+    if (abierto) raiz.current?.querySelector<HTMLElement>(OPCION_ACTIVA)?.focus()
   }, [abierto, raiz])
 
   const alTeclearEnMenu = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -87,7 +91,7 @@ function MenuMas({ opciones }: { opciones: Opcion[] }) {
     if (!abierto || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
     e.preventDefault()
     // Las que oculta el CSS no reciben el foco: con ellas en la lista, las flechas se quedarían paradas.
-    const botones = [...(raiz.current?.querySelectorAll<HTMLElement>('.menu__opcion') ?? [])].filter((b) => b.checkVisibility?.() !== false)
+    const botones = [...(raiz.current?.querySelectorAll<HTMLElement>(OPCION_ACTIVA) ?? [])].filter((b) => b.checkVisibility?.() !== false)
     const i = botones.indexOf(document.activeElement as HTMLElement)
     const paso = e.key === 'ArrowDown' ? 1 : -1
     botones[(i + paso + botones.length) % botones.length]?.focus()
@@ -128,6 +132,7 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
   const paso = useEditor((e) => e.paso)
   const guardado = useEditor((e) => e.guardado)
   const nombreDiseno = useEditor((e) => (e.origen.tipo === 'servidor' ? e.origen.nombre : null))
+  const hayDocumento = useEditor((e) => e.documento !== null)
   const hayPasado = useEditor((e) => e.pasado.length > 0)
   const hayFuturo = useEditor((e) => e.futuro.length > 0)
   const irAPaso = useEditor((e) => e.irAPaso)
@@ -193,7 +198,14 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
     almacen.setState({ aviso: r.error })
   }
 
+  const { compartir, dialogo: dialogoDeCompartir } = useCompartir(() => void guardarEnCuenta())
+  // El enlace enseña lo guardado en la cuenta: con cambios sin subir enseñaría otra cosa que la que se ve.
+  const faltaGuardar = nombreDiseno !== null && guardado !== 'guardado'
+
   const opciones: Opcion[] = [
+    ...(hayDocumento
+      ? [{ icono: 'compartir', texto: faltaGuardar ? t.compartirSinGuardar : textos.compartir.boton, disabled: faltaGuardar, alElegir: compartir } satisfies Opcion]
+      : []),
     ...(nombreDiseno === null ? [{ icono: 'nuevo', texto: t.nuevoDiseno, alElegir: () => setConfirmando(true) } satisfies Opcion] : []),
     ...(alImprimir ? [{ icono: 'imprimir', texto: textos.hoja.imprimir, alElegir: alImprimir } satisfies Opcion] : []),
     ...(alDescargarImagen
@@ -283,6 +295,7 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
         alAceptar={() => { setConfirmando(false); empezarDeNuevo() }}
         alCancelar={() => setConfirmando(false)}
       />
+      {dialogoDeCompartir}
       {sugiriendo && <DialogoDeSugerencia alCerrar={() => setSugiriendo(false)} />}
       <Confirmar abierto={explicandoIos} mensaje={t.instalarIos} textoAceptar={textos.comun.entendido} soloAceptar
         alAceptar={() => setExplicandoIos(false)} alCancelar={() => setExplicandoIos(false)} />

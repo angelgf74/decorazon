@@ -30,6 +30,13 @@ describe.skipIf(!hay('index.html') && !process.env.EXIGIR_DIST)('presupuesto de 
     expect(js.some((f) => /Escena3D-/.test(f))).toBe(false)
   })
 
+  it('el diálogo de compartir va en su propio fragmento, no en el arranque', () => {
+    const { js, css } = arranque()
+    const texto = [...js, ...css].map((f) => readFileSync(new URL(f, dist), 'utf8')).join('')
+    expect(texto).not.toContain('dialogo-compartir__')
+    expect(readdirSync(new URL('assets/', dist)).some((f) => /^DialogoCompartir-.*\.js$/.test(f))).toBe(true)
+  })
+
   it('el generador de miniaturas (miniaturas.html, solo para desarrollo) no llega a dist', () => {
     expect(hay('miniaturas.html')).toBe(false)
     const assets = readdirSync(new URL('assets/', dist)).filter((f) => f.endsWith('.js'))

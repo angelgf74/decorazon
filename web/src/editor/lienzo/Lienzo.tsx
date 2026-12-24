@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
-import { useConflictos } from '../estado/conflictos'
+import { useConflictos, useGruposDeAvisos } from '../estado/conflictos'
 import { almacen, useEditor, type Seleccion } from '../estado/almacen'
 import { alternarSeleccion, anadirTipo } from '../estado/elementos'
 import { cortarArrastre, EVENTO_SOLTAR_TIPO, MIME_TIPO, pulsarAbertura, pulsarElemento, pulsarEstructura, UMBRAL_ARRASTRE_PX, type APlano, type DetalleSoltarTipo } from './arrastres'
@@ -18,6 +18,7 @@ import { ContextoLienzo, puntoDelPlano } from './usarPuntoDelPlano'
 import BarraDeMueble from './BarraDeMueble'
 import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
+import { esTactil } from './tactil'
 import { puntosDeSeleccion } from './puntosDeSeleccion'
 import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, MARGEN_ENCUADRE_PX, pellizcar, RESERVA_BARRA_PX, zoomEn, type Vista2D } from './vista'
 import ControlesDeVista from '../comunes/ControlesDeVista'
@@ -83,6 +84,7 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
   const seleccion = useEditor((e) => e.seleccion)
   const paso = useEditor((e) => e.paso)
   const conflictos = useConflictos()
+  const grupos = useGruposDeAvisos()
   const avisosAbiertos = useEditor((e) => e.avisosAbiertos)
   const svg = useRef<SVGSVGElement>(null)
   const plano = useRef<SVGGElement>(null)
@@ -427,7 +429,7 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
             {/* Las vigas van por el techo: encima de los muebles. */}
             <CapaEstructura documento={documento} seleccion={seleccion} vigas alPulsar={paso === 1 && !midiendo ? pulsar.estructura : undefined} />
             <CapaConflictos conflictos={conflictos} />
-            {avisosAbiertos && <CapaPines documento={documento} conflictos={conflictos} escala={vista.escala} />}
+            {avisosAbiertos && <CapaPines documento={documento} grupos={grupos} escala={vista.escala} />}
             {paso === 1 && (
               <>
                 <CapaCotas documento={documento} seleccion={seleccion} escala={vista.escala} soloVer={midiendo} />
@@ -466,7 +468,8 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
           <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
             <Icono nombre="encuadrar" /><span className="controles__texto">{textos.lienzo.encuadrar}</span>
           </button>
-          <PistasDelPlano />
+          <PistasDelPlano midiendo={midiendo} />
+          {midiendo && medida?.fija !== true && <p className="lienzo__pistas lienzo__pistas--medir">{textos.lienzo.medirPaso(medida !== null, esTactil())}</p>}
         </div>
       </ControlesDeVista>
     </div>

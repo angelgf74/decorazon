@@ -73,3 +73,48 @@ describe('PanelCatalogo: búsquedas sin resultado (lo que falta en el catálogo)
     expect(sinResultados()).toEqual([])
   })
 })
+
+describe('PanelCatalogo: cuántos muebles encuentra la búsqueda (lector de pantalla)', () => {
+  const region = () => document.querySelector('.panel-catalogo [aria-live="polite"]')!
+  const tarjetas = () => document.querySelectorAll('.panel-catalogo li').length
+
+  it('la región está siempre, vacía, y al dejar de escribir dice el número final una sola vez', () => {
+    const nodo = region()
+    expect(nodo).toHaveTextContent('')
+    escribir('ca')
+    esperar(300)
+    escribir('cama')
+    esperar(300)
+    expect(nodo).toHaveTextContent('')
+    esperar(300)
+    expect(tarjetas()).toBeGreaterThan(1)
+    expect(nodo).toHaveTextContent(textos.catalogo.encontrados(tarjetas(), 'cama'))
+    expect(region()).toBe(nodo)
+  })
+
+  it('dos búsquedas seguidas con el mismo número se anuncian las dos', () => {
+    escribir('cama')
+    esperar(600)
+    const [n, primero] = [tarjetas(), region().textContent]
+    escribir('silla')
+    esperar(600)
+    expect(tarjetas()).toBe(n)
+    expect(region().textContent).not.toBe(primero)
+  })
+
+  it('uno en singular; ninguno también se dice, y sin otro status que lo repita', () => {
+    expect(textos.catalogo.encontrados(1, 'cuna')).toBe('1 mueble para «cuna»')
+    escribir('piano')
+    esperar(600)
+    expect(region()).toHaveTextContent('Ningún mueble para «piano»')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('borrar la búsqueda vacía el anuncio', () => {
+    escribir('cama')
+    esperar(600)
+    escribir('')
+    esperar(600)
+    expect(region()).toHaveTextContent('')
+  })
+})

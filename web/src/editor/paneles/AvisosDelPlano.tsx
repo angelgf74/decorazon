@@ -1,41 +1,22 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
+import { useAnuncio } from '../comunes/usarAnuncio'
 import { almacen, useEditor } from '../estado/almacen'
-import { useConflictos } from '../estado/conflictos'
+import { useGruposDeAvisos } from '../estado/conflictos'
 
 const t = textos.avisos
-
-/** Cuánto espera el anuncio al lector de pantalla: un arrastre cambia los avisos muchas veces seguidas y solo cuenta el final. */
-const RETARDO_ANUNCIO_MS = 600
-
-/**
- * Texto para el lector de pantalla: el número de avisos cuando lleva `RETARDO_ANUNCIO_MS` sin cambiar. Un número que no cambia
- * no se vuelve a anunciar (mover un mueble que sigue en conflicto no dice nada nuevo) y lo que ya había al abrir tampoco: se
- * compara con el último valor visto, lo que también resiste el doble efecto de StrictMode.
- */
-function useAnuncio(n: number): string {
-  const [anuncio, setAnuncio] = useState('')
-  const anterior = useRef(n)
-  useEffect(() => {
-    if (n === anterior.current) return
-    anterior.current = n
-    const id = setTimeout(() => setAnuncio(n === 0 ? t.todoBien : textos.barra.avisos(n)), RETARDO_ANUNCIO_MS)
-    return () => clearTimeout(id)
-  }, [n])
-  return anuncio
-}
 
 /**
  * Chip sobre el plano, arriba a la izquierda, en las dos vistas: verde si todo cabe; si no, cuántos avisos hay y, al
  * pulsarlo, abre o cierra la lista de la columna derecha (`ListaDeAvisos`).
  */
 export default function AvisosDelPlano() {
-  const n = useConflictos().length
+  const n = useGruposDeAvisos().length
   const hayDocumento = useEditor((e) => e.documento !== null)
   const abiertos = useEditor((e) => e.avisosAbiertos)
-  const anuncio = useAnuncio(n)
+  const anuncio = useAnuncio(n === 0 ? t.todoBien : textos.barra.avisos(n))
   if (!hayDocumento) return null
   const { abrirAvisos } = almacen.getState()
   const alternar = (e: MouseEvent<HTMLButtonElement>) => {
@@ -58,7 +39,7 @@ export default function AvisosDelPlano() {
     <>
       <p className="solo-lectores" aria-live="polite">{anuncio}</p>
       {n === 0
-        ? <p className="avisos__chip avisos__chip--bien"><Icono nombre="hecho" />{t.todoBien}</p>
+        ? <p className="avisos__chip avisos__chip--bien"><Icono nombre="hecho" /><span>{t.todoBienPartido[0]}<span className="avisos__resto">{t.todoBienPartido[1]}</span></span></p>
         : (
           <button type="button" className="avisos__chip avisos__chip--mal" aria-expanded={abiertos} onClick={alternar} onKeyDown={alTeclear}>
             <Icono nombre="aviso" />{textos.barra.avisos(n)}

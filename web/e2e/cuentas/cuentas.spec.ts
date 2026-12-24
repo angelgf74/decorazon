@@ -253,6 +253,35 @@ test('compartir: el enlace se abre sin sesión, enseña el diseño y deja copiar
   await invitado.close()
 })
 
+test('compartir desde el editor: crea el enlace del diseño abierto y Mis diseños lo marca', async ({ page, browser }) => {
+  await entrar(page, contrasenaNueva)
+  const fila = page.locator('.disenos__fila').filter({ hasText: 'Mi primer diseño' })
+  await fila.getByRole('button', { name: 'Abrir' }).click()
+  const mas = page.getByRole('button', { name: 'Más acciones' })
+  await mas.click()
+  await page.getByRole('button', { name: 'Compartir', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Compartir «Mi primer diseño»' })
+  await dialogo.getByRole('button', { name: 'Crear enlace' }).click()
+  const enlace = await dialogo.getByLabel('Enlace').inputValue()
+  await dialogo.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(dialogo).toHaveCount(0)
+  await expect(mas).toBeFocused()
+
+  const invitado = await browser.newContext()
+  const suya = await invitado.newPage()
+  await suya.goto(enlace)
+  await expect(suya.getByRole('heading', { level: 1, name: 'Mi primer diseño' })).toBeVisible()
+  await invitado.close()
+
+  await page.goto('/disenos')
+  await expect(fila.getByText('Compartido')).toBeVisible()
+  // Queda como estaba para las pruebas que siguen.
+  await fila.getByRole('button', { name: 'Compartir' }).click()
+  await dialogo.getByRole('button', { name: 'Dejar de compartir' }).click()
+  await dialogo.getByRole('button', { name: 'Sí, dejar de compartir' }).click()
+  await expect(fila.getByText('Compartido')).toHaveCount(0)
+})
+
 // Un programa que llama a la API con un token de Mi cuenta, no con la sesión de la web. Estas tres pruebas van después
 // de la contraseña olvidada (cambiarla o restablecerla borra los tokens) y antes de borrar la cuenta: la primera genera
 // el token, la segunda lo usa por MCP y la tercera lo revoca.

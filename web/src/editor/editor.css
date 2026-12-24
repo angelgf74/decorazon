@@ -516,7 +516,8 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
 .avisos__chip--mal:hover:not(:disabled, [aria-expanded='true']) { background: var(--peligro-suave); }
 .avisos__chip--mal[aria-expanded='true'],
 .avisos__chip--mal[aria-expanded='true']:hover:not(:disabled) { background: var(--peligro); border-color: var(--peligro); color: var(--sobre-peligro); }
-.lista-avisos { flex: none; max-height: 40vh; overflow: auto; }
+/* `relative`: el texto oculto de cada entrada es absoluto y, sin esto, el de las que no caben alargaría la página. */
+.lista-avisos { position: relative; flex: none; max-height: 40vh; overflow: auto; }
 .lista-avisos__cabecera { display: flex; align-items: center; justify-content: space-between; }
 .lista-avisos h2 { margin: 0; font-size: 1.05rem; }
 .lista-avisos .boton-icono { border-color: transparent; background: none; }
@@ -533,7 +534,8 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   color: var(--sobre-peligro);
   font-weight: 700;
 }
-.lista-avisos__numero--aviso { background: var(--aviso); color: #2b2622; }
+.lista-avisos__aviso small { display: block; color: var(--gris); font-size: 0.75rem; }
+.lista-avisos__numero--aviso { border-radius: 0.25rem; background: var(--aviso); color: #2b2622; }
 
 /* --- Tableta --- */
 
@@ -572,6 +574,7 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   /* 2D/3D va en las pestañas y las acciones del mueble, en su ficha, que no lleva los atajos de teclado. */
   .editor__controles .editor__vista, .lienzo__barra, .atajos { display: none; }
   .editor__controles { right: 0.75rem; left: auto; width: auto; max-width: calc(100% - 1.5rem); transform: none; }
+  .avisos__resto { display: none; }
   /* El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
   .editor__cuerpo:has(.editor__izquierda.hoja--abierta, .lista-avisos) .editor__avisos { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }

@@ -17,6 +17,7 @@
 }
 /* Buscador y orden, en una línea sobre la lista. */
 .disenos__filtros { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2) var(--esp-3); }
+.disenos__orden { display: inline-flex; align-items: center; gap: var(--esp-2); }
 .disenos__filtros label { font-size: var(--texto-s); font-weight: 600; }
 .disenos__buscar { flex: 1 1 12rem; min-width: 0; font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--gris); border-radius: 0.4rem; }
 /* La miniatura: la vista 3D del diseño (1200 × 630) recortada a 3:2, o el icono sobre crema. */
@@ -41,13 +42,3 @@
 .disenos__renombrar label { display: flex; flex-direction: column; gap: 0.25rem; }
 
 .disenos__datos .disenos__compartido { align-self: flex-start; padding: 0 0.45rem; border-radius: 999px; background: var(--crema-oscura); color: var(--tinta); font-size: var(--texto-s); font-weight: 600; }
-
-/* Solo abierto: un <dialog> cerrado debe seguir oculto. */
-.dialogo-compartir[open] { display: flex; flex-direction: column; gap: var(--esp-3); }
-.dialogo-compartir h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
-.dialogo-compartir p { margin: 0; }
-.dialogo-compartir__campo { font-size: var(--texto-s); font-weight: 600; }
-.dialogo-compartir input { width: 100%; }
-.dialogo-compartir__nota { color: var(--gris); font-size: var(--texto-s); }
-.dialogo-compartir__estado { margin-right: auto; align-self: center; color: var(--gris); font-size: var(--texto-s); }
-.dialogo-compartir__confirmar { display: flex; flex-direction: column; gap: var(--esp-2); padding: var(--esp-3); border: 1px solid var(--peligro); border-radius: var(--radio); }
