@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErrorDeApi } from '../../api/cliente'
 import { hayCambiosSinSubir } from '../../cuenta/disenosLocales'
-import { CLAVE_SESION, reiniciarSesion } from '../../cuenta/sesion'
+import { anunciarBienvenida, CLAVE_SESION, reiniciarSesion, sesion } from '../../cuenta/sesion'
 import { almacen, reiniciarAlmacen } from '../../editor/estado/almacen'
 import { guardarCopiaLocal, guardarDisenoLocal, leerCopiaLocal } from '../../editor/persistencia/local'
 import { conectarSincronizacion, ESPERA_COPIA_MS } from '../../editor/persistencia/sincronizacion'
@@ -70,6 +70,21 @@ describe('EditorDeDiseno', () => {
     expect(await screen.findByRole('textbox', { name: 'Nombre del diseño' })).toHaveValue('Cocina')
     expect(almacen.getState().origen).toEqual({ tipo: 'servidor', id: ID, version: 4, nombre: 'Cocina' })
     expect(ancho()).toBe(400)
+  })
+
+  it('recién creada la cuenta, dice con qué correo se ha entrado; si la sesión ya es de otra, no', async () => {
+    conSesion()
+    sesion.setState({ usuario: { nombre: 'Ana', correo: 'ana@x.es', esAdministrador: false } })
+    anunciarBienvenida('ana@x.es')
+    servidor.obtenerDiseno.mockResolvedValue(respuestaRemota(4))
+    const { unmount } = montar()
+    expect(await screen.findByText('Cuenta creada. Has entrado como ana@x.es.')).toBeInTheDocument()
+    unmount()
+
+    anunciarBienvenida('otra@x.es')
+    montar()
+    expect(await screen.findByRole('textbox', { name: 'Nombre del diseño' })).toHaveValue('Cocina')
+    expect(screen.queryByText(/Has entrado como/)).toBeNull()
   })
 
   it('con una copia pendiente de la misma versión abre la local, pendiente', async () => {

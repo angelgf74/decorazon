@@ -26,7 +26,8 @@ import { useAtajos } from './usarAtajos'
 import { precargarVista3D } from './vista3d/precargar'
 import './editor.css'
 
-const MS_AVISO = 4000
+/** Lo que dura un aviso en pantalla: 4 s o, si es largo, lo que se tarda en leerlo. */
+const msDeAviso = (texto: string) => Math.max(4000, texto.length * 100)
 
 const vista3dPerezosa = () =>
   lazy(() =>
@@ -63,7 +64,7 @@ export default function Editor() {
 
   useEffect(() => {
     if (aviso === null) return
-    const id = setTimeout(() => almacen.setState({ aviso: null }), MS_AVISO)
+    const id = setTimeout(() => almacen.setState({ aviso: null }), msDeAviso(aviso))
     return () => clearTimeout(id)
   }, [aviso])
 

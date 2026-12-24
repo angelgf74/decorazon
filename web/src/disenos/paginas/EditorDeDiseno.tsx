@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ErrorDeApi } from '../../api/cliente'
 import { mensajeDeError } from '../../cuenta/errores'
-import { useSesion } from '../../cuenta/sesion'
+import { recogerBienvenida, useSesion } from '../../cuenta/sesion'
 import Editor from '../../editor/Editor'
 import { almacen } from '../../editor/estado/almacen'
 import ConflictoDeVersion from '../../editor/paneles/ConflictoDeVersion'
@@ -69,6 +69,9 @@ export default function EditorDeDiseno() {
         }
         if (r.apertura === null) return
         abrirDiseno(almacen, r.apertura)
+        // Después de abrirlo, que vacía el aviso.
+        const correo = recogerBienvenida()
+        if (correo !== null) almacen.setState({ aviso: textos.cuenta.confirmar.bienvenida(correo) })
         setCarga({ id, estado: 'abierto' })
       })
       .catch((e: unknown) => {

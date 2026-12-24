@@ -18,6 +18,8 @@ export interface EstadoSesion {
   caducidad: string | null
   usuario: Usuario | null
   iniciarSesion(correo: string, contrasena: string): Promise<void>
+  /** Entra con un acceso que ya ha dado la API (al confirmar el registro). Si falla, no queda sesión a medias. */
+  adoptarAcceso(acceso: { token: string; caducidad: string }): Promise<void>
   cargarUsuario(): Promise<void>
   cerrarSesion(motivo?: 'caducada' | { conservarLocales: true }): void
   haySesion(): boolean
@@ -67,6 +69,21 @@ function guardarSesion(s: SesionGuardada | null): void {
 let avisoDeCaducidad: () => void = () => {}
 let avisoDeSalida: () => void = () => {}
 
+// El correo de una cuenta recién creada, hasta que la página a la que se llega lo dice.
+let bienvenidaPendiente: string | null = null
+
+/** La página que se abra a continuación dirá con qué cuenta se ha entrado: el enlace del alta pudo pedirlo otra persona. */
+export function anunciarBienvenida(correo: string): void {
+  bienvenidaPendiente = correo
+}
+
+/** El correo que hay que anunciar, una sola vez y solo si sigue siendo el de la sesión. */
+export function recogerBienvenida(): string | null {
+  const correo = bienvenidaPendiente
+  bienvenidaPendiente = null
+  return correo !== null && correo === sesion.getState().usuario?.correo ? correo : null
+}
+
 // Los registra un componente de la app con su navigate (NavegacionDeSesion).
 export function alCaducarLaSesion(f: () => void): void {
   avisoDeCaducidad = f
@@ -103,8 +120,11 @@ export const sesion = createStore<EstadoSesion>()((set, get) => {
       // Sin token previo: un 401 por credenciales malas no debe tomarse como sesión caducada.
       // La guardada no se toca hasta tener la nueva: las otras pestañas de la misma cuenta siguen abiertas.
       olvidarEnMemoria()
-      const r = exigir(await api.POST('/sesiones', { body: { correo, contrasena } }))
-      set({ token: r.token, caducidad: r.caducidad })
+      await get().adoptarAcceso(exigir(await api.POST('/sesiones', { body: { correo, contrasena } })))
+    },
+
+    async adoptarAcceso({ token, caducidad }) {
+      set({ token, caducidad, usuario: null })
       try {
         await get().cargarUsuario()
       } catch (e) {
@@ -113,7 +133,7 @@ export const sesion = createStore<EstadoSesion>()((set, get) => {
       }
       const usuario = get().usuario
       if (usuario === null) return
-      guardarSesion({ token: r.token, caducidad: r.caducidad, correo: usuario.correo })
+      guardarSesion({ token, caducidad, correo: usuario.correo })
       fijarDuenoDeCopias(usuario.correo)
     },
 
@@ -213,6 +233,7 @@ export function conectarCargaDeUsuario(): () => void {
 export function reiniciarSesion(): void {
   avisoDeCaducidad = () => {}
   avisoDeSalida = () => {}
+  bienvenidaPendiente = null
   sesion.setState(estadoGuardado())
 }
 

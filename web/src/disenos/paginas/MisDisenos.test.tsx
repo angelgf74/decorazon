@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { evento } from '../../analitica'
-import { CLAVE_SESION, conectarSesionConApi, reiniciarSesion, sesion } from '../../cuenta/sesion'
+import { anunciarBienvenida, CLAVE_SESION, conectarSesionConApi, reiniciarSesion, sesion } from '../../cuenta/sesion'
 import { CLAVE_DUENO_COPIAS, guardarCopiaLocal, leerCopiaLocal } from '../../editor/persistencia/local'
 import { documentoNuevo } from '../../nucleo'
 import { respuesta } from '../../pruebas/respuesta'
@@ -78,6 +78,15 @@ describe('MisDisenos', () => {
     expect(screen.queryByRole('link', { name: 'Administración' })).not.toBeInTheDocument()
     act(() => sesion.setState({ usuario: { nombre: 'Ana', correo: 'ana@x.es', esAdministrador: true } }))
     expect(screen.getByRole('link', { name: 'Administración' })).toHaveAttribute('href', '/administracion')
+  })
+
+  it('recién creada la cuenta sin diseño, dice con qué correo se ha entrado', async () => {
+    conSesion()
+    sesion.setState({ usuario: { nombre: 'Ana', correo: 'ana@x.es', esAdministrador: false } })
+    anunciarBienvenida('ana@x.es')
+    fetchSimulado.mockImplementation(async () => respuesta(200, []))
+    montar()
+    expect(await screen.findByText('Cuenta creada. Has entrado como ana@x.es.')).toHaveAttribute('role', 'status')
   })
 
   it('lista los diseños del más reciente al más antiguo', async () => {

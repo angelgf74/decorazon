@@ -1,9 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ErrorDeApi, exigir } from '../../api/cliente'
+import Confirmar from '../../editor/comunes/Confirmar'
 import { textos } from '../../textos'
+import { hayCambiosSinSubir } from '../disenosLocales'
 import { mensajeDeError } from '../errores'
 import { longitudDeContrasenaValida, nombreValido } from '../reglas'
+import { anunciarBienvenida, useSesion } from '../sesion'
+import { useGuardarAnonimo } from './GuardarAnonimo'
 import '../cuenta.css'
 
 const t = textos.cuenta
@@ -11,6 +15,8 @@ const t = textos.cuenta
 export default function ConfirmarRegistro() {
   const ubicacion = useLocation()
   const navegar = useNavigate()
+  const adoptarAcceso = useSesion((s) => s.adoptarAcceso)
+  const { seguir, pregunta, fallo } = useGuardarAnonimo()
   const [token] = useState(() => new URLSearchParams(ubicacion.search).get('token'))
   const [nombre, setNombre] = useState('')
   const [contrasena, setContrasena] = useState('')
@@ -18,13 +24,14 @@ export default function ConfirmarRegistro() {
   const [error, setError] = useState<string | null>(null)
   const [confirmacionRechazada, setConfirmacionRechazada] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  const [avisoDeCambios, setAvisoDeCambios] = useState(false)
 
   // El token del correo sale de la barra de direcciones y del historial nada más leerlo.
   useEffect(() => {
     if (new URLSearchParams(ubicacion.search).has('token')) navegar(ubicacion.pathname, { replace: true })
   }, [ubicacion.pathname, ubicacion.search, navegar])
 
-  const enviar = async (e: FormEvent) => {
+  const enviar = (e: FormEvent) => {
     e.preventDefault()
     if (token === null) return
     if (!nombreValido(nombre)) {
@@ -39,11 +46,29 @@ export default function ConfirmarRegistro() {
       setError(t.restablecer.noCoinciden)
       return
     }
+    // La cuenta nueva sustituye a la que hubiera en este navegador, y aquí nadie espera cambiar de cuenta.
+    if (hayCambiosSinSubir()) setAvisoDeCambios(true)
+    else void crear()
+  }
+
+  const crear = async () => {
+    if (token === null) return
+    setAvisoDeCambios(false)
     setEnviando(true)
     setError(null)
     try {
-      exigir(await api.POST('/cuentas/registro/confirmar', { body: { token, nombre: nombre.trim(), contrasena } }))
-      navegar('/entrar', { replace: true, state: { mensaje: t.confirmar.creada } })
+      const r = exigir(await api.POST('/cuentas/registro/confirmar', { body: { token, nombre: nombre.trim(), contrasena } }))
+      try {
+        // Una API anterior a este cambio no devuelve la sesión.
+        if (!r.token) throw new Error('sin sesión')
+        await adoptarAcceso(r)
+      } catch {
+        // La cuenta ya está creada y el enlace gastado: queda entrar como siempre.
+        navegar('/entrar', { replace: true, state: { mensaje: t.confirmar.creada } })
+        return
+      }
+      anunciarBienvenida(r.correo)
+      await seguir(r.disenoId ? `/disenos/${r.disenoId}` : '/disenos')
     } catch (err) {
       setError(mensajeDeError(err))
       setConfirmacionRechazada(err instanceof ErrorDeApi && err.estado === 400)
@@ -52,6 +77,8 @@ export default function ConfirmarRegistro() {
   }
 
   const volver = <Link to="/registro">{t.confirmar.volver}</Link>
+
+  if (fallo) return fallo
 
   if (token === null) {
     return (
@@ -83,9 +110,18 @@ export default function ConfirmarRegistro() {
         </label>
         <p className="cuenta__ayuda">{t.confirmar.ayuda}</p>
         {error && <p className="cuenta__error" role="alert">{error}</p>}
-        {confirmacionRechazada && <p className="cuenta__enlaces">{volver}</p>}
+        {/* «Entrar», por si la cuenta se creó y lo que se perdió fue la respuesta: el enlace ya no vale. */}
+        {confirmacionRechazada && <p className="cuenta__enlaces">{volver}<Link to="/entrar">{t.confirmar.yaCreada}</Link></p>}
         <button type="submit" className="primario" disabled={enviando}>{enviando ? t.enviando : t.confirmar.boton}</button>
       </form>
+      {pregunta}
+      <Confirmar
+        abierto={avisoDeCambios}
+        mensaje={t.confirmar.cambiosSinSubir}
+        textoAceptar={t.confirmar.seguir}
+        alAceptar={() => void crear()}
+        alCancelar={() => setAvisoDeCambios(false)}
+      />
     </main>
   )
 }

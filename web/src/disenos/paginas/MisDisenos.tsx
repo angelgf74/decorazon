@@ -4,7 +4,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { ErrorDeApi } from '../../api/cliente'
 import { mensajeDeError } from '../../cuenta/errores'
 import { copiasDeLaCuenta } from '../../cuenta/disenosLocales'
-import { sesion, useSesion } from '../../cuenta/sesion'
+import { recogerBienvenida, sesion, useSesion } from '../../cuenta/sesion'
 import Confirmar from '../../editor/comunes/Confirmar'
 import { useDialogoModal } from '../../editor/comunes/usarDialogoModal'
 import NuevaEstancia from '../../editor/paneles/NuevaEstancia'
@@ -81,6 +81,7 @@ export default function MisDisenos() {
   const [locales, setLocales] = useState<CopiaListada[] | null>(null)
   const [falloLaCarga, setFalloLaCarga] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [bienvenida] = useState(recogerBienvenida)
   const [creando, setCreando] = useState(false)
   const [editando, setEditando] = useState<{ id: string; nombre: string } | null>(null)
   const [borrando, setBorrando] = useState<ResumenDiseno | null>(null)
@@ -207,6 +208,7 @@ export default function MisDisenos() {
           {esAdministrador && <Link to="/administracion" className="boton">{textos.administracion.enlace}</Link>}
         </div>
       </header>
+      {bienvenida && <p className="disenos__aviso" role="status">{textos.cuenta.confirmar.bienvenida(bienvenida)}</p>}
       {aviso && <p className="disenos__aviso" role="alert">{aviso}</p>}
       {locales !== null ? (
         <ul className="disenos__lista">
