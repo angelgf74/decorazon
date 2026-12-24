@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type PointerEvent as PointerEventReact } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent as PointerEventReact } from 'react'
 import { createPortal } from 'react-dom'
 import { capitalizar, catalogoBase, catalogoDeEstancia, puntoInterior, type DefinicionTipo, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
@@ -99,40 +99,23 @@ function useArrastreConDedo(alEmpezar?: () => void) {
   return { alPulsarAsa, enCurso, fantasma: elemento }
 }
 
+/** La clave, y no el título: el de la estancia cambia con su tipo. */
+type Pestana = 'estancia' | 'decoracion' | 'otros' | 'favoritos'
+
 interface PropsGrupo {
   titulo: string
+  /** Con el título a la vista; si no, solo para el lector de pantalla (la pestaña ya lo dice). */
+  conTitulo: boolean
   tipos: DefinicionTipo[]
   centro: Punto
   favoritos: string[]
-  /** El grupo «Favoritos»: quitar la estrella aquí hace desaparecer la tarjeta (y con ella el foco). */
-  esFavoritos?: boolean
   alPulsarAsa: AlPulsarAsa
   /** true mientras se arrastra con el dedo: entonces no empieza el arrastre de HTML5. */
   conDedo: () => boolean
 }
 
-/**
- * Antes de quitar un favorito desde «Favoritos»: el foco pasa a la estrella de la tarjeta siguiente del grupo; si era la
- * última, a la estrella del mismo tipo en su grupo de siempre y, si no se enseña (chip «Favoritos» pulsado), al buscador.
- * Si no, al desmontarse la tarjeta el foco caería en `body` y un usuario de teclado volvería al principio de la página.
- */
-function enfocarAntesDeQuitar(estrella: HTMLButtonElement, tipo: string): void {
-  const siguiente = estrella.closest('li')?.nextElementSibling?.querySelector<HTMLElement>('.panel-catalogo__favorito')
-  if (siguiente) {
-    siguiente.focus()
-    return
-  }
-  const panel = estrella.closest('.panel-catalogo')
-  const deSiempre = [...(panel?.querySelectorAll<HTMLLIElement>('li[data-tipo]') ?? [])]
-    .filter((li) => li.dataset['tipo'] === tipo && !li.contains(estrella))
-    .map((li) => li.querySelector<HTMLElement>('.panel-catalogo__favorito'))
-    .find((b) => b !== null)
-  ;(deSiempre ?? panel?.querySelector<HTMLElement>('input[type="search"]'))?.focus()
-}
-
-function Grupo({ titulo, tipos, centro, favoritos, esFavoritos = false, alPulsarAsa, conDedo }: PropsGrupo) {
+function Grupo({ titulo, conTitulo, tipos, centro, favoritos, alPulsarAsa, conDedo }: PropsGrupo) {
   const id = useId()
-  if (tipos.length === 0) return null
   const empezarArrastre = (def: DefinicionTipo) => (ev: DragEvent<HTMLButtonElement>) => {
     if (conDedo()) {
       ev.preventDefault()
@@ -143,7 +126,7 @@ function Grupo({ titulo, tipos, centro, favoritos, esFavoritos = false, alPulsar
   }
   return (
     <section className="panel-catalogo__grupo" aria-labelledby={id}>
-      <h2 id={id} className="panel__titulo">{titulo}</h2>
+      <h2 id={id} className={conTitulo ? 'panel__titulo' : 'solo-lectores'}>{titulo}</h2>
       <ul className="panel-catalogo__rejilla">
         {tipos.map((def) => {
           const nombre = capitalizar(def.nombre)
@@ -151,7 +134,7 @@ function Grupo({ titulo, tipos, centro, favoritos, esFavoritos = false, alPulsar
           return (
             <li key={def.id} className="panel-catalogo__tarjeta" data-tipo={def.id}>
               {/* El clic que sigue a soltar el asa no cuenta como pulsar la tarjeta. */}
-              <button type="button" draggable className="panel-catalogo__tipo" onDragStart={empezarArrastre(def)}
+              <button type="button" draggable className="panel-catalogo__tipo" title={t.ayuda} onDragStart={empezarArrastre(def)}
                 onClick={(ev) => { if (!(ev.target as Element).closest('.panel-catalogo__asa')) anadirTipo(def.id, centro) }}>
                 <MiniaturaDeTipo def={def} />
                 <span className="panel-catalogo__nombre">{nombre}</span>{' '}
@@ -163,10 +146,7 @@ function Grupo({ titulo, tipos, centro, favoritos, esFavoritos = false, alPulsar
               {/* Hermana de la tarjeta, no dentro (un botón dentro de otro no es válido). */}
               <button type="button" className={`panel-catalogo__favorito${favorito ? ' panel-catalogo__favorito--si' : ''}`}
                 aria-pressed={favorito} aria-label={t.marcarFavorito(nombre)}
-                onClick={(ev) => {
-                  if (favorito && esFavoritos) enfocarAntesDeQuitar(ev.currentTarget, def.id)
-                  alternarFavorito(def.id)
-                }}>
+                onClick={() => alternarFavorito(def.id)}>
                 <Icono nombre="estrella" />
               </button>
             </li>
@@ -175,6 +155,12 @@ function Grupo({ titulo, tipos, centro, favoritos, esFavoritos = false, alPulsar
       </ul>
     </section>
   )
+}
+
+/** Lo que se enseña ha cambiado: con la lista bajada se caería a mitad de la nueva. */
+function volverArriba(desde: Element): void {
+  const panel = desde.closest('.editor__izquierda')
+  if (panel) panel.scrollTop = 0
 }
 
 /** Sin mayúsculas ni tildes: "lampara" encuentra "Lámpara de pie". */
@@ -188,9 +174,9 @@ const porNombre = (a: DefinicionTipo, b: DefinicionTipo) => a.nombre.localeCompa
 /**
  * Los recientes que se enseñan: los de verdad, salvo mientras el puntero está sobre el panel. Pulsar una tarjeta cambia
  * los recientes, y si el grupo creciera o se reordenara en ese momento la lista saltaría bajo el puntero y el siguiente
- * clic caería en otro mueble. Se ponen al día al salir el puntero (con el teclado no hace falta: el foco va con la tarjeta).
+ * clic caería en otro mueble. Se ponen al día al salir el puntero o cambiar de pestaña (con el teclado no hace falta: el foco va con la tarjeta).
  */
-function useRecientesQuietos(recientes: string[]): { recientes: string[]; onPointerEnter: () => void; onPointerLeave: () => void } {
+function useRecientesQuietos(recientes: string[]): { recientes: string[]; ponerAlDia: () => void; onPointerEnter: () => void; onPointerLeave: () => void } {
   const [vistos, setVistos] = useState(recientes)
   const puntero = useRef(false)
   const actuales = useRef(recientes)
@@ -198,69 +184,98 @@ function useRecientesQuietos(recientes: string[]): { recientes: string[]; onPoin
     actuales.current = recientes
     if (!puntero.current) setVistos(recientes)
   }, [recientes])
+  const ponerAlDia = () => setVistos(actuales.current)
   return {
     recientes: vistos,
+    ponerAlDia,
     onPointerEnter: () => { puntero.current = true },
     onPointerLeave: () => {
       puntero.current = false
-      setVistos(actuales.current)
+      ponerAlDia()
     },
   }
 }
 
 /**
  * Paso 2: los tipos del catálogo; pulsar uno lo pone en el centro de la estancia y arrastrarlo (con el dedo, por su asa),
- * donde se suelte en el plano. Delante, los favoritos (por nombre) y los usados hace poco (el último, primero), solo si
- * hay alguno. `alEmpezarArrastre` avisa al empezar a arrastrar con el dedo, para cerrar la hoja.
+ * donde se suelte en el plano. Una pestaña siempre elegida: los de la estancia, la decoración, el resto, o los favoritos (por
+ * nombre) con los usados hace poco (el último, primero). Buscar mira en todos. `alEmpezarArrastre` avisa al empezar a arrastrar con el dedo, para cerrar la hoja.
  */
 export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre?: () => void }) {
   const estancia = useEditor((e) => e.documento?.estancia)
   const [busqueda, setBusqueda] = useState('')
-  // Chip pulsado: solo ese grupo a la vista; sin ninguno, todos.
-  const [grupoElegido, setGrupoElegido] = useState<string | null>(null)
+  const [pestana, setPestana] = useState<Pestana>('estancia')
   const idBuscar = useId()
   const { alPulsarAsa, enCurso, fantasma } = useArrastreConDedo(alEmpezarArrastre)
   const local = useCatalogoLocal()
-  const { recientes, onPointerEnter, onPointerLeave } = useRecientesQuietos(local.recientes)
+  const { recientes, ponerAlDia, onPointerEnter, onPointerLeave } = useRecientesQuietos(local.recientes)
   const favoritos = local.favoritos
+  // Las tarjetas de «Favoritos» no cambian al tocar una estrella, solo la estrella: si se fueran, las demás saltarían, un
+  // doble clic quitaría dos y el foco se perdería. Se ponen al día al cambiar de pestaña o sacar el ratón (con el dedo,
+  // `pointerleave` llega antes que el clic).
+  const [favoritosVistos, setFavoritosVistos] = useState(favoritos)
+  const alSalir = (ev: PointerEventReact) => {
+    onPointerLeave()
+    if (ev.pointerType !== 'touch') setFavoritosVistos(favoritos)
+  }
   useBusquedaSinResultados(busqueda)
   if (!estancia) return null
   const { deLaEstancia, otros, decoracion } = catalogoDeEstancia(catalogoBase, estancia.tipo)
   const centro = puntoInterior(estancia.planta)
   const buscado = normalizar(busqueda)
-  const filtrar = (tipos: DefinicionTipo[]) => tipos.filter((d) => normalizar(d.nombre).includes(buscado))
-  const todos = [
-    { titulo: t.favoritos, tipos: definiciones(favoritos).sort(porNombre) },
-    { titulo: t.recientes, tipos: definiciones(recientes) },
-    { titulo: `${t.paraTu} ${t.estancias[estancia.tipo]}`, tipos: deLaEstancia },
-    { titulo: t.decoracion, tipos: decoracion },
-    { titulo: t.otros, tipos: otros },
-  ].filter((g) => g.tipos.length > 0)
-  // «Favoritos» puede desaparecer con el chip pulsado (al quitar el último): entonces cuenta como ninguno, todos a la vista.
-  const elegido = todos.some((g) => g.titulo === grupoElegido) ? grupoElegido : null
-  const grupos = todos
-    .filter((g) => elegido === null || g.titulo === elegido)
-    .map((g) => ({ ...g, tipos: filtrar(g.tipos) }))
+  const buscando = buscado !== ''
+  const grupo = {
+    estancia: { titulo: `${t.paraTu} ${t.estancias[estancia.tipo]}`, tipos: deLaEstancia },
+    decoracion: { titulo: t.decoracion, tipos: decoracion },
+    otros: { titulo: t.otros, tipos: otros },
+  }
+  const grupos = (buscando
+    // Sin favoritos ni recientes, que son repeticiones: cada mueble sale una vez.
+    ? Object.values(grupo).map((g) => ({ ...g, tipos: g.tipos.filter((d) => normalizar(d.nombre).includes(buscado)) }))
+    : pestana === 'favoritos'
+      ? [{ titulo: t.favoritos, tipos: definiciones(favoritosVistos).sort(porNombre) }, { titulo: t.recientes, tipos: definiciones(recientes) }]
+      : [grupo[pestana]]
+  ).filter((g) => g.tipos.length > 0)
+  const pestanas: { clave: Pestana; nombre: string }[] = [
+    { clave: 'estancia', nombre: capitalizar(t.estancias[estancia.tipo]) },
+    { clave: 'decoracion', nombre: t.pestanas.decoracion },
+    { clave: 'otros', nombre: t.pestanas.otros },
+    { clave: 'favoritos', nombre: t.pestanas.favoritos },
+  ]
+  const elegir = (clave: Pestana) => (ev: MouseEvent<HTMLButtonElement>) => {
+    setBusqueda('')
+    setPestana(clave)
+    ponerAlDia()
+    setFavoritosVistos(favoritos)
+    volverArriba(ev.currentTarget)
+  }
+  const conTitulo = buscando || pestana === 'favoritos'
   const conDedo = () => enCurso.current
   return (
-    <div className="panel-catalogo" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
-      <div className="panel-catalogo__buscar">
-        <label htmlFor={idBuscar} className="solo-lectores">{t.buscar}</label>
-        <Icono nombre="buscar" />
-        <input id={idBuscar} type="search" placeholder={t.buscar} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+    <div className="panel-catalogo" onPointerEnter={onPointerEnter} onPointerLeave={alSalir}>
+      <div className="panel-catalogo__cabecera">
+        <div className="panel-catalogo__buscar">
+          <label htmlFor={idBuscar} className="solo-lectores">{t.buscar}</label>
+          <Icono nombre="buscar" />
+          <input id={idBuscar} type="search" placeholder={t.buscar} value={busqueda} onChange={(e) => {
+              setBusqueda(e.target.value)
+              volverArriba(e.currentTarget)
+            }} />
+        </div>
+        {/* Un grupo de botones, no un `tablist`: ese se recorre con las flechas, que aquí mueven muebles. */}
+        <div className="panel-catalogo__pestanas" role="group" aria-label={t.grupos}>
+          {pestanas.map(({ clave, nombre }) => (
+            <button key={clave} type="button" aria-pressed={!buscando && pestana === clave} onClick={elegir(clave)}
+              {...(clave === 'favoritos' && { 'aria-label': nombre, title: nombre })}>
+              {clave === 'favoritos' ? <Icono nombre="estrella" /> : nombre}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="panel-catalogo__chips" role="group" aria-label={t.grupos}>
-        {todos.map((g) => (
-          <button key={g.titulo} type="button" className="chip" aria-pressed={elegido === g.titulo}
-            onClick={() => setGrupoElegido((actual) => (actual === g.titulo ? null : g.titulo))}>
-            {g.titulo}
-          </button>
-        ))}
-      </div>
-      <p className="panel__nota">{t.ayuda}</p>
-      {grupos.every((g) => g.tipos.length === 0) && <p className="panel__nota" role="status">{t.sinResultados}</p>}
+      {buscando && grupos.length === 0 && <p className="panel__nota" role="status">{t.sinResultados}</p>}
+      {!buscando && pestana === 'favoritos' && grupos[0]?.titulo !== t.favoritos && <p className="panel__nota">{t.sinFavoritos}</p>}
       {grupos.map((g) => (
-        <Grupo key={g.titulo} titulo={g.titulo} tipos={g.tipos} centro={centro} favoritos={favoritos} esFavoritos={g.titulo === t.favoritos}
+        <Grupo key={g.titulo} titulo={g.titulo} conTitulo={conTitulo} tipos={g.tipos} centro={centro} favoritos={favoritos}
           alPulsarAsa={alPulsarAsa} conDedo={conDedo} />
       ))}
       {fantasma}

@@ -292,6 +292,8 @@ export const textos = {
     buscar: 'Buscar mueble',
     sinResultados: 'Ningún mueble coincide',
     grupos: 'Grupos del catálogo',
+    pestanas: { decoracion: 'Decoración', otros: 'Otros', favoritos: 'Favoritos y usados hace poco' },
+    sinFavoritos: 'Marca un mueble con la estrella y saldrá aquí',
     favoritos: 'Favoritos',
     recientes: 'Usados hace poco',
     marcarFavorito: (nombre: string) => `Favorito: ${nombre}`,

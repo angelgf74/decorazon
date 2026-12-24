@@ -140,7 +140,7 @@ describe('PanelEstancia: siguiente paso', () => {
 })
 
 describe('PanelEstancia: cambiar el tipo de estancia (M-18)', () => {
-  it('cambiar de dormitorio a despacho conserva los muebles y el catálogo pone «Para tu despacho» el primero', async () => {
+  it('cambiar de dormitorio a despacho conserva los muebles y la pestaña del catálogo pasa a ser la del despacho', async () => {
     reiniciarAlmacen()
     almacen.getState().crear('dormitorio', 400, 330, 250)
     almacen.getState().cambiar((d) => ({ ...d, elementos: [elementoNuevo(catalogoBase.get('cama')!, { x: 200, y: 100 }, 'c')] }))
@@ -151,8 +151,10 @@ describe('PanelEstancia: cambiar el tipo de estancia (M-18)', () => {
     const doc = almacen.getState().documento!
     expect(doc.estancia.tipo).toBe('despacho')
     expect(doc.elementos.map((e) => e.tipo)).toEqual(['cama'])
-    expect(catalogo().getAllByRole('region')[0]).toHaveAccessibleName('Para tu despacho')
-    // La cama sigue en el catálogo, ahora en «Otros muebles».
+    expect(catalogo().getByRole('region')).toHaveAccessibleName('Para tu despacho')
+    expect(catalogo().getByRole('button', { name: 'Despacho' })).toHaveAttribute('aria-pressed', 'true')
+    // La cama sigue en el catálogo, ahora en «Otros».
+    await userEvent.click(catalogo().getByRole('button', { name: textos.catalogo.pestanas.otros }))
     expect(within(catalogo().getByRole('region', { name: 'Otros muebles' })).getByRole('button', { name: /^Cama/ })).toBeInTheDocument()
   })
 })

@@ -220,6 +220,7 @@ test('en móvil el foco entra en la lista de avisos al abrirla y vuelve al chip 
 
 test('una planta se arrastra también desde una esquina de su caja, donde no hay dibujo', async ({ page }) => {
   await dormitorioConCama(page)
+  await page.locator('.panel-catalogo').getByRole('button', { name: 'Decoración' }).click()
   await page.locator('.panel-catalogo').getByRole('button', { name: /^Planta/ }).click()
   await page.keyboard.press('Escape')
   const antes = (await expect.poll(() => posicionesGuardadas(page)).toHaveLength(1), (await posicionesGuardadas(page))![0]!)
