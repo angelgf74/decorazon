@@ -1,41 +1,34 @@
-import { lazy, Suspense } from 'react'
+import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import NavegacionDeSesion from './cuenta/NavegacionDeSesion'
-import ConfirmarRegistro from './cuenta/paginas/ConfirmarRegistro'
-import MiCuenta from './cuenta/paginas/MiCuenta'
-import Entrar from './cuenta/paginas/Entrar'
-import OlvidoContrasena from './cuenta/paginas/OlvidoContrasena'
-import Registro from './cuenta/paginas/Registro'
-import RestablecerContrasena from './cuenta/paginas/RestablecerContrasena'
 import EditorDeDiseno from './disenos/paginas/EditorDeDiseno'
-import MisDisenos from './disenos/paginas/MisDisenos'
 import VistaCompartida from './disenos/paginas/VistaCompartida'
 import AnfitrionDeVistasPrevias from './disenos/vistaPrevia/AnfitrionDeVistasPrevias'
 import Editor from './editor/Editor'
-import SinFallos from './editor/comunes/SinFallos'
 import Inicio from './paginas/Inicio'
-import Privacidad from './paginas/Privacidad'
 import Metadatos from './Metadatos'
-import { versionCargada } from './recargaPorVersion'
-import { textos } from './textos'
+import { enSegundoPlano } from './enSegundoPlano'
+import { paginaAparte } from './paginaAparte'
 
-// Solo la abre quien administra: su código y su CSS no van en el arranque de todos (pruebas-build/presupuesto.test.ts).
-const Administracion = lazy(() =>
-  import('./administracion/Administracion').then((modulo) => {
-    versionCargada()
-    return modulo
-  }),
-)
-
-// Es de lectura: quien diseña no necesita su CSS. No arrastra módulos del editor, que partirían el arranque en más ficheros.
-const ComoFunciona = lazy(() =>
-  import('./paginas/ComoFunciona').then((modulo) => {
-    versionCargada()
-    return modulo
-  }),
-)
+// El arranque lleva el inicio, el editor y la vista compartida, que es la primera página de quien recibe un enlace.
+// Lo demás, con su CSS, se carga aparte (pruebas-build/presupuesto.test.ts).
+const deCuenta = (nombre: keyof typeof import('./cuenta/paginas/cuenta')) =>
+  paginaAparte(() => import('./cuenta/paginas/cuenta').then((modulo) => ({ default: modulo[nombre] })))
+const entrar = deCuenta('Entrar')
+const registro = deCuenta('Registro')
+const confirmarRegistro = deCuenta('ConfirmarRegistro')
+const olvidoContrasena = deCuenta('OlvidoContrasena')
+const restablecerContrasena = deCuenta('RestablecerContrasena')
+const miCuenta = deCuenta('MiCuenta')
+const privacidad = deCuenta('Privacidad')
+const misDisenos = paginaAparte(() => import('./disenos/paginas/MisDisenos'))
+const precargables = [entrar, registro, confirmarRegistro, olvidoContrasena, restablecerContrasena, miCuenta, privacidad, misDisenos]
+// Estas dos no se precargan: una es solo de quien administra y la otra, de lectura.
+const administracion = paginaAparte(() => import('./administracion/Administracion'))
+const comoFunciona = paginaAparte(() => import('./paginas/ComoFunciona'))
 
 export default function App() {
+  useEffect(() => enSegundoPlano(() => precargables.forEach((p) => void p.precargar())), [])
   return (
     <BrowserRouter>
       <NavegacionDeSesion />
@@ -44,27 +37,18 @@ export default function App() {
       <Routes>
         <Route path="/" element={<><Metadatos pagina="inicio" /><Inicio /></>} />
         <Route path="/disenar" element={<><Metadatos pagina="disenar" /><Editor /></>} />
-        <Route path="/disenos" element={<MisDisenos />} />
+        <Route path="/disenos" element={<misDisenos.Pagina />} />
         <Route path="/disenos/:id" element={<EditorDeDiseno />} />
         <Route path="/compartido/:enlace" element={<VistaCompartida />} />
-        <Route path="/entrar" element={<><Metadatos pagina="entrar" /><Entrar /></>} />
-        <Route path="/registro" element={<><Metadatos pagina="registro" /><Registro /></>} />
-        <Route path="/registro/confirmar" element={<><Metadatos pagina="confirmar" /><ConfirmarRegistro /></>} />
-        <Route path="/contrasena/olvido" element={<><Metadatos pagina="olvido" /><OlvidoContrasena /></>} />
-        <Route path="/contrasena/restablecer" element={<><Metadatos pagina="restablecer" /><RestablecerContrasena /></>} />
-        <Route path="/cuenta" element={<><Metadatos pagina="cuenta" /><MiCuenta /></>} />
-        <Route path="/como-funciona" element={
-          <SinFallos alternativa={<p>{textos.administracion.sinCarga}</p>}>
-            <Metadatos pagina="comoFunciona" />
-            <Suspense fallback={null}><ComoFunciona /></Suspense>
-          </SinFallos>
-        } />
-        <Route path="/privacidad" element={<><Metadatos pagina="privacidad" /><Privacidad /></>} />
-        <Route path="/administracion" element={
-          <SinFallos alternativa={<p>{textos.administracion.sinCarga}</p>}>
-            <Suspense fallback={null}><Administracion /></Suspense>
-          </SinFallos>
-        } />
+        <Route path="/entrar" element={<><Metadatos pagina="entrar" /><entrar.Pagina /></>} />
+        <Route path="/registro" element={<><Metadatos pagina="registro" /><registro.Pagina /></>} />
+        <Route path="/registro/confirmar" element={<><Metadatos pagina="confirmar" /><confirmarRegistro.Pagina /></>} />
+        <Route path="/contrasena/olvido" element={<><Metadatos pagina="olvido" /><olvidoContrasena.Pagina /></>} />
+        <Route path="/contrasena/restablecer" element={<><Metadatos pagina="restablecer" /><restablecerContrasena.Pagina /></>} />
+        <Route path="/cuenta" element={<><Metadatos pagina="cuenta" /><miCuenta.Pagina /></>} />
+        <Route path="/como-funciona" element={<><Metadatos pagina="comoFunciona" /><comoFunciona.Pagina /></>} />
+        <Route path="/privacidad" element={<><Metadatos pagina="privacidad" /><privacidad.Pagina /></>} />
+        <Route path="/administracion" element={<administracion.Pagina />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </BrowserRouter>

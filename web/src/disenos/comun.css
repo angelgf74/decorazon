@@ -1,0 +1,11 @@
+/* Lo que también usa EditorDeDiseno, que va en el arranque; el resto de disenos.css se carga con Mis diseños. */
+.disenos {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.disenos__aviso { margin: 0; padding: 0.6rem 0.75rem; border-radius: 0.5rem; background: var(--crema); border: 1px solid var(--amarillo); }
+.disenos__acciones { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4rem; }

@@ -15,6 +15,7 @@ import { textos } from '../../textos'
 import { borrarDiseno, crearDiseno, duplicarDiseno, guardarDiseno, listarDisenos, obtenerDiseno, type ResumenDiseno } from '../servidor'
 import DialogoCompartir from './DialogoCompartir'
 import MiniaturaDeDiseno from './MiniaturaDeDiseno'
+import '../comun.css'
 import '../disenos.css'
 
 const t = textos.disenos

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { conectarRecargaPorVersion } from '../../recargaPorVersion'
-import { ESPERA_PRECARGA_MS, precargarVista3D } from './precargar'
+import { ESPERA_PRECARGA_MS } from '../../enSegundoPlano'
+import { precargarVista3D } from './precargar'
 import type Vista3D from './Vista3D'
 
 const modulo = { default: (() => null) as unknown as typeof Vista3D }
