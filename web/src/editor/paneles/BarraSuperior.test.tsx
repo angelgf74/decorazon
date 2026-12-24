@@ -530,6 +530,47 @@ describe('BarraSuperior: «Compartir» en «Más acciones» (M-51)', () => {
     expect(screen.queryByRole('button', { name: t.boton })).toBeNull()
   })
 
+  it('con «Compartir» desactivada, el menú se abre en la primera opción activa y ↓ avanza', async () => {
+    abierto()
+    almacen.setState({ guardado: 'pendiente' })
+    montar()
+    await userEvent.click(mas())
+    const activas = [...document.querySelectorAll<HTMLButtonElement>('.menu__opcion')].filter((b) => !b.disabled)
+    expect(activas[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(activas[1]).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}')
+    expect(activas.at(-1)).toHaveFocus()
+  })
+
+  it('elegirla dos veces con la red lenta pide una vez: cerrado el diálogo, no se reabre solo', async () => {
+    abierto()
+    const respuestas: ((r: Response) => void)[] = []
+    fetchCompartir.mockImplementation(() => new Promise((ok) => { respuestas.push(ok) }))
+    montar()
+    await elegir()
+    await elegir()
+    await vi.waitFor(() => expect(respuestas.length).toBeGreaterThan(0))
+    expect(respuestas).toHaveLength(1)
+    await act(async () => respuestas[0]!(delServidor('tok_1')))
+    await userEvent.click(await screen.findByRole('button', { name: t.cerrar }))
+    // Cerrado, se puede volver a pedir.
+    await elegir()
+    await vi.waitFor(() => expect(respuestas).toHaveLength(2))
+  })
+
+  it('si se edita antes de que llegue la respuesta, no se abre y dice por qué', async () => {
+    abierto()
+    let responder!: (r: Response) => void
+    fetchCompartir.mockReturnValueOnce(new Promise((ok) => { responder = ok }))
+    montar()
+    await elegir()
+    act(() => almacen.setState({ guardado: 'sinConexion' }))
+    await act(async () => { responder(delServidor('tok_1')) })
+    await vi.waitFor(() => expect(almacen.getState().aviso).toBe(textos.barra.compartirEspera))
+    expect(document.querySelector('.dialogo-compartir')).toBeNull()
+  })
+
   it('si no se puede leer el diseño, lo dice y no abre nada', async () => {
     abierto()
     fetchCompartir.mockRejectedValueOnce(new TypeError('sin red'))

@@ -36,19 +36,29 @@ export function useCompartir(guardarEnCuenta: () => void): { compartir: () => vo
     if (vuelta.current instanceof HTMLElement) vuelta.current.focus()
   }
 
+  // Con la red lenta nada dice que está en camino y se puede elegir otra vez: la segunda respuesta reabriría el diálogo.
+  const pidiendo = useRef(false)
+
   const compartir = async () => {
+    if (pidiendo.current) return
     vuelta.current = document.activeElement
     const id = idAbierto()
     if (id === null) {
       setSinCuenta(true)
       return
     }
+    pidiendo.current = true
     try {
       // El almacén no guarda el enlace: se pregunta, que además puede haber cambiado en otra pestaña.
       const [modulo, { diseno }] = await Promise.all([import('../../disenos/paginas/DialogoCompartir'), obtenerDiseno(id)])
-      if (idAbierto() === id) setAbierto({ Dialogo: modulo.default, diseno })
+      if (idAbierto() !== id) return
+      // Editado mientras llegaba: el enlace enseñaría lo de antes.
+      if (almacen.getState().guardado === 'guardado') setAbierto({ Dialogo: modulo.default, diseno })
+      else almacen.setState({ aviso: t.compartirEspera })
     } catch (e) {
       if (idAbierto() === id) almacen.setState({ aviso: mensajeDeError(e) })
+    } finally {
+      pidiendo.current = false
     }
   }
 

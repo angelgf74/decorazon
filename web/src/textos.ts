@@ -168,6 +168,7 @@ export const textos = {
     descargarDiseno: 'Descargar diseño',
     noDescargado: 'No se pudo preparar la descarga.',
     compartirSinGuardar: 'Compartir (falta guardar)',
+    compartirEspera: 'Tus cambios aún no se han guardado. Comparte el diseño cuando lo estén.',
     compartirSinCuenta: 'Para compartirlo, guarda el diseño en una cuenta. Es gratis.',
     compartirSinSubir: 'Para compartirlo, guárdalo antes en tu cuenta.',
     crearCuenta: 'Crear cuenta',
@@ -297,7 +298,8 @@ export const textos = {
     ayuda: 'Pulsa un mueble para ponerlo en un sitio libre o arrástralo al plano',
     buscar: 'Buscar mueble',
     sinResultados: 'Ningún mueble coincide',
-    encontrados: (n: number) => (n === 1 ? '1 mueble' : `${n} muebles`),
+    /** Para el lector de pantalla, con lo buscado: dos búsquedas con el mismo número tienen que sonar distinto. */
+    encontrados: (n: number, buscado: string) => `${n === 0 ? 'Ningún mueble' : n === 1 ? '1 mueble' : `${n} muebles`} para «${buscado}»`,
     grupos: 'Grupos del catálogo',
     pestanas: { decoracion: 'Decoración', otros: 'Otros', favoritos: 'Favoritos y usados hace poco' },
     sinFavoritos: 'Marca un mueble con la estrella y saldrá aquí',

@@ -516,7 +516,8 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
 .avisos__chip--mal:hover:not(:disabled, [aria-expanded='true']) { background: var(--peligro-suave); }
 .avisos__chip--mal[aria-expanded='true'],
 .avisos__chip--mal[aria-expanded='true']:hover:not(:disabled) { background: var(--peligro); border-color: var(--peligro); color: var(--sobre-peligro); }
-.lista-avisos { flex: none; max-height: 40vh; overflow: auto; }
+/* `relative`: el texto oculto de cada entrada es absoluto y, sin esto, el de las que no caben alargaría la página. */
+.lista-avisos { position: relative; flex: none; max-height: 40vh; overflow: auto; }
 .lista-avisos__cabecera { display: flex; align-items: center; justify-content: space-between; }
 .lista-avisos h2 { margin: 0; font-size: 1.05rem; }
 .lista-avisos .boton-icono { border-color: transparent; background: none; }

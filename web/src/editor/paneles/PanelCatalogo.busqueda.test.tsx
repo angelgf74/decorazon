@@ -88,15 +88,25 @@ describe('PanelCatalogo: cuántos muebles encuentra la búsqueda (lector de pant
     expect(nodo).toHaveTextContent('')
     esperar(300)
     expect(tarjetas()).toBeGreaterThan(1)
-    expect(nodo).toHaveTextContent(textos.catalogo.encontrados(tarjetas()))
+    expect(nodo).toHaveTextContent(textos.catalogo.encontrados(tarjetas(), 'cama'))
     expect(region()).toBe(nodo)
   })
 
-  it('uno en singular; ninguno, con el mismo texto que se ve, y sin otro status que lo repita', () => {
-    expect(textos.catalogo.encontrados(1)).toBe('1 mueble')
+  it('dos búsquedas seguidas con el mismo número se anuncian las dos', () => {
+    escribir('cama')
+    esperar(600)
+    const [n, primero] = [tarjetas(), region().textContent]
+    escribir('silla')
+    esperar(600)
+    expect(tarjetas()).toBe(n)
+    expect(region().textContent).not.toBe(primero)
+  })
+
+  it('uno en singular; ninguno también se dice, y sin otro status que lo repita', () => {
+    expect(textos.catalogo.encontrados(1, 'cuna')).toBe('1 mueble para «cuna»')
     escribir('piano')
     esperar(600)
-    expect(region()).toHaveTextContent(textos.catalogo.sinResultados)
+    expect(region()).toHaveTextContent('Ningún mueble para «piano»')
     expect(screen.queryByRole('status')).toBeNull()
   })
 

@@ -1072,6 +1072,19 @@ describe('Lienzo: qué pared es cada una (M-53)', () => {
     expect(resaltada(container)).toBe('2')
   })
 
+  it('en una L, las dos paredes del entrante apartan sus textos de la esquina que comparten', () => {
+    const L = [[0, 0], [400, 0], [400, 150], [200, 150], [200, 330], [0, 330]].map(([x, y]) => ({ x: x!, y: y! }))
+    almacen.getState().cambiar((d) => ({ ...d, aberturas: [], estructura: [], estancia: { ...d.estancia, planta: L } }))
+    const { container } = render(<Lienzo />)
+    const medida = (i: number) => { const t = container.querySelector(`[data-cota="${i}"] text`)!; return { x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')) } }
+    expect(medida(2).x).toBeCloseTo(300)
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }))
+    // Esquina hacia dentro en (200, 150): el texto se va a tres cuartos, del lado contrario.
+    expect(medida(2).x).toBeCloseTo(350)
+    expect(medida(3).y).toBeCloseTo(285)
+    expect(medida(0).x).toBeCloseTo(200)
+  })
+
   it('con una columna, sin nada elegido o midiendo, no', () => {
     const { container } = render(<Lienzo />)
     act(() => almacen.getState().seleccionar({ tipo: 'estructura', id: 'k' }))

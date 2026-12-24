@@ -197,9 +197,9 @@ function useRecientesQuietos(recientes: string[]): { recientes: string[]; ponerA
   }
 }
 
-/** Cuántos muebles da la búsqueda, para el lector de pantalla; null sin búsqueda. */
-function Encontrados({ n }: { n: number | null }) {
-  const anuncio = useAnuncio(n === null ? '' : n === 0 ? t.sinResultados : t.encontrados(n))
+/** Cuántos muebles da la búsqueda, para el lector de pantalla; nada sin búsqueda. */
+function Encontrados({ n, buscado }: { n: number; buscado: string }) {
+  const anuncio = useAnuncio(buscado === '' ? '' : t.encontrados(n, buscado))
   return <p className="solo-lectores" aria-live="polite">{anuncio}</p>
 }
 
@@ -280,7 +280,7 @@ export default function PanelCatalogo({ alEmpezarArrastre }: { alEmpezarArrastre
         </div>
       </div>
       {buscando && grupos.length === 0 && <p className="panel__nota">{t.sinResultados}</p>}
-      <Encontrados n={buscando ? grupos.reduce((s, g) => s + g.tipos.length, 0) : null} />
+      <Encontrados n={grupos.reduce((s, g) => s + g.tipos.length, 0)} buscado={busqueda.trim()} />
       {!buscando && pestana === 'favoritos' && grupos[0]?.titulo !== t.favoritos && <p className="panel__nota">{t.sinFavoritos}</p>}
       {grupos.map((g) => (
         <Grupo key={g.titulo} titulo={g.titulo} conTitulo={conTitulo} tipos={g.tipos} centro={centro} favoritos={favoritos}

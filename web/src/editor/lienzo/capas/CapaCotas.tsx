@@ -40,6 +40,18 @@ export default function CapaCotas({ documento, seleccion, escala, soloVer = fals
     almacen.getState().seleccionar({ tipo: 'pared', indice: i })
   }
 
+  /** Si la planta entra hacia dentro en el vértice `i` (el entrante de una L): el lado que sale se aleja del interior del que llega. */
+  const haciaDentro = (i: number): boolean => {
+    const v = (i + planta.length) % planta.length
+    const { n } = hueco(planta, (v + planta.length - 1) % planta.length, 0), { d } = hueco(planta, v, 0)
+    return d.x * n.x + d.y * n.y < -0.01
+  }
+  /** En qué parte de la pared van sus textos. Con nombre ocupan el doble: en un entrante se apartan de la esquina, donde se pisarían. */
+  const sitio = (i: number): number => {
+    if (pared === null || haciaDentro(i) === haciaDentro(i + 1)) return 1 / 2
+    return haciaDentro(i) ? 3 / 4 : 1 / 4
+  }
+
   return (
     <g className={`capa-cotas${soloVer ? ' capa-cotas--solo-ver' : ''}`}>
       {planta.map((_, i) => {
@@ -47,7 +59,7 @@ export default function CapaCotas({ documento, seleccion, escala, soloVer = fals
         const h = hueco(planta, i, 0)
         const a = sumar(h.cercano, escalar(h.n, -fuera))
         const b = sumar(a, escalar(h.d, l))
-        const m = sumar(a, escalar(h.d, l / 2))
+        const m = sumar(a, escalar(h.d, l * sitio(i)))
         // Hacia fuera: debajo de la medida en las paredes de abajo y encima en las demás.
         const nombre = (h.n.y < -0.5 ? 1 : -1) * SEPARACION_NOMBRE_PX / escala
         return (

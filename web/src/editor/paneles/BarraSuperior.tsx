@@ -70,6 +70,9 @@ interface Opcion {
   alElegir(): void
 }
 
+/** Una desactivada no recibe el foco: contándola, las flechas se quedarían paradas en ella. */
+const OPCION_ACTIVA = '.menu__opcion:not(:disabled)'
+
 /**
  * Menú "Más acciones": lo que no es del diseño ni del paso. Al elegir una opción, el menú se cierra y el foco vuelve al
  * botón que lo abrió ANTES de ejecutar la acción, para que quien guarde `document.activeElement` (la hoja para imprimir)
@@ -78,9 +81,9 @@ interface Opcion {
 function MenuMas({ opciones }: { opciones: Opcion[] }) {
   const { abierto, alternar, cerrar, raiz, disparador, alTeclear } = useDesplegable()
 
-  // Al abrirse, el foco va a la primera opción.
+  // Al abrirse, el foco va a la primera opción que se puede elegir.
   useEffect(() => {
-    if (abierto) raiz.current?.querySelector<HTMLElement>('.menu__opcion')?.focus()
+    if (abierto) raiz.current?.querySelector<HTMLElement>(OPCION_ACTIVA)?.focus()
   }, [abierto, raiz])
 
   const alTeclearEnMenu = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -88,7 +91,7 @@ function MenuMas({ opciones }: { opciones: Opcion[] }) {
     if (!abierto || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
     e.preventDefault()
     // Las que oculta el CSS no reciben el foco: con ellas en la lista, las flechas se quedarían paradas.
-    const botones = [...(raiz.current?.querySelectorAll<HTMLElement>('.menu__opcion') ?? [])].filter((b) => b.checkVisibility?.() !== false)
+    const botones = [...(raiz.current?.querySelectorAll<HTMLElement>(OPCION_ACTIVA) ?? [])].filter((b) => b.checkVisibility?.() !== false)
     const i = botones.indexOf(document.activeElement as HTMLElement)
     const paso = e.key === 'ArrowDown' ? 1 : -1
     botones[(i + paso + botones.length) % botones.length]?.focus()
