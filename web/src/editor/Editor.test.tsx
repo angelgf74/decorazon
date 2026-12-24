@@ -209,7 +209,7 @@ describe('Editor: panel derecho contextual', () => {
     almacen.getState().cambiarVista('3d')
     render(<Editor />, { wrapper: MemoryRouter })
     const lienzo = document.querySelector<HTMLElement>('.editor__lienzo')!
-    expect(within(lienzo).getByText(textos.avisos.todoBien)).toBeInTheDocument()
+    expect(lienzo.querySelector('.avisos__chip--bien')).toHaveTextContent(textos.avisos.todoBien)
   })
 })
 

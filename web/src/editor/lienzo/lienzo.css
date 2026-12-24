@@ -27,6 +27,8 @@
 /* Las pistas, sobre la barra del editor: su botón es el último de los controles. */
 .lienzo__pistas { bottom: calc(100% + 0.5rem); left: 50%; width: max-content; max-width: 30rem; transform: translateX(-50%); font-size: var(--texto-s); }
 .lienzo__pistas ul { display: grid; gap: var(--esp-1); margin: 0; padding: var(--esp-2) var(--esp-3); list-style: none; line-height: 1.3; }
+/* Sobre el plano mientras se mide: el toque pasa. */
+.lienzo__pistas--medir { margin: 0; padding: var(--esp-2) var(--esp-3); font-weight: 600; pointer-events: none; }
 @media (pointer: coarse) {
   .lienzo__barra .boton-icono { width: 2.75rem; height: 2.75rem; }
 }

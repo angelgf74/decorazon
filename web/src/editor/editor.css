@@ -573,6 +573,7 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   /* 2D/3D va en las pestañas y las acciones del mueble, en su ficha, que no lleva los atajos de teclado. */
   .editor__controles .editor__vista, .lienzo__barra, .atajos { display: none; }
   .editor__controles { right: 0.75rem; left: auto; width: auto; max-width: calc(100% - 1.5rem); transform: none; }
+  .avisos__resto { display: none; }
   /* El chip de avisos se queda con la ficha: es al mover cuando hace falta. */
   .editor__cuerpo:has(.editor__izquierda.hoja--abierta, .lista-avisos) .editor__avisos { display: none; }
   .editor__izquierda, .editor__derecha { border: 0; }

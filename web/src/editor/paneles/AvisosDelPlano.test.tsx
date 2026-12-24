@@ -31,7 +31,7 @@ beforeEach(() => {
 describe('AvisosDelPlano', () => {
   it('sin conflictos es un estado verde, no un botón', () => {
     render(<AvisosDelPlano />)
-    expect(screen.getByText('Todo cabe y se abre')).toBeInTheDocument()
+    expect(document.querySelector('.avisos__chip--bien')).toHaveTextContent('Todo cabe y se abre')
     expect(screen.queryByRole('button')).toBeNull()
   })
 

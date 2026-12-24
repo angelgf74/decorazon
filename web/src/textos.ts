@@ -183,6 +183,7 @@ export const textos = {
     controles: 'Controles del plano',
     medir: 'Medir',
     medirPista: 'Medir: pulsa dos puntos del plano (Esc termina)',
+    medirPaso: (hayPrimero: boolean, tactil: boolean) => `${tactil ? 'Toca' : 'Pulsa'} el ${hayPrimero ? 'segundo' : 'primer'} punto`,
     acercar: 'Acercar',
     alejar: 'Alejar',
     plano: 'Plano de la estancia',
@@ -307,6 +308,8 @@ export const textos = {
   avisos: {
     titulo: 'Avisos',
     todoBien: 'Todo cabe y se abre',
+    /** El mismo texto en dos trozos: en móvil el chip solo enseña el primero, o taparía la cota de arriba. */
+    todoBienPartido: ['Todo cabe', ' y se abre'],
     cerrar: 'Cerrar avisos',
     gravedad: { error: 'Error', aviso: 'Aviso' },
   },

@@ -3,16 +3,15 @@ import { textos } from '../../textos'
 import Icono from '../comunes/Icono'
 import { useEditor } from '../estado/almacen'
 import { hayArrastre } from './arrastres'
+import { esTactil } from './tactil'
 
 const t = textos.lienzo.pistas
 
-/** Con el dedo, el catálogo se arrastra por el asa de cada mueble. Sin matchMedia (jsdom), como con ratón. */
-const esTactil = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
-
-/** Lo que se puede hacer en el plano en cada paso: un botón de la barra que abre una tarjeta encima. Empieza cerrada: abierta tapa la estancia. */
-export default function PistasDelPlano() {
+/** Lo que se puede hacer en el plano en cada paso: un botón de la barra que abre una tarjeta encima. Empieza cerrada: abierta tapa la estancia. Midiendo se cierra: ahí va lo que hay que tocar, y el botón se queda, que si no la barra cambiaría de ancho. */
+export default function PistasDelPlano({ midiendo = false }: { midiendo?: boolean }) {
   const paso = useEditor((e) => e.paso)
   const [abiertas, setAbiertas] = useState(false)
+  if (midiendo && abiertas) setAbiertas(false)
   const id = useId()
   const raiz = useRef<HTMLDivElement>(null)
   const tactil = esTactil()
@@ -33,7 +32,7 @@ export default function PistasDelPlano() {
 
   return (
     <div ref={raiz}>
-      <button type="button" className="boton-icono" aria-label={t.titulo} title={t.titulo} aria-expanded={abiertas} aria-controls={abiertas ? id : undefined}
+      <button type="button" className="boton-icono" aria-label={t.titulo} title={t.titulo} disabled={midiendo} aria-expanded={abiertas} aria-controls={abiertas ? id : undefined}
         onClick={() => setAbiertas(!abiertas)}>
         <Icono nombre="ayuda" />
       </button>

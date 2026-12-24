@@ -231,10 +231,12 @@ export default function MisDisenos() {
         <div className="disenos__filtros">
           <label htmlFor={idBuscar} className="solo-lectores">{t.buscar}</label>
           <input id={idBuscar} type="search" className="disenos__buscar" placeholder={t.buscar} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          <label htmlFor={idOrden}>{t.ordenar}</label>
-          <select id={idOrden} value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
-            {ORDENES.map((o) => <option key={o} value={o}>{t.orden[o]}</option>)}
-          </select>
+          <span className="disenos__orden">
+            <label htmlFor={idOrden}>{t.ordenar}</label>
+            <select id={idOrden} value={orden} onChange={(e) => setOrden(e.target.value as Orden)}>
+              {ORDENES.map((o) => <option key={o} value={o}>{t.orden[o]}</option>)}
+            </select>
+          </span>
         </div>
         <ul className="disenos__lista">
           {ordenarYFiltrar(lista, busqueda, orden).map((d) => (

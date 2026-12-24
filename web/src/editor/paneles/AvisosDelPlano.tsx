@@ -39,7 +39,7 @@ export default function AvisosDelPlano() {
     <>
       <p className="solo-lectores" aria-live="polite">{anuncio}</p>
       {n === 0
-        ? <p className="avisos__chip avisos__chip--bien"><Icono nombre="hecho" />{t.todoBien}</p>
+        ? <p className="avisos__chip avisos__chip--bien"><Icono nombre="hecho" /><span>{t.todoBienPartido[0]}<span className="avisos__resto">{t.todoBienPartido[1]}</span></span></p>
         : (
           <button type="button" className="avisos__chip avisos__chip--mal" aria-expanded={abiertos} onClick={alternar} onKeyDown={alTeclear}>
             <Icono nombre="aviso" />{textos.barra.avisos(n)}

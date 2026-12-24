@@ -1040,3 +1040,68 @@ describe('Lienzo: barra y números, revisión', () => {
     expect(almacen.getState().documento!.elementos).toHaveLength(2)
   })
 })
+
+describe('Lienzo: qué pared es cada una (M-53)', () => {
+  const puerta: Abertura = { id: 'p', tipo: 'puerta', pared: 0, posicion: 20, ancho: 80, alto: 210, hoja: 'abatible', bisagra: 'izquierda', abreHacia: 'dentro' }
+  const nombres = (c: Element) => [...c.querySelectorAll('.capa-cotas__pared')].map((x) => x.textContent)
+  const resaltada = (c: Element) => c.querySelector('.capa-cotas__cota.lienzo--seleccionado')?.getAttribute('data-cota')
+
+  beforeEach(() => {
+    almacen.getState().irAPaso(1)
+    almacen.getState().cambiar((d) => ({
+      ...d, aberturas: [puerta],
+      estructura: [
+        { id: 'r', tipo: 'radiador', pared: 2, posicion: 100, ancho: 80, alto: 60, alturaSuelo: 15, fondo: 10 },
+        { id: 'k', tipo: 'columna', centro: { x: 200, y: 200 }, ancho: 30, fondo: 30, rotacion: 0 },
+      ],
+    }))
+  })
+
+  it('con una pared, puerta o radiador elegidos, cada pared dice su número y la suya va resaltada', () => {
+    const { container } = render(<Lienzo />)
+    expect(nombres(container)).toEqual([])
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 3 }))
+    expect(nombres(container)).toEqual(['Pared 1', 'Pared 2', 'Pared 3', 'Pared 4'])
+    expect(resaltada(container)).toBe('3')
+    act(() => almacen.getState().seleccionar({ tipo: 'abertura', id: 'p' }))
+    expect(nombres(container)).toHaveLength(4)
+    expect(resaltada(container)).toBe('0')
+    act(() => almacen.getState().cambiar((d) => ({ ...d, aberturas: [{ ...puerta, pared: 1 }] })))
+    expect(resaltada(container)).toBe('1')
+    act(() => almacen.getState().seleccionar({ tipo: 'estructura', id: 'r' }))
+    expect(resaltada(container)).toBe('2')
+  })
+
+  it('con una columna, sin nada elegido o midiendo, no', () => {
+    const { container } = render(<Lienzo />)
+    act(() => almacen.getState().seleccionar({ tipo: 'estructura', id: 'k' }))
+    expect(nombres(container)).toEqual([])
+    act(() => almacen.getState().seleccionar({ tipo: 'pared', indice: 0 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(nombres(container)).toEqual([])
+  })
+})
+
+describe('Lienzo: la cinta dice qué tocar (M-60)', () => {
+  it('primer punto, segundo punto y, ya medido, nada; las pistas se cierran y su botón no se va', () => {
+    const { container } = render(<Lienzo />)
+    const svg = container.querySelector('svg.lienzo__svg')!
+    const tocar = (x: number) => {
+      fireEvent.pointerDown(svg, { pointerId: 1, button: 0, clientX: x, clientY: 100 })
+      fireEvent.pointerUp(svg, { pointerId: 1, button: 0, clientX: x, clientY: 100 })
+    }
+    const pistas = screen.getByRole('button', { name: 'Pistas' })
+    fireEvent.click(pistas)
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(screen.queryByRole('complementary', { name: 'Pistas' })).toBeNull()
+    expect(pistas).toBeDisabled()
+    expect(screen.getByText('Pulsa el primer punto')).toBeInTheDocument()
+    tocar(100)
+    expect(screen.getByText('Pulsa el segundo punto')).toBeInTheDocument()
+    tocar(200)
+    expect(container.querySelector('.lienzo__pistas')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Medir' }))
+    expect(pistas).toBeEnabled()
+    expect(screen.queryByRole('complementary', { name: 'Pistas' })).toBeNull()
+  })
+})

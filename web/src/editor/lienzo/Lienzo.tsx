@@ -18,6 +18,7 @@ import { ContextoLienzo, puntoDelPlano } from './usarPuntoDelPlano'
 import BarraDeMueble from './BarraDeMueble'
 import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
+import { esTactil } from './tactil'
 import { puntosDeSeleccion } from './puntosDeSeleccion'
 import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, MARGEN_ENCUADRE_PX, pellizcar, RESERVA_BARRA_PX, zoomEn, type Vista2D } from './vista'
 import ControlesDeVista from '../comunes/ControlesDeVista'
@@ -467,7 +468,8 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
           <button type="button" className="boton-icono lienzo__encuadrar" aria-label={textos.lienzo.encuadrar} title={textos.lienzo.encuadrar} onClick={() => encuadrarVista()}>
             <Icono nombre="encuadrar" /><span className="controles__texto">{textos.lienzo.encuadrar}</span>
           </button>
-          <PistasDelPlano />
+          <PistasDelPlano midiendo={midiendo} />
+          {midiendo && medida?.fija !== true && <p className="lienzo__pistas lienzo__pistas--medir">{textos.lienzo.medirPaso(medida !== null, esTactil())}</p>}
         </div>
       </ControlesDeVista>
     </div>
