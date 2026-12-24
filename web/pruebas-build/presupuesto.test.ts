@@ -30,6 +30,11 @@ describe.skipIf(!hay('index.html') && !process.env.EXIGIR_DIST)('presupuesto de 
     expect(js.some((f) => /Escena3D-/.test(f))).toBe(false)
   })
 
+  it('ningún fichero del arranque se llama como algo que filtre un bloqueador de anuncios: la web se quedaría en blanco', () => {
+    const { js, css } = arranque()
+    expect([...js, ...css].filter((f) => /anal[iy]t|track|metric|advert|\bads?\b/i.test(f))).toEqual([])
+  })
+
   it('el diálogo de compartir va en su propio fragmento, no en el arranque', () => {
     const { js, css } = arranque()
     const texto = [...js, ...css].map((f) => readFileSync(new URL(f, dist), 'utf8')).join('')
