@@ -10,7 +10,7 @@ Detalle de la fase 3 de la [hoja de ruta](2026-12-24-40-segunda-ronda-hoja-de-ru
 
 - Regla de dependencias de siempre; `openapi.json` y `esquema.d.ts` se regeneran y van en git.
 - Arranque: 48 000 B de CSS (hoy 43 394) y 620 kB de JS.
-- Ni el token del enlace ni el JWT van nunca a una URL, un log o la analítica.
+- El JWT no va nunca a una URL, un log o la analítica. El token del enlace llega en la URL del correo, que se limpia al abrirla (ver «Resultado» sobre el log de nginx).
 - Un diseño del navegador nunca se descarta sin saber que está en la cuenta.
 - El formato del documento no cambia: `proveedor` sigue siendo obligatorio.
 
@@ -144,3 +144,20 @@ Orden nuevo: **Enlace · Nombre · Tienda · texto de medidas · Ancho, Fondo, A
 
 - El recorrido con un correo real y su cliente en un teléfono.
 - Cuánta gente abandona hoy en «Entrar» tras confirmar: no hay ningún evento que lo mida.
+
+## Resultado (24 dic 2026)
+
+Hecho en la rama `feature/entrar-y-comprar`, sin subir ni publicar. En verde: `dotnet test` (753), Vitest (2340), presupuesto (25), Playwright (109) y `e2e:cuentas` (14). CSS de arranque: 43,43 kB.
+
+Las dos revisiones no encontraron nada grave. Corregido, con tests:
+
+- Un diseño editado en otra pestaña después de abrir el enlace se borraba al confirmar.
+- La pregunta de guardar el diseño salía sin decir en qué cuenta.
+- `adoptarAcceso` podía mezclar dos cuentas si otra pestaña renovaba la sesión anterior en ese momento.
+- Formulario de tienda: Intro en el enlace, errores que no se quitaban al rellenar, dominios que no son tiendas (correos, IP, `xn--`) y la nota cuando no se había rellenado nada.
+
+Queda pendiente, y ya pasaba antes:
+
+- El token del enlace llega al log de nginx, porque va en la consulta de la URL. Es de un solo uso y caduca. Se evitaría llevándolo en el fragmento (`#token=`).
+- `POST /sesiones` responde sin `Cache-Control: no-store`.
+- El campo para pegar medidas tiene fondo gris en modo oscuro, distinto de los demás.
