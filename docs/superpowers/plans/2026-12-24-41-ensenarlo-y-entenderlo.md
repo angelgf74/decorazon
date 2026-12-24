@@ -103,6 +103,21 @@ export function useGruposDeAvisos(): GrupoDeAvisos[]
 
 Un commit por tarea. La 4 va después de la 2, porque tocan la misma lista; las demás son independientes.
 
+## Resultado (24 dic 2026, rama `feature/ensenarlo`)
+
+Hechas las tareas 1 a 5. Tres muebles apilados con la puerta delante dan 5 entradas; el ejemplo de «Cómo funciona» baja de 5 a 3. Arranque: 43,4 kB de CSS y unos 2 kB más de JS; el diálogo de compartir va aparte (3,6 kB).
+
+Cambios respecto a lo escrito arriba:
+
+- El código de la tarea 1 está en `paneles/usarCompartir.tsx` (un hook), no en un componente `CompartirDesdeEditor`: carga el diálogo y el diseño a la vez, y así un fallo se puede reintentar.
+- El nombre de la pared va a 17 px de la medida, no a 15: las cajas de texto miden 16.
+- En el entrante de una L, los textos de sus dos paredes van a tres cuartos de cada una, lejos de la esquina que comparten; en el centro se pisaban en un móvil.
+- El anuncio de la búsqueda lleva lo buscado («2 muebles para «silla»»): dos búsquedas con el mismo número no se distinguían.
+- «Más acciones» se salta las opciones desactivadas al recorrerlo con las flechas; con «Compartir» desactivada, que va la primera, no se podía avanzar.
+- Si se edita mientras se abre el diálogo de compartir, no se abre y lo dice.
+
+**Aceptado:** en un móvil con la ficha abierta, el nombre de la pared de abajo puede quedar debajo de la ficha.
+
 ## Lo que más puede fallar
 
 - **Contar distinto en dos sitios.** El chip, la lista, los números del plano y el anuncio tienen que salir de `useGruposDeAvisos`; el test de la tarea 2 los compara entre sí.
