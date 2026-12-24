@@ -244,18 +244,20 @@
 .panel__rejilla .campo-numero input { max-width: none; }
 .panel__rejilla .campo-numero__unidad { left: 100%; }
 /* El rango hace falta al escribir: sale con el foco, sobre lo de debajo. El lector de pantalla lo dice siempre (aria-describedby). */
-.panel-propiedades .campo-numero { position: relative; }
-.panel-propiedades .campo-numero__ayuda {
-  display: none;
+.panel-propiedades .campo-numero { position: relative; scroll-margin-bottom: 1.75rem; }
+.panel-propiedades .campo-numero > small {
   position: absolute;
   top: calc(100% + 2px);
+  /* Por la derecha: si no cabe en su columna, no ensancha el panel. Y sin puntero, para que un toque llegue a lo que tapa. */
+  right: 0;
   z-index: 2;
+  pointer-events: none;
   padding: 1px 0.4rem;
   background: var(--tinta);
   color: var(--sobre-tinta);
   white-space: nowrap;
 }
-.panel-propiedades .campo-numero:focus-within .campo-numero__ayuda { display: block; }
+.panel-propiedades .campo-numero:not(:focus-within) > small { display: none; }
 /* Las opciones de un mueble, a la vista. El borde de la elegida es lo que llega a 3:1 sobre el fondo. */
 .opciones { display: flex; padding: 3px; border-radius: var(--radio); background: var(--crema-oscura); }
 .opciones button {

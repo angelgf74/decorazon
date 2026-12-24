@@ -83,9 +83,12 @@ test.describe('con ratón', () => {
         const campo = page.getByLabel(etiqueta, { exact: true }), ayuda = page.locator('.panel-propiedades').getByText(rango, { exact: true })
         await expect(ayuda).toBeHidden()
         await expect(campo).toHaveAccessibleDescription(rango)
-        await campo.focus()
+        // Con un clic: `focus()` desplaza el panel y un toque no.
+        await campo.click()
         await expect(ayuda).toBeInViewport({ ratio: 1 })
-        expect(await ayuda.evaluate((e) => {
+        expect(await ayuda.evaluate((e: HTMLElement) => {
+          // No recibe toques, para no tragarse los de lo que tapa: aquí sí, solo para saber que nada la cubre.
+          e.style.pointerEvents = 'auto'
           const c = e.getBoundingClientRect()
           return [c.left + 2, c.right - 2].every((x) => document.elementFromPoint(x, c.y + c.height / 2) === e)
         })).toBe(true)
@@ -94,6 +97,24 @@ test.describe('con ratón', () => {
       }
     })
   }
+
+  test('la ayuda para pegar las medidas de una tienda está siempre a la vista', async ({ page }) => {
+    await dormitorio(page, 1280, 800)
+    await poner(page, 'cama')
+    await page.getByRole('button', { name: 'Es de una tienda' }).click()
+    await expect(page.getByText(/^Por ejemplo/)).toBeVisible()
+  })
+
+  test('a 390 px, el rango de una viga no desborda la ficha', async ({ page }) => {
+    await dormitorio(page, 1280, 800)
+    await page.getByRole('button', { name: '1 Estancia' }).click()
+    await page.getByRole('button', { name: 'Añadir viga' }).click()
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const campo of await page.locator('.panel-propiedades .campo-numero input').all()) {
+      await campo.click()
+      expect(await page.locator('.editor__derecha').evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0)
+    }
+  })
 
   test('a 768 px la unidad va al final del campo', async ({ page }) => {
     await dormitorio(page, 768, 1024)
@@ -127,4 +148,28 @@ test.describe('con ratón', () => {
 test.describe('con el dedo', () => {
   test.use({ hasTouch: true })
   caben(true)
+
+  test('a 320 px, tocar la última medida de la ficha recién abierta deja su rango a la vista', async ({ page }) => {
+    await dormitorio(page, 320, 568)
+    await poner(page, 'cama')
+    await page.locator('.panel__mas').click()
+    await page.locator('.editor__derecha').evaluate((d) => { d.scrollTop = 0 })
+    const c = (await page.getByLabel('Giro', { exact: true }).boundingBox())!
+    await page.touchscreen.tap(c.x + 20, c.y + 10)
+    await expect(page.getByLabel('Giro', { exact: true })).toBeFocused()
+    const { fin, hoja } = await page.locator('.panel-propiedades').getByText('0–359 °', { exact: true }).evaluate((e) =>
+      ({ fin: e.getBoundingClientRect().bottom, hoja: e.closest('.editor__derecha')!.getBoundingClientRect().bottom }))
+    expect(fin).toBeLessThanOrEqual(hoja)
+  })
+
+  test('con el rango a la vista, un toque en lo que tapa llega a su botón', async ({ page }) => {
+    await dormitorio(page, 390, 844)
+    await poner(page, 'cama')
+    const mas = page.locator('.panel__mas')
+    await expect(mas).toHaveAttribute('aria-expanded', 'true')
+    await page.getByLabel('Ancho', { exact: true }).tap()
+    const c = (await mas.boundingBox())!
+    await page.touchscreen.tap(c.x + 20, c.y + 4)
+    await expect(mas).toHaveAttribute('aria-expanded', 'false')
+  })
 })
