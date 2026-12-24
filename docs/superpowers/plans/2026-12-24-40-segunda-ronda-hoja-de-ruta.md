@@ -101,6 +101,26 @@ Hoy la franja es de 10 cm (`FRANJA_CM`): un armario a 15 cm delante de una venta
 - Un diseño ya guardado puede enseñar avisos que ayer no tenía. Es lo que se busca, pero conviene decirlo en el PR.
 - El sitio elegido es «libre», no «bonito»: el prototipo deja la cama en mitad del cuarto. Pegar a la pared lo que va contra ella (cama, armario) queda fuera hasta ver cómo se usa.
 
+### Resultado (24 dic 2026, rama `feature/primer-diseno`)
+
+| Caso | Antes | Ahora |
+|---|---|---|
+| Dormitorio, 5 muebles a clics, con puerta, ventana y radiador | 19 avisos (sin ventana ni radiador) | 0 |
+| Salón, 5 muebles a clics | 13 avisos | 0 |
+| Puerta, ventana y radiador añadidos a la misma pared | superpuestos y «Todo cabe» | uno al lado del otro |
+| Baño de 250 × 200 con puerta, ventana, radiador y 4 sanitarios | sin medir | 1 error y 3 avisos: no caben todos |
+
+Lo que cambió respecto a lo escrito arriba:
+
+- **La primera versión fallaba en el móvil.** Con la CPU frenada ×6 el tope de 120 ms cortaba la búsqueda y quedaban 9 avisos en el dormitorio. Se arregló con un descarte barato antes de `detectarConflictos` (lo que se mete en otro mueble, en el paso de una puerta o en una pared; de 3 a 5 veces más rápido) y con un tope de 300 ms. Medido con el freno: de 29 a 233 ms por clic, 0 avisos.
+- Por ese descarte, si no hay ningún sitio limpio se elige entre los que no pisan nada y el preferido, no entre todos.
+- Una columna delante de una puerta o ventana dice «La columna tapa la puerta», sin cm: la penetración no diría cuánto hay que moverla.
+- Dos radiadores que se cruzan en una esquina, cada uno en su pared, no se avisan.
+- El aviso de ventana (M-58) no sale si el mueble ya choca con la hoja al abrirse, ni con lo pisable (una alfombra ante un balcón).
+- Peor caso del MCP, con 100 muebles, 50 puertas y 50 columnas: 0,83 s, de los que lo nuevo son 15 ms.
+
+**Pendiente:** el barrido de una puerta contra un radiador o una columna, y las vigas, no se avisan; pegar a la pared lo que va contra ella; medir en un teléfono real.
+
 ## Esbozo de las demás fases
 
 ### Fase 2: enseñarlo y entenderlo
