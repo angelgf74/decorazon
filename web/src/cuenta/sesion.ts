@@ -124,9 +124,13 @@ export const sesion = createStore<EstadoSesion>()((set, get) => {
     },
 
     async adoptarAcceso({ token, caducidad }) {
+      // También el correo de la sesión anterior: si otra pestaña la renueva ahora, no es «la misma cuenta».
+      olvidarEnMemoria()
       set({ token, caducidad, usuario: null })
       try {
         await get().cargarUsuario()
+        // Otra pestaña ha cerrado o cambiado la sesión mientras tanto: manda la suya.
+        if (get().token !== token) throw new Error('la sesión ha cambiado en otra pestaña')
       } catch (e) {
         olvidarEnMemoria()
         throw e

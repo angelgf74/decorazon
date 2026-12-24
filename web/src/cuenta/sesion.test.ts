@@ -427,3 +427,43 @@ describe('carga del usuario al volver la red', () => {
     expect(fetchSimulado).toHaveBeenCalledOnce()
   })
 })
+
+describe('adoptarAcceso con otra sesión abierta', () => {
+  const acceso = { token: 'B1', caducidad: MANANA }
+  let desconectar = () => {}
+  beforeEach(() => {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify({ token: 'A1', caducidad: MANANA, correo: 'a@x.es' }))
+    localStorage.setItem(CLAVE_DUENO_COPIAS, 'a@x.es')
+    localStorage.setItem('decorazon.diseno.a', '{}')
+    reiniciarSesion()
+    desconectar = conectarSesionEntrePestanas()
+  })
+  afterEach(() => desconectar())
+
+  it('pasa a la cuenta nueva y borra las copias de la anterior', async () => {
+    fetchSimulado.mockResolvedValueOnce(respuesta(200, { nombre: 'B', correo: 'b@x.es' }))
+    await sesion.getState().adoptarAcceso(acceso)
+    expect(JSON.parse(localStorage.getItem(CLAVE_SESION)!)).toMatchObject({ token: 'B1', correo: 'b@x.es' })
+    expect(localStorage.getItem('decorazon.diseno.a')).toBeNull()
+  })
+
+  it('si no se puede cargar el usuario, no toca la sesión guardada ni sus copias', async () => {
+    fetchSimulado.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(sesion.getState().adoptarAcceso(acceso)).rejects.toThrow()
+    expect(sesion.getState().token).toBeNull()
+    expect(localStorage.getItem(CLAVE_SESION)).toContain('A1')
+    expect(localStorage.getItem('decorazon.diseno.a')).toBe('{}')
+  })
+
+  it('si otra pestaña renueva la anterior a la vez, no mezcla las dos cuentas', async () => {
+    fetchSimulado.mockImplementationOnce(async () => {
+      const otra = JSON.stringify({ token: 'A2', caducidad: MANANA, correo: 'a@x.es' })
+      localStorage.setItem(CLAVE_SESION, otra)
+      window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_SESION, newValue: otra }))
+      return respuesta(200, { nombre: 'B', correo: 'b@x.es' })
+    })
+    await expect(sesion.getState().adoptarAcceso(acceso)).rejects.toThrow()
+    expect(sesion.getState()).toMatchObject({ token: null, usuario: null })
+    expect(localStorage.getItem(CLAVE_SESION)).toContain('A2')
+  })
+})

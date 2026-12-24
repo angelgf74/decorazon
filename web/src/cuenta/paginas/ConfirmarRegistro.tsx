@@ -68,7 +68,7 @@ export default function ConfirmarRegistro() {
         return
       }
       anunciarBienvenida(r.correo)
-      await seguir(r.disenoId ? `/disenos/${r.disenoId}` : '/disenos')
+      await seguir(r.disenoId ? `/disenos/${r.disenoId}` : '/disenos', r.correo)
     } catch (err) {
       setError(mensajeDeError(err))
       setConfirmacionRechazada(err instanceof ErrorDeApi && err.estado === 400)

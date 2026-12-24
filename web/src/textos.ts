@@ -565,6 +565,8 @@ export const textos = {
       yaCreada: 'Ya la creé: entrar',
       cambiosSinSubir: 'En este navegador hay cambios de otra cuenta que aún no se han guardado. Si sigues, se perderán.',
       seguir: 'Seguir',
+      tituloFallo: 'Tu diseño no se ha guardado',
+      guardarAnonimo: (correo: string) => `Has entrado como ${correo}. ¿Guardar en esa cuenta el diseño de este navegador?`,
       bienvenida: (correo: string) => `Cuenta creada. Has entrado como ${correo}.`,
       creada: 'Cuenta creada. Ya puedes iniciar sesión. Si diseñaste algo antes de registrarte, lo encontrarás en Mis diseños.',
     },

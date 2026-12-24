@@ -109,7 +109,8 @@ describe('ConfirmarRegistro: entrar al confirmar', () => {
   const MANANA = new Date(Date.now() + 86_400_000).toISOString()
   const base = documentoNuevo('salon', 400, 330, 250)
   const conArmario: DocumentoDiseno = { ...base, elementos: [elementoNuevo(catalogoBase.get('armario')!, { x: 50, y: 50 }, 'e1')] }
-  const PREGUNTA = '¿Guardar este diseño en tu cuenta?'
+  // Con el correo: el enlace pudo pedirlo otra persona, y hay que saberlo antes de guardar nada.
+  const PREGUNTA = 'Has entrado como ana@x.es. ¿Guardar en esa cuenta el diseño de este navegador?'
 
   const confirmado = (disenoId: string | null) =>
     respuesta(200, { mensaje: 'Cuenta creada.', token: 'jwt', caducidad: MANANA, correo: 'ana@x.es', disenoId })
@@ -162,6 +163,48 @@ describe('ConfirmarRegistro: entrar al confirmar', () => {
     expect(localStorage.getItem(CLAVE_DISENO)).not.toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'No, descartarlo' }))
     expect(await screen.findByText('diseño d1')).toBeInTheDocument()
+    expect(localStorage.getItem(CLAVE_DISENO)).toBeNull()
+  })
+
+  it('con «Sí» lo guarda y lo abre; si falla, dice con qué cuenta se ha entrado y no lo pierde', async () => {
+    conAnonimo(conArmario)
+    responder(confirmado(null), yo())
+    montar()
+    await escribir('Ana', CONTRASENA, CONTRASENA)
+    await screen.findByText(PREGUNTA)
+    responder(new TypeError('Failed to fetch'))
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, guardarlo' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('Cuenta creada. Has entrado como ana@x.es.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Entrar' })).toBeNull()
+    expect(localStorage.getItem(CLAVE_DISENO)).not.toBeNull()
+  })
+
+  it('editado en otra pestaña con esta ya abierta: no lo da por guardado, pregunta y sube el de ahora', async () => {
+    conAnonimo(conArmario)
+    localStorage.setItem(CLAVE_REGISTRO_ENVIADO, serializarDocumento(conArmario))
+    const editado = { ...conArmario, elementos: [...conArmario.elementos, elementoNuevo(catalogoBase.get('cama')!, { x: 200, y: 200 }, 'e2')] }
+    guardarDisenoLocal(localStorage, editado)
+    responder(confirmado('d1'), yo())
+    montar()
+    await escribir('Ana', CONTRASENA, CONTRASENA)
+    await screen.findByText(PREGUNTA)
+    responder(respuesta(201, { ...resumen, id: 'd2', contenido: editado }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, guardarlo' }))
+    expect(await screen.findByText('diseño d2')).toBeInTheDocument()
+    expect((await fetchSimulado.mock.calls[2]![0].json()).contenido.elementos).toHaveLength(2)
+  })
+
+  it('editado en otra pestaña con la pregunta a la vista: «No» no borra lo que no se ha visto', async () => {
+    conAnonimo(conArmario)
+    responder(confirmado('d1'), yo())
+    montar()
+    await escribir('Ana', CONTRASENA, CONTRASENA)
+    await screen.findByText(PREGUNTA)
+    guardarDisenoLocal(localStorage, { ...conArmario, elementos: [...conArmario.elementos, elementoNuevo(catalogoBase.get('cama')!, { x: 200, y: 200 }, 'e2')] })
+    await userEvent.click(screen.getByRole('button', { name: 'No, descartarlo' }))
+    expect(await screen.findByText('diseño d1')).toBeInTheDocument()
+    expect(localStorage.getItem(CLAVE_DISENO)).toContain('e2')
   })
 
   it('sin diseño que abrir, va a Mis diseños', async () => {

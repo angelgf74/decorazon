@@ -287,6 +287,7 @@
 .producto-tienda__aviso { margin: var(--esp-2) 0; padding: var(--esp-2) var(--esp-3); border: 1px solid var(--borde); border-radius: var(--radio); background: var(--crema-oscura); font-size: var(--texto-s); }
 .producto-tienda__aviso p { margin: 0 0 var(--esp-2); }
 .producto-tienda__estado:empty { margin: 0; }
+.producto-tienda .enlace { padding-inline: 0; }
 .panel__nota { margin: var(--esp-2) 0; color: var(--gris); font-size: var(--texto-s); line-height: 1.45; }
 /* Superficie y metros de pared: dato de un vistazo bajo el tipo de estancia. */
 .panel__dato { display: flex; flex-wrap: wrap; gap: var(--esp-1) var(--esp-3); margin: var(--esp-2) 0; color: var(--gris); font-size: var(--texto-s); font-variant-numeric: tabular-nums; }

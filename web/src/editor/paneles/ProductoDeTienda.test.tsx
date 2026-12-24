@@ -526,4 +526,43 @@ describe('ProductoDeTienda: formulario corto (M-54)', () => {
     await userEvent.click(screen.getByRole('button', { name: t.guardar }))
     expect(elemento().origen).toEqual(origen)
   })
+
+  it('Intro en el enlace lo lee antes de guardar', async () => {
+    await abrir()
+    await rellenar(t.campos.nombre, 'Mesa Roma')
+    await userEvent.type(screen.getByLabelText(t.campos.url), 'https://www.mueblesgarcia.es/123{Enter}')
+    expect(elemento().origen).toMatchObject({ tipo: 'tienda', proveedor: 'mueblesgarcia.es', nombre: 'Mesa Roma' })
+  })
+
+  it('lo que rellena el enlace deja de estar marcado como error', async () => {
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: t.guardar }))
+    expect(screen.getByLabelText(t.campos.proveedor)).toHaveAttribute('aria-invalid', 'true')
+    await pegarEnlace('https://www.mueblesgarcia.es/123')
+    expect(screen.getByLabelText(t.campos.proveedor)).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText(t.campos.nombre)).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('otro enlace, aunque solo diga la tienda, se lleva el nombre y la referencia del primero: son de otro producto', async () => {
+    await abrir()
+    await pegarEnlace('https://www.ikea.com/es/es/p/malm-comoda-de-6-cajones-roble-80403586/')
+    expect(valor(t.campos.referencia)).not.toBe('')
+    await pegarEnlace('https://www.mueblesgarcia.es/123')
+    expect([valor(t.campos.proveedor), valor(t.campos.nombre), valor(t.campos.referencia)]).toEqual(['mueblesgarcia.es', '', ''])
+  })
+
+  it.each(['https://www.muebleslagaviña.es/1', 'ana@correo.es', 'https://192.168.1.1/x', 'http://localhost/x'])('de «%s» no sale una tienda', async (enlace) => {
+    await abrir()
+    await pegarEnlace(enlace)
+    expect(valor(t.campos.proveedor)).toBe('')
+    expect(screen.queryByText(t.rellenado)).toBeNull()
+  })
+
+  it('cambiar el enlace por otro de la misma tienda no dice que haya rellenado nada', async () => {
+    vincular({ tipo: 'tienda', proveedor: 'mueblesgarcia.es', nombre: 'Mesa', url: 'https://www.mueblesgarcia.es/1' })
+    render(<PanelPropiedades />)
+    await userEvent.click(screen.getByRole('button', { name: t.editar }))
+    await pegarEnlace('https://www.mueblesgarcia.es/2')
+    expect(screen.queryByText(t.rellenado)).toBeNull()
+  })
 })

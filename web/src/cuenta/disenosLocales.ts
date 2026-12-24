@@ -11,10 +11,31 @@ import { redondearNumeros, serializarDocumento, validarDocumento, type Documento
 import { textos } from '../textos'
 import { mensajeDeError } from './errores'
 
-/** El diseño anónimo del editor, si tiene algo dentro. */
+/**
+ * El diseño anónimo de este navegador, si tiene algo dentro. El guardado puede ser más nuevo que el de esta pestaña: el
+ * enlace del correo se abre en otra, y mientras tanto se puede seguir editando en la primera. Con algo de aquí sin
+ * guardar, manda el de aquí.
+ */
 export function disenoAnonimo(): DocumentoDiseno | null {
   const e = almacen.getState()
-  return e.origen.tipo === 'anonimo' && disenoNoVacio(e.documento) ? e.documento : null
+  if (e.origen.tipo !== 'anonimo') return null
+  const guardado = e.guardado === 'guardado' ? leerDisenoLocal(almacenamientoSeguro()) : null
+  if (disenoNoVacio(guardado) && !mismoDiseno(guardado, e.documento)) return guardado
+  return disenoNoVacio(e.documento) ? e.documento : null
+}
+
+const mismoDiseno = (a: DocumentoDiseno | null, b: DocumentoDiseno | null) =>
+  a === b || (a !== null && b !== null && serializarDocumento(a) === serializarDocumento(b))
+
+/** Descarta el diseño anónimo solo si sigue siendo `visto`: si otra pestaña lo ha cambiado, se queda y responde que no. */
+export function descartarSiSigueIgual(visto: DocumentoDiseno): boolean {
+  const actual = disenoAnonimo()
+  if (actual !== null && !mismoDiseno(actual, visto)) {
+    almacen.getState().cargar(actual)
+    return false
+  }
+  descartarDisenoAnonimo()
+  return true
 }
 
 export function descartarDisenoAnonimo(): void {

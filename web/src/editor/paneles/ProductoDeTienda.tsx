@@ -20,11 +20,16 @@ const CAMPOS: Campo[] = ['url', 'nombre', 'proveedor', 'ancho', 'fondo', 'alto']
 const PLEGADOS: Campo[] = ['referencia', 'precio', 'fechaPrecio']
 const MEDIDAS: (Campo & keyof Medidas)[] = ['ancho', 'fondo', 'alto']
 
-/** El dominio de un enlace, para la tienda que no se reconoce: mejor «mueblesgarcia.es» que un campo obligatorio vacío. */
+/**
+ * El dominio de un enlace, para la tienda que no se reconoce: mejor «mueblesgarcia.es» que un campo obligatorio vacío.
+ * Nada con un correo, una IP o un dominio con ñ o tildes, que el navegador da codificado (xn--…) y acabaría en la hoja.
+ */
 function dominioDe(texto: string): string | undefined {
   const url = limpiarUrl(texto)
-  const dominio = url ? new URL(url).hostname.replace(/^www\./, '') : ''
-  return dominio.includes('.') ? dominio.slice(0, LIMITES_TIENDA.proveedor) : undefined
+  if (!url) return undefined
+  const { hostname, username } = new URL(url)
+  if (username !== '' || !/\.[a-z]{2,}$/.test(hostname) || /(^|\.)xn--/.test(hostname)) return undefined
+  return hostname.replace(/^www\./, '').slice(0, LIMITES_TIENDA.proveedor)
 }
 
 /** Lo que se rellena con un enlace: lo que dice su texto y, si no se sabe la tienda, su dominio. */
@@ -205,9 +210,10 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   // Lo que dice el enlace actual: la nota, el tipo que parece y el color que se aplica al guardar. Sale del campo, así
   // que borrarlo o cambiarlo se lo lleva.
   const leido: DatosDeEnlace = borrador.url.trim() === urlInicial ? {} : leerEnlace(borrador.url, catalogoBase)
-  // De una tienda que no se conoce solo se rellena su dominio, y al leer el campo entero: mientras se teclea, nada.
+  // De una tienda que no se conoce solo se rellena su dominio: la nota sale si lo puso el enlace y sigue ahí.
+  const [dominioPuesto, setDominioPuesto] = useState('')
   const hayLeido = Object.keys(leido).length > 0
-    || (borrador.url.trim() !== urlInicial && borrador.proveedor !== '' && borrador.proveedor === dominioDe(borrador.url))
+    || (dominioPuesto !== '' && borrador.proveedor === dominioPuesto && dominioDe(borrador.url) === dominioPuesto)
   // Referencia, precio y fecha van plegados, salvo que el producto ya los tenga.
   const [masDatos, setMasDatos] = useState(() => borrador.referencia !== '' || borrador.precio !== '')
   // El último texto con el que se rellenó y los campos que rellenó el enlace (y el usuario no ha tocado): un enlace
@@ -236,24 +242,28 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   /**
    * Rellena desde el texto del enlace los campos vacíos y los que rellenó un enlace anterior; nunca lo que el usuario
    * escribió. Solo si el texto es otro que el último leído: salir del campo sin cambiarlo no vuelve a rellenar.
+   * Devuelve el borrador como queda, que «Guardar» valida sin esperar a que se pinte.
    */
-  const rellenarDesdeEnlace = (texto: string) => {
-    if (texto.trim() === ultimaLeida.current) return
+  const rellenarDesdeEnlace = (texto: string): Borrador => {
+    if (texto.trim() === ultimaLeida.current) return borrador
     ultimaLeida.current = texto.trim()
     const datos = datosDelEnlace(texto)
     // Un enlace borrado o que no se lee no se lleva lo que puso el anterior: no hay nada mejor con qué sustituirlo.
-    if (Object.keys(datos).length === 0) return
+    if (Object.keys(datos).length === 0) return borrador
     const rellenables: (Campo & keyof DatosDeEnlace)[] = ['proveedor', 'nombre', 'referencia']
-    setBorrador((b) => {
-      const nuevo = { ...b }
-      for (const c of rellenables) {
-        if (b[c].trim() !== '' && !autorrellenados.current.has(c)) continue
-        nuevo[c] = datos[c] ?? ''
-        if (nuevo[c] !== '') autorrellenados.current.add(c)
-        else autorrellenados.current.delete(c)
-      }
-      return nuevo
-    })
+    const puestos: Partial<Borrador> = {}
+    for (const c of rellenables) {
+      if (borrador[c].trim() !== '' && !autorrellenados.current.has(c)) continue
+      // Lo que el enlace nuevo no dice se vacía: el nombre y la referencia del anterior son de otro producto.
+      const valor = datos[c] ?? ''
+      puestos[c] = valor
+      if (valor !== '') autorrellenados.current.add(c)
+      else autorrellenados.current.delete(c)
+    }
+    setBorrador((b) => ({ ...b, ...puestos }))
+    setErrores((previos) => Object.fromEntries(Object.entries(previos).filter(([c]) => !puestos[c as Campo])))
+    setDominioPuesto(puestos.proveedor ?? '')
+    return { ...borrador, ...puestos }
   }
 
   /** Las medidas pegadas sí sustituyen a las que hubiera: se acaban de pegar para eso. Salir sin cambiar el texto, nada. */
@@ -278,7 +288,8 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   })
 
   const guardar = () => {
-    const r = leerBorrador(borrador, def, e)
+    // Con Intro en el enlace no se ha salido del campo: se lee antes de validar.
+    const r = leerBorrador(rellenarDesdeEnlace(borrador.url), def, e)
     const rx = leerExtra(escritasExtra, def, conBorrador)
     if ('errores' in r || 'errores' in rx) {
       const malos: Errores = 'errores' in r ? r.errores : {}
@@ -357,7 +368,9 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
           />
         ))}
       </div>
-      <button type="button" className="enlace" aria-expanded={masDatos} aria-controls={idMasDatos} onClick={() => setMasDatos(!masDatos)}>{t.masDatos}</button>
+      <button type="button" className="enlace" aria-expanded={masDatos} aria-controls={idMasDatos} onClick={() => setMasDatos(!masDatos)}>
+        <span aria-hidden="true">{masDatos ? '▾ ' : '▸ '}</span>{t.masDatos}
+      </button>
       <div id={idMasDatos} hidden={!masDatos}>
         <CampoProducto {...props('referencia')} />
         <div className="panel__rejilla">
