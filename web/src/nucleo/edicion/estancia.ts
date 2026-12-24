@@ -16,8 +16,8 @@ const existePared = (doc: DocumentoDiseno, pared: number) => Number.isInteger(pa
 export function posicionLibreEnPared(doc: DocumentoDiseno, h: Abertura | Radiador): number {
   const largo = longitudPared(doc.estancia.planta, h.pared)
   const centro = Math.round((largo - h.ancho) / 2)
-  const { zMin, zMax } = enLaPared(h)
-  const ocupados = tramosOcupados(doc, h.pared, zMin, zMax).sort((a, b) => a[0] - b[0])
+  const { zMin, zMax, fondo } = enLaPared(h)
+  const ocupados = tramosOcupados(doc, h.pared, zMin, zMax, fondo).sort((a, b) => a[0] - b[0])
   let mejor: number | undefined
   let desde = 0
   for (const [a, b] of [...ocupados, [largo, largo] as [number, number]]) {

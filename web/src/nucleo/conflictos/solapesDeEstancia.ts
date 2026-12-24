@@ -7,8 +7,8 @@ import { FRANJA_CM, franja, hueco, obstaculosDeEstructura } from './estancia'
 import { mensajeSolape, mensajeTapa, type Ref } from './mensajes'
 import type { Conflicto } from './tipos'
 
-/** Lo que ocupa una pieza en su pared: a lo largo, de `desde` a `hasta` (cm desde el extremo de la pared), y en altura. */
-export interface EnLaPared { id: string; ref: Ref; pared: number; desde: number; hasta: number; zMin: number; zMax: number }
+/** Lo que ocupa una pieza en su pared: a lo largo, de `desde` a `hasta` (cm desde el extremo de la pared), en altura y hacia dentro. */
+export interface EnLaPared { id: string; ref: Ref; pared: number; desde: number; hasta: number; zMin: number; zMax: number; fondo: number }
 
 const REF: Record<'puerta' | 'ventana' | 'radiador', Ref> = {
   puerta: { nombre: 'puerta', genero: 'f' },
@@ -19,20 +19,20 @@ const COLUMNA: Ref = { nombre: 'columna', genero: 'f' }
 
 export function enLaPared(h: Abertura | Radiador): EnLaPared {
   const zMin = h.tipo === 'puerta' ? 0 : h.alturaSuelo
-  return { id: h.id, ref: REF[h.tipo], pared: h.pared, desde: h.posicion, hasta: h.posicion + h.ancho, zMin, zMax: zMin + h.alto }
+  return { id: h.id, ref: REF[h.tipo], pared: h.pared, desde: h.posicion, hasta: h.posicion + h.ancho, zMin, zMax: zMin + h.alto, fondo: h.tipo === 'radiador' ? h.fondo : FRANJA_CM }
 }
 
 /** Puertas, ventanas y radiadores, en el orden del documento. */
 export const piezasDePared = (doc: DocumentoDiseno): (Abertura | Radiador)[] =>
   [...doc.aberturas, ...doc.estructura.filter((e): e is Radiador => e.tipo === 'radiador')]
 
-/** El sitio de una pieza de pared hacia dentro de la estancia, con `fondo` cm. */
-function prismaDe(doc: DocumentoDiseno, p: EnLaPared, fondo: number): Prisma {
-  return { huella: franja(hueco(doc.estancia.planta, p.pared, p.desde), p.hasta - p.desde, 0, fondo), zMin: p.zMin, zMax: p.zMax }
+/** El sitio de una pieza de pared hacia dentro de la estancia. */
+function prismaDe(doc: DocumentoDiseno, p: EnLaPared): Prisma {
+  return { huella: franja(hueco(doc.estancia.planta, p.pared, p.desde), p.hasta - p.desde, 0, p.fondo), zMin: p.zMin, zMax: p.zMax }
 }
 
-/** Tramos de una pared que ya ocupan otras piezas a la altura de `zMin` a `zMax`: las suyas y las columnas que tiene pegadas. */
-export function tramosOcupados(doc: DocumentoDiseno, pared: number, zMin: number, zMax: number): [number, number][] {
+/** Tramos de una pared que ya ocupan otras piezas a la altura de `zMin` a `zMax`: las suyas y las columnas que tiene a menos de `fondo`. */
+export function tramosOcupados(doc: DocumentoDiseno, pared: number, zMin: number, zMax: number, fondo: number): [number, number][] {
   const { planta } = doc.estancia
   const h = hueco(planta, pared, 0)
   const tramos: [number, number][] = piezasDePared(doc).map(enLaPared)
@@ -42,7 +42,7 @@ export function tramosOcupados(doc: DocumentoDiseno, pared: number, zMin: number
   const largo = punto(restar(fin, h.cercano), h.d)
   for (const c of obstaculosDeEstructura(doc)) {
     if (c.nombre !== 'columna') continue
-    const pegado = interseccionConvexos(c.prisma.huella, franja(h, largo, 0, FRANJA_CM))
+    const pegado = interseccionConvexos(c.prisma.huella, franja(h, largo, 0, fondo))
     if (pegado.length === 0) continue
     const xs = pegado.map((v) => punto(restar(v, h.cercano), h.d))
     tramos.push([Math.min(...xs), Math.max(...xs)])
@@ -61,7 +61,7 @@ export function solapesDeEstancia(doc: DocumentoDiseno): Conflicto[] {
   }
   const piezas = piezasDePared(doc).map((h) => {
     const p = enLaPared(h)
-    return { ...p, radiador: h.tipo === 'radiador', prisma: prismaDe(doc, p, h.tipo === 'radiador' ? h.fondo : FRANJA_CM) }
+    return { ...p, radiador: h.tipo === 'radiador', prisma: prismaDe(doc, p) }
   })
   piezas.forEach((a, i) => {
     for (const b of piezas.slice(i + 1)) {

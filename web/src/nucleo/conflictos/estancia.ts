@@ -16,6 +16,8 @@ export interface ObstaculosEstancia {
   aperturas: (ZonaApertura & { id: string })[]
 }
 
+/** Lo que un mueble puede asomar por un lado de una ventana sin contar como cercano a ella. */
+const ASOMA_CM = 10
 /** Fondo de la franja protegida delante de ventanas y radiadores. */
 export const FRANJA_CM = 10
 
@@ -83,7 +85,9 @@ export function obstaculosDeEstancia(doc: DocumentoDiseno): ObstaculosEstancia {
     } else {
       const z = { zMin: a.alturaSuelo, zMax: a.alturaSuelo + a.alto }
       protegidos.push({ id: a.id, nombre: 'ventana', genero: 'f', prisma: { huella: franja(h, a.ancho, 0, FRANJA_CM), ...z } })
-      cercaDeVentanas.push({ id: a.id, nombre: 'ventana', genero: 'f', prisma: { huella: franja(h, a.ancho, 0, CERCA_DE_VENTANA_CM), ...z } })
+      // Lo que solo asoma por un lado (un armario en la pared de al lado) no está delante de la ventana.
+      const margen = Math.min(ASOMA_CM, a.ancho / 4)
+      cercaDeVentanas.push({ id: a.id, nombre: 'ventana', genero: 'f', prisma: { huella: franja(hueco(planta, a.pared, a.posicion + margen), a.ancho - 2 * margen, 0, CERCA_DE_VENTANA_CM), ...z } })
       if (a.abreHaciaDentro) {
         aperturas.push({ id: a.id, nombre: 'la ventana', huella: franja(h, a.ancho, 0, a.ancho / 2), ...z })
       }

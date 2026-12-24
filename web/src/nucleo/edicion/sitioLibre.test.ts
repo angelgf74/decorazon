@@ -46,6 +46,18 @@ describe('sitioLibre', () => {
     const enElCentro = { ...doc, elementos: [...doc.elementos, nuevo('cama', 100, 105)] }
     expect(errores(poner(doc, nuevo('cama', 100, 105)))).toBeLessThanOrEqual(errores(enElCentro))
   })
+  it.each([['sofa', 'armario'], ['mesa', 'sofa']])('sin sitio limpio, prefiere estorbar a la puerta antes que ponerse encima: %s y %s', (a, b) => {
+    const doc = amueblar(conPuerta('dormitorio', 200, 200), [a, b], 100, 100)
+    expect(conflictos(doc).filter((c) => c.tipo === 'solape' || c.tipo === 'fueraDeEstancia')).toEqual([])
+  })
+  it('dos alfombras no se ponen en el mismo punto, aunque se puedan pisar', () => {
+    const [a, b] = amueblar(documentoNuevo('salon', 450, 400, 250), ['alfombra', 'alfombra'], 225, 200).elementos
+    expect(b!.posicion).not.toEqual(a!.posicion)
+  })
+  it('una alfombra sí va debajo de un mueble', () => {
+    const doc = amueblar(documentoNuevo('salon', 450, 400, 250), ['sofa', 'alfombra'], 225, 200)
+    expect(doc.elementos[1]!.posicion).toEqual({ x: 225, y: 200 })
+  })
   it('si se corta la búsqueda enseguida, el preferido', () => {
     const doc = poner(documentoNuevo('dormitorio', 400, 330, 250), nuevo('cama', 200, 165))
     let veces = 0

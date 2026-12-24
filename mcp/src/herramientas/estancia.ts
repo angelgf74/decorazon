@@ -105,13 +105,12 @@ function exigirCampos(tipo: keyof typeof NOMBRE, dados: object, permitidos: read
   }
 }
 
-/** Posición que centra un hueco de ese ancho en la pared, sin salirse por el principio. */
 /**
  * Sin `posicion` pero con otras medidas, dónde queda la pieza que el núcleo acaba de poner en `doc` con las de serie: con las
  * suyas, en el tramo libre más cercano al centro. undefined si no hay que recolocarla.
  */
-function recolocada(doc: DocumentoDiseno, puesta: Abertura | Radiador | undefined, campos: { posicion?: number; ancho?: number; alto?: number; alturaSuelo?: number }): number | undefined {
-  const medidas = sinIndefinidos({ ancho: campos.ancho, alto: campos.alto, alturaSuelo: campos.alturaSuelo })
+function recolocada(doc: DocumentoDiseno, puesta: Abertura | Radiador | undefined, campos: { posicion?: number; ancho?: number; alto?: number; fondo?: number; alturaSuelo?: number }): number | undefined {
+  const medidas = sinIndefinidos({ ancho: campos.ancho, alto: campos.alto, fondo: campos.fondo, alturaSuelo: campos.alturaSuelo })
   if (campos.posicion !== undefined || !puesta || !hayAlgo(medidas)) return campos.posicion
   return Math.max(0, posicionLibreEnPared(doc, { ...puesta, ...medidas } as Abertura | Radiador))
 }

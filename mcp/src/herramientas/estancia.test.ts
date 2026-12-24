@@ -373,6 +373,15 @@ describe('anadir_estructura', () => {
     expect(r.conflictos).toEqual([])
   })
 
+  it('un radiador más hondo de lo normal esquiva una columna separada de la pared', async () => {
+    const { mcp, disenoId } = await preparar()
+    await mcp.llamar('anadir_estructura', { disenoId, tipo: 'columna', centro: { x: 200, y: 30 } })
+
+    const r = (await mcp.llamar('anadir_estructura', { disenoId, tipo: 'radiador', pared: 0, fondo: 25 })).json<{ estructura: { posicion: number }; conflictos: Conflicto[] }>()
+    expect(r.estructura.posicion).toBe(105)
+    expect(r.conflictos).toEqual([])
+  })
+
   it('una viga de serie cruza la estancia, y se puede dar canto y extremos', async () => {
     const { sim, mcp, disenoId } = await preparar()
 

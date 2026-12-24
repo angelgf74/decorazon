@@ -113,7 +113,8 @@ Hoy la franja es de 10 cm (`FRANJA_CM`): un armario a 15 cm delante de una venta
 Lo que cambió respecto a lo escrito arriba:
 
 - **La primera versión fallaba en el móvil.** Con la CPU frenada ×6 el tope de 120 ms cortaba la búsqueda y quedaban 9 avisos en el dormitorio. Se arregló con un descarte barato antes de `detectarConflictos` (lo que se mete en otro mueble, en el paso de una puerta o en una pared; de 3 a 5 veces más rápido) y con un tope de 300 ms. Medido con el freno: de 29 a 233 ms por clic, 0 avisos.
-- Por ese descarte, si no hay ningún sitio limpio se elige entre los que no pisan nada y el preferido, no entre todos.
+- Si no hay ningún sitio limpio, se elige entre los que no pisan ningún mueble y el preferido: antes estorbar a la puerta que quedar encima de otro. Dos alfombras o dos cortinas, que se pueden pisar, quedan separadas al menos 40 cm para que se vean las dos.
+- El aviso de ventana solo sale con muebles que marcan un paso (`bloqueaPaso`; no una planta, una lámpara o una silla) y que asoman más de 10 cm delante de ella.
 - Una columna delante de una puerta o ventana dice «La columna tapa la puerta», sin cm: la penetración no diría cuánto hay que moverla.
 - Dos radiadores que se cruzan en una esquina, cada uno en su pared, no se avisan.
 - El aviso de ventana (M-58) no sale si el mueble ya choca con la hoja al abrirse, ni con lo pisable (una alfombra ante un balcón).

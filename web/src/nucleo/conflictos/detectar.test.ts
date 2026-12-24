@@ -207,6 +207,22 @@ describe('detectarConflictos', () => {
     it('un mueble más bajo que la ventana, nada', () => {
       expect(conVentana(365, 'mesita')).toEqual([])
     })
+    it.each(['planta', 'lampara-pie', 'silla-oficina'])('%s, que se aparta con una mano, nada', (tipo) => {
+      const doc = base()
+      doc.aberturas.push({ id: 'v1', tipo: 'ventana', pared: 0, posicion: 100, ancho: 100, alto: 120, alturaSuelo: 80, abreHaciaDentro: false })
+      const e = elemento(tipo, 150, 0, 0, {}, {}, 'a1')
+      doc.elementos.push({ ...e, posicion: { x: 150, y: e.medidas.fondo / 2 + 12 } })
+      expect(de(doc, 'cercaDeVentana')).toEqual([])
+    })
+    it('lo que solo asoma 10 cm o menos por el lado de la ventana, nada', () => {
+      const doc = base()
+      doc.aberturas.push({ id: 'v1', tipo: 'ventana', pared: 0, posicion: 100, ancho: 100, alto: 120, alturaSuelo: 90, abreHaciaDentro: false })
+      // Armario de 100 × 60: con el centro en x = 60 llega hasta 110, 10 cm dentro de la ventana; en y = 45, a 15 cm de su pared.
+      doc.elementos.push(elemento('armario', 60, 45, 0, {}, {}, 'a1'))
+      expect(de(doc, 'cercaDeVentana')).toEqual([])
+      doc.elementos[0]!.posicion.x = 70
+      expect(de(doc, 'cercaDeVentana')).toHaveLength(1)
+    })
     it('si la ventana abre hacia dentro y choca, solo el choque', () => {
       expect(conVentana(355, 'armario', true).map((c) => c.tipo)).toEqual(['apertura'])
     })

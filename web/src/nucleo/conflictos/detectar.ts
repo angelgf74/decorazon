@@ -197,12 +197,13 @@ export function detectarConflictos(doc: DocumentoDiseno, catalogo: Catalogo): Co
     conflictos.push({ tipo: 'apertura', gravedad: 'error', ids: [id, b.e.id], cantidadCm: n, mensaje: mensajeAperturaEstancia(zona.nombre, b.ref, n), zona: zonaDe(par) })
   }
 
-  // Cerca de una ventana sin llegar a taparla (aviso), si no choca ya con su hoja al abrirse.
+  // Cerca de una ventana sin llegar a taparla (aviso), si no choca ya con su hoja al abrirse. Solo los muebles que marcan
+  // un paso: una planta, una lámpara o una silla se apartan con una mano.
   const tapados = new Set(conflictos.filter((c) => c.tipo === 'tapaVentana').map((c) => `${c.ids[1]}|${c.ids[0]}`))
   for (const o of obstaculos.cercaDeVentanas) {
     for (const a of piezas) {
       const clave = `${o.id}|${a.e.id}`
-      if (a.def.sobreVentana || a.def.pisable || tapados.has(clave) || estancia.has(clave)) continue
+      if (a.def.sobreVentana || !a.def.bloqueaPaso || tapados.has(clave) || estancia.has(clave)) continue
       const par = maxPenetracion(a.volumenes, [o.prisma])
       if (par && par.p > TOLERANCIA_CM) {
         conflictos.push({ tipo: 'cercaDeVentana', gravedad: 'aviso', ids: [a.e.id, o.id], cantidadCm: cantidadMostrada(par.p), mensaje: mensajeCercaDeVentana(a.ref), zona: zonaDe(par) })
