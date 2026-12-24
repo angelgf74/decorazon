@@ -156,8 +156,8 @@ Las dos revisiones no encontraron nada grave. Corregido, con tests:
 - `adoptarAcceso` podía mezclar dos cuentas si otra pestaña renovaba la sesión anterior en ese momento.
 - Formulario de tienda: Intro en el enlace, errores que no se quitaban al rellenar, dominios que no son tiendas (correos, IP, `xn--`) y la nota cuando no se había rellenado nada.
 
-Queda pendiente, y ya pasaba antes:
+Tres pendientes que ya pasaban antes, arreglados después en la rama `fix/pendientes-fase-3`:
 
-- El token del enlace llega al log de nginx, porque va en la consulta de la URL. Es de un solo uso y caduca. Se evitaría llevándolo en el fragmento (`#token=`).
-- `POST /sesiones` responde sin `Cache-Control: no-store`.
-- El campo para pegar medidas tiene fondo gris en modo oscuro, distinto de los demás.
+- El token del enlace de alta y el de restablecer la contraseña llegaban al log de nginx. Ahora esas dos páginas no se registran y su dirección no viaja en `Referer` (`deploy/nginx.conf`). Se descartó llevarlo en el fragmento (`#token=`): si Brevo reescribe el enlace y lo pierde, o un service worker viejo sirve la web anterior, el alta se rompe.
+- `POST /sesiones` responde con `Cache-Control: no-store`.
+- El campo para pegar medidas ya no sale gris en modo oscuro.
