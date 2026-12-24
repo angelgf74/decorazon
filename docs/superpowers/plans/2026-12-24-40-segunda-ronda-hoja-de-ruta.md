@@ -135,6 +135,9 @@ Detallada en el [plan 41](2026-12-24-41-ensenarlo-y-entenderlo.md).
 - **M-60:** el chip de avisos no tapa la cota de arriba, «Ordenar por» junto a su lista y una frase que explique la cinta con el dedo.
 
 ### Fase 3: entrar y comprar
+
+Detallada en el [plan 42](2026-12-24-42-entrar-y-comprar.md).
+
 - **M-55:** confirmar el registro devuelve la sesión y la web abre el diseño que viajó con él. Revisar `decorazon.registroEnviado` y el límite de peticiones. Cambio de autenticación: revisión de seguridad propia.
 - **M-54:** enlace, nombre y medidas a la vista; tienda, referencia, precio y fecha plegados. Antes de empezar, decidir si la tienda deja de ser obligatoria: lo valida también el documento, así que puede obligar a tocar la API y el MCP (no comprobado).
 
