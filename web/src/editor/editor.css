@@ -511,6 +511,10 @@ img.panel-catalogo__miniatura { box-sizing: border-box; padding: var(--esp-1); o
   .editor__izquierda { grid-row: 1 / 3; }
   .editor__derecha { max-height: 40vh; border: solid var(--borde-suave); border-width: 1px 0 0; }
 }
+/* En tableta el panel es más estrecho: con la letra de Android los nombres no cabían enteros. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .panel-catalogo__pestanas button { font-size: 0.75rem; }
+}
 
 /* --- Móvil: los paneles pasan a hojas que se abren desde las pestañas de abajo --- */
 

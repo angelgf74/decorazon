@@ -180,6 +180,8 @@ test('en la hoja del catálogo, cambiar de pestaña o buscar no mueve las pesta�
 test('con el dedo, los nombres de las pestañas salen enteros en tableta y en un móvil estrecho se ven dos muebles enteros', async ({ page }) => {
   await estancia(page)
   await pestana(page).tap()
+  // Arial es más ancha que la letra de Windows y se parece a la de Android; así sale igual en todos los equipos.
+  await page.addStyleTag({ content: 'body, button { font-family: Arial, "Liberation Sans" }' })
   const cortadas = () => page.locator('.panel-catalogo__pestanas button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent))
   await page.setViewportSize({ width: 320, height: 568 })
   expect(await cortadas()).toEqual([])

@@ -72,6 +72,8 @@ for (const ancho of [320, 390, 768, 1024, 1280]) {
 for (const [ancho, alto, minimo] of [[1280, 800, 10], [390, 844, 4], [320, 568, 2]] as const) {
   test(`a ${ancho} × ${alto}, al abrir se ven al menos ${minimo} muebles enteros`, async ({ page }) => {
     await catalogo(page, ancho, alto)
+    // Cada sistema trae su letra y con una más ancha hay nombres de más líneas: aquí, la misma en todos.
+    await page.addStyleTag({ content: 'body, button { font-family: Arial, "Liberation Sans" }' })
     const enteras = await page.evaluate(() => {
       const fin = document.querySelector('.editor__izquierda')!.getBoundingClientRect().bottom
       return [...document.querySelectorAll('.panel-catalogo__tarjeta')].filter((t) => t.getBoundingClientRect().bottom <= fin).length
