@@ -42,6 +42,8 @@ export default function CampoNumero({ etiqueta, valor, min, max, unidad, alCambi
           value={texto}
           aria-describedby={idAyuda}
           onChange={(e) => setTexto(e.target.value)}
+          // Un toque no desplaza el panel si el campo ya se ve, y el rango, que sale debajo con el foco, quedaría fuera.
+          onFocus={(e) => e.target.closest('.campo-numero')?.scrollIntoView?.({ block: 'nearest' })}
           onBlur={confirmar}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {

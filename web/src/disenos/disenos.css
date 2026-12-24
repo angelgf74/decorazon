@@ -62,4 +62,3 @@
 .dialogo-compartir__nota { color: var(--gris); font-size: var(--texto-s); }
 .dialogo-compartir__estado { margin-right: auto; align-self: center; color: var(--gris); font-size: var(--texto-s); }
 .dialogo-compartir__confirmar { display: flex; flex-direction: column; gap: var(--esp-2); padding: var(--esp-3); border: 1px solid var(--peligro); border-radius: var(--radio); }
-.dialogo-compartir__acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }

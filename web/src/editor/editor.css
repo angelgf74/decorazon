@@ -236,12 +236,42 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.panel__etiqueta, .panel__campo label { font-size: var(--texto-s); font-weight: 600; }
+.panel__etiqueta, .panel__campo label, .campo-numero__etiqueta { font-size: var(--texto-s); font-weight: 600; }
 .panel__campo { display: flex; flex-direction: column; gap: var(--esp-1); margin: var(--esp-3) 0; }
 .panel__campo select { width: 100%; }
 .panel__rejilla { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--esp-3); }
 .panel__rejilla .campo-numero { margin: var(--esp-2) 0; }
 .panel__rejilla .campo-numero input { max-width: none; }
+.panel__rejilla .campo-numero__unidad { left: 100%; }
+/* El rango hace falta al escribir: sale con el foco, sobre lo de debajo. El lector de pantalla lo dice siempre (aria-describedby). */
+.panel-propiedades .campo-numero { position: relative; scroll-margin-bottom: 1.75rem; }
+.panel-propiedades .campo-numero > small {
+  position: absolute;
+  top: calc(100% + 2px);
+  /* Por la derecha: si no cabe en su columna, no ensancha el panel. Y sin puntero, para que un toque llegue a lo que tapa. */
+  right: 0;
+  z-index: 2;
+  pointer-events: none;
+  padding: 1px 0.4rem;
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  white-space: nowrap;
+}
+.panel-propiedades .campo-numero:not(:focus-within) > small { display: none; }
+/* Las opciones de un mueble, a la vista. El borde de la elegida es lo que llega a 3:1 sobre el fondo. */
+.opciones { display: flex; padding: 3px; border-radius: var(--radio); background: var(--crema-oscura); }
+.opciones button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.125rem;
+  padding: 0 7px;
+  border: 0;
+  background: none;
+  font-size: var(--texto-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.opciones [aria-pressed='true']:is(:hover, :not(:hover)) { background: var(--superficie); box-shadow: inset 0 0 0 1px var(--gris); }
 .panel__casilla { display: flex; gap: var(--esp-2); align-items: center; margin: var(--esp-3) 0; font-size: var(--texto-s); }
 .panel__error { color: var(--conflicto); font-size: var(--texto-s); }
 .panel__subtitulo { margin: calc(-1 * var(--esp-2)) 0 var(--esp-3); color: var(--gris); font-size: var(--texto-s); }
@@ -260,7 +290,7 @@
 .panel__nota { margin: var(--esp-2) 0; color: var(--gris); font-size: var(--texto-s); line-height: 1.45; }
 /* Superficie y metros de pared: dato de un vistazo bajo el tipo de estancia. */
 .panel__dato { display: flex; flex-wrap: wrap; gap: var(--esp-1) var(--esp-3); margin: var(--esp-2) 0; color: var(--gris); font-size: var(--texto-s); font-variant-numeric: tabular-nums; }
-.panel__botones { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-3) 0; }
+.panel__botones, .acciones-mueble { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-3) 0; }
 .panel__acciones {
   display: flex;
   flex-wrap: wrap;
@@ -270,7 +300,6 @@
   border-top: 1px solid var(--borde-suave);
 }
 .panel__acciones .peligro { margin-left: auto; }
-.acciones-mueble { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-3) 0; }
 
 .panel-propiedades h2 { margin: 0 0 var(--esp-2); font-size: 1.05rem; }
 .panel__cabecera { display: flex; align-items: center; gap: var(--esp-2); }
@@ -288,17 +317,23 @@
 .atajos dd { margin: 0; }
 
 .selector-color { display: flex; flex-direction: column; gap: var(--esp-2); margin: var(--esp-3) 0; }
-.selector-color__fila { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.selector-color__cabecera { display: flex; justify-content: space-between; align-items: center; gap: var(--esp-2); }
+/* Siete en una fila hasta en el panel más estrecho (223 px). */
+.selector-color__fila { --muestra: 1.75rem; display: flex; flex-wrap: wrap; gap: var(--esp-1); align-items: center; }
+@media (pointer: coarse) {
+  .selector-color__fila { --muestra: 2.25rem; gap: 0.375rem; }
+  .opciones button { min-height: 2.75rem; }
+}
 .selector-color__muestra {
   position: relative;
-  width: 1.85rem;
-  height: 1.85rem;
+  width: var(--muestra);
+  height: var(--muestra);
   min-height: 0;
   padding: 0;
   border: 1px solid var(--gris);
   border-radius: 50%;
 }
-.selector-color__muestra[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--crema), 0 0 0 4px var(--tinta); }
+.selector-color__muestra[aria-pressed='true'], [data-elegido] input[type='color'] { box-shadow: 0 0 0 2px var(--crema), 0 0 0 4px var(--tinta); }
 /* Marca ✓ dibujada con bordes, en tinta o en blanco según lo oscura que sea la muestra. */
 .selector-color__muestra[aria-pressed='true']::after {
   content: '';
@@ -313,9 +348,11 @@
 }
 .selector-color__muestra--oscura[aria-pressed='true']::after { border-color: #fff; }
 .selector-color__otro { display: inline-flex; }
+/* Sin elegir, un arcoíris: con el color puesto parecería otra muestra igual. */
+.selector-color__otro:not([data-elegido]) input[type='color'] { --visto: 0; background: conic-gradient(red, #ff0, #0f0, #0ff, #00f, #f0f, red); }
 .selector-color__otro input[type='color'] {
-  width: 1.85rem;
-  height: 1.85rem;
+  width: var(--muestra);
+  height: var(--muestra);
   padding: 2px;
   border: 1px dashed var(--gris);
   border-radius: 50%;
@@ -323,8 +360,8 @@
   cursor: pointer;
 }
 .selector-color__otro input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
-.selector-color__otro input[type='color']::-webkit-color-swatch { border: 0; border-radius: 50%; }
-.selector-color__otro input[type='color']::-moz-color-swatch { border: 0; border-radius: 50%; }
+.selector-color__otro input[type='color']::-webkit-color-swatch { opacity: var(--visto, 1); border: 0; border-radius: 50%; }
+.selector-color__otro input[type='color']::-moz-color-swatch { opacity: var(--visto, 1); border: 0; border-radius: 50%; }
 
 .baldosas { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr)); gap: var(--esp-2); }
 .baldosa { flex-direction: column; gap: var(--esp-1); min-height: 4.25rem; padding: var(--esp-2); font-size: var(--texto-s); font-weight: 600; }

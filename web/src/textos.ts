@@ -251,6 +251,7 @@ export const textos = {
     soltar: 'Soltar la selección',
     masDelMueble: 'Forma, color y tienda',
     nombre: 'Nombre',
+    deSerie: 'De serie',
     materialDe: (zona: string) => `Material de ${zona}`,
     materiales: { tela: 'Tela', madera: 'Madera', lacado: 'Lacado', metal: 'Metal', vidrio: 'Vidrio', ceramica: 'Cerámica' },
     si: 'Sí',

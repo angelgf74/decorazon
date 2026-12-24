@@ -127,7 +127,7 @@ export default function DialogoCompartir({ diseno, alCambiar, alCerrar }: Props)
       <h2 id={idTitulo}>{t.titulo(diseno.nombre)}</h2>
       <p>{t.explicacion}</p>
       {enlace === null ? (
-        <div className="dialogo-compartir__acciones">
+        <div className="confirmar__botones">
           <button ref={enfocar('crear')} type="button" className="primario" disabled={ocupado} aria-busy={ocupado} onClick={() => void crear()}>{t.crear}</button>
           <button type="button" disabled={ocupado} onClick={alCerrar}>{t.cerrar}</button>
         </div>
@@ -139,13 +139,13 @@ export default function DialogoCompartir({ diseno, alCambiar, alCerrar }: Props)
           {confirmando ? (
             <div className="dialogo-compartir__confirmar" role="group" aria-label={t.dejar}>
               <p>{t.confirmarDejar}</p>
-              <div className="dialogo-compartir__acciones">
+              <div className="confirmar__botones">
                 <button type="button" className="peligro" disabled={ocupado} onClick={() => void dejar()}>{t.siDejar}</button>
                 <button ref={enfocar('cancelar')} type="button" disabled={ocupado} onClick={() => { foco.current = 'dejar'; setConfirmando(false) }}>{textos.comun.cancelar}</button>
               </div>
             </div>
           ) : (
-            <div className="dialogo-compartir__acciones">
+            <div className="confirmar__botones">
               {/* Siempre en la página: una región viva que aparece de golpe no siempre se anuncia. */}
               <span className="dialogo-compartir__estado" role="status">{copiado ? t.copiado : ''}</span>
               <button ref={enfocar('copiar')} type="button" className="primario" onClick={() => void copiar()}>{t.copiar}</button>
