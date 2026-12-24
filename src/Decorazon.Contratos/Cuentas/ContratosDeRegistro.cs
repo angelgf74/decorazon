@@ -18,6 +18,14 @@ public sealed class PeticionDeRegistro
     public PeticionDeDiseno? Diseno { get; set; }
 }
 
+/// <summary>Respuesta de <c>POST /cuentas/registro/confirmar</c>: la cuenta está creada y esta es su sesión.</summary>
+/// <param name="Token">JWT, igual que el de <c>POST /sesiones</c>.</param>
+/// <param name="Caducidad">Cuándo deja de valer como muy tarde.</param>
+/// <param name="Correo">El de la cuenta creada.</param>
+/// <param name="DisenoId">El diseño que viajó con la petición del alta, ya guardado en la cuenta; <c>null</c> si no viajó ninguno.</param>
+public sealed record RespuestaDeRegistroConfirmado(
+    string Mensaje, string Token, DateTimeOffset Caducidad, string Correo, Guid? DisenoId);
+
 /// <summary>
 /// <c>POST /cuentas/registro/confirmar</c>, paso 2. La contraseña viaja aquí, en
 /// el cuerpo de un POST, nunca en la URL ni en el enlace del correo.

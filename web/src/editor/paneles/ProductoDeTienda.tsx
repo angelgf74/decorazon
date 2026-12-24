@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   cambiarTipo, catalogoBase, desvincularTienda, editarElemento, esFechaPrecio, esUrlDeProducto, leerEnlace, leerMedidas, LIMITES_TIENDA,
   limpiarUrl, lineasMedidasExtra, rangoMedidaExtra, TIENDAS_SUGERIDAS, valorMedidaExtra, vincularTienda,
@@ -14,9 +15,29 @@ const t = textos.tienda
 type Campo = 'proveedor' | 'nombre' | 'referencia' | 'url' | 'precio' | 'fechaPrecio' | 'ancho' | 'fondo' | 'alto'
 type Borrador = Record<Campo, string>
 type Errores = Partial<Record<Campo, string>>
-/** En el orden del formulario: el primero con error recibe el foco. */
-const CAMPOS: Campo[] = ['url', 'proveedor', 'nombre', 'referencia', 'precio', 'fechaPrecio', 'ancho', 'fondo', 'alto']
+/** Los que están a la vista y los plegados, en el orden del formulario (entre medias, las medidas extra): el primero con error recibe el foco. */
+const CAMPOS: Campo[] = ['url', 'nombre', 'proveedor', 'ancho', 'fondo', 'alto']
+const PLEGADOS: Campo[] = ['referencia', 'precio', 'fechaPrecio']
 const MEDIDAS: (Campo & keyof Medidas)[] = ['ancho', 'fondo', 'alto']
+
+/**
+ * El dominio de un enlace, para la tienda que no se reconoce: mejor «mueblesgarcia.es» que un campo obligatorio vacío.
+ * Nada con un correo, una IP o un dominio con ñ o tildes, que el navegador da codificado (xn--…) y acabaría en la hoja.
+ */
+function dominioDe(texto: string): string | undefined {
+  const url = limpiarUrl(texto)
+  if (!url) return undefined
+  const { hostname, username } = new URL(url)
+  if (username !== '' || !/\.[a-z]{2,}$/.test(hostname) || /(^|\.)xn--/.test(hostname)) return undefined
+  return hostname.replace(/^www\./, '').slice(0, LIMITES_TIENDA.proveedor)
+}
+
+/** Lo que se rellena con un enlace: lo que dice su texto y, si no se sabe la tienda, su dominio. */
+const datosDelEnlace = (texto: string): DatosDeEnlace => {
+  const datos = leerEnlace(texto, catalogoBase)
+  const proveedor = datos.proveedor ?? dominioDe(texto)
+  return proveedor ? { ...datos, proveedor } : datos
+}
 
 function borradorDe(e: Elemento): Borrador {
   const o = e.origen.tipo === 'tienda' ? e.origen : undefined
@@ -189,7 +210,12 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   // Lo que dice el enlace actual: la nota, el tipo que parece y el color que se aplica al guardar. Sale del campo, así
   // que borrarlo o cambiarlo se lo lleva.
   const leido: DatosDeEnlace = borrador.url.trim() === urlInicial ? {} : leerEnlace(borrador.url, catalogoBase)
+  // De una tienda que no se conoce solo se rellena su dominio: la nota sale si lo puso el enlace y sigue ahí.
+  const [dominioPuesto, setDominioPuesto] = useState('')
   const hayLeido = Object.keys(leido).length > 0
+    || (dominioPuesto !== '' && borrador.proveedor === dominioPuesto && dominioDe(borrador.url) === dominioPuesto)
+  // Referencia, precio y fecha van plegados, salvo que el producto ya los tenga.
+  const [masDatos, setMasDatos] = useState(() => borrador.referencia !== '' || borrador.precio !== '')
   // El último texto con el que se rellenó y los campos que rellenó el enlace (y el usuario no ha tocado): un enlace
   // nuevo puede cambiarlos; lo tecleado, nunca.
   const ultimaLeida = useRef(urlInicial)
@@ -200,6 +226,7 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   const idTitulo = useId()
   const idMedidas = useId()
   const idAyudaMedidas = useId()
+  const idMasDatos = useId()
 
   // Escribir o cambiar el precio pone la fecha de hoy: un precio sin fecha engaña. Se puede corregir después.
   // Corregir un campo quita su error, sin esperar al siguiente «Guardar».
@@ -215,24 +242,28 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   /**
    * Rellena desde el texto del enlace los campos vacíos y los que rellenó un enlace anterior; nunca lo que el usuario
    * escribió. Solo si el texto es otro que el último leído: salir del campo sin cambiarlo no vuelve a rellenar.
+   * Devuelve el borrador como queda, que «Guardar» valida sin esperar a que se pinte.
    */
-  const rellenarDesdeEnlace = (texto: string) => {
-    if (texto.trim() === ultimaLeida.current) return
+  const rellenarDesdeEnlace = (texto: string): Borrador => {
+    if (texto.trim() === ultimaLeida.current) return borrador
     ultimaLeida.current = texto.trim()
-    const datos = leerEnlace(texto, catalogoBase)
+    const datos = datosDelEnlace(texto)
     // Un enlace borrado o que no se lee no se lleva lo que puso el anterior: no hay nada mejor con qué sustituirlo.
-    if (Object.keys(datos).length === 0) return
+    if (Object.keys(datos).length === 0) return borrador
     const rellenables: (Campo & keyof DatosDeEnlace)[] = ['proveedor', 'nombre', 'referencia']
-    setBorrador((b) => {
-      const nuevo = { ...b }
-      for (const c of rellenables) {
-        if (b[c].trim() !== '' && !autorrellenados.current.has(c)) continue
-        nuevo[c] = datos[c] ?? ''
-        if (nuevo[c] !== '') autorrellenados.current.add(c)
-        else autorrellenados.current.delete(c)
-      }
-      return nuevo
-    })
+    const puestos: Partial<Borrador> = {}
+    for (const c of rellenables) {
+      if (borrador[c].trim() !== '' && !autorrellenados.current.has(c)) continue
+      // Lo que el enlace nuevo no dice se vacía: el nombre y la referencia del anterior son de otro producto.
+      const valor = datos[c] ?? ''
+      puestos[c] = valor
+      if (valor !== '') autorrellenados.current.add(c)
+      else autorrellenados.current.delete(c)
+    }
+    setBorrador((b) => ({ ...b, ...puestos }))
+    setErrores((previos) => Object.fromEntries(Object.entries(previos).filter(([c]) => !puestos[c as Campo])))
+    setDominioPuesto(puestos.proveedor ?? '')
+    return { ...borrador, ...puestos }
   }
 
   /** Las medidas pegadas sí sustituyen a las que hubiera: se acaban de pegar para eso. Salir sin cambiar el texto, nada. */
@@ -257,15 +288,23 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
   })
 
   const guardar = () => {
-    const r = leerBorrador(borrador, def, e)
+    // Con Intro en el enlace no se ha salido del campo: se lee antes de validar.
+    const r = leerBorrador(rellenarDesdeEnlace(borrador.url), def, e)
     const rx = leerExtra(escritasExtra, def, conBorrador)
     if ('errores' in r || 'errores' in rx) {
-      setErrores('errores' in r ? r.errores : {})
-      setErroresExtra('errores' in rx ? rx.errores : {})
-      // El foco, al primer campo con error: los del producto van antes que las medidas extra.
-      const primero = 'errores' in r ? CAMPOS.find((c) => r.errores[c]) : undefined
-      if (primero) campos.current[primero]?.focus()
-      else if ('errores' in rx) camposExtra.current[(def.medidasExtra ?? []).find((m) => rx.errores[m.clave])!.clave]?.focus()
+      const malos: Errores = 'errores' in r ? r.errores : {}
+      const malosExtra = 'errores' in rx ? rx.errores : {}
+      const plegado = PLEGADOS.find((c) => malos[c])
+      // Ya pintado: un campo plegado no puede recibir el foco.
+      flushSync(() => {
+        setErrores(malos)
+        setErroresExtra(malosExtra)
+        if (plegado) setMasDatos(true)
+      })
+      const visible = CAMPOS.find((c) => malos[c])
+      const deExtra = def.medidasExtra?.find((m) => malosExtra[m.clave])
+      const destino = visible ? campos.current[visible] : deExtra ? camposExtra.current[deExtra.clave] : plegado && campos.current[plegado]
+      if (destino) destino.focus()
       return
     }
     const zona = def.zonasColor[0]
@@ -303,12 +342,11 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
           <button type="button" onClick={convertir}>{t.cambiarA(otroTipo.nombre)}</button>
         </div>
       )}
+      <CampoProducto {...props('nombre')} />
       <CampoProducto {...props('proveedor')} lista={idTiendas} />
       <datalist id={idTiendas}>
         {TIENDAS_SUGERIDAS.map((tienda) => <option key={tienda} value={tienda} />)}
       </datalist>
-      <CampoProducto {...props('nombre')} />
-      <CampoProducto {...props('referencia')} />
       <div className="panel__campo">
         <label htmlFor={idMedidas}>{t.medidasPegadas}</label>
         <textarea
@@ -321,8 +359,6 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
         <small id={idAyudaMedidas} className="campo-numero__ayuda">{t.ayudaMedidas}</small>
       </div>
       <div className="panel__rejilla">
-        <CampoProducto {...props('precio')} modo="decimal" />
-        <CampoProducto {...props('fechaPrecio')} tipo="date" />
         {medidasDe(def, e).map((k) => <CampoProducto key={k} {...props(k)} modo="numeric" />)}
         {def.medidasExtra?.map((m) => (
           <CampoExtra
@@ -331,6 +367,16 @@ function Formulario({ e, def, alTerminar }: { e: Elemento; def: DefinicionTipo; 
             alCambiar={(v) => cambiarExtra(m.clave, v)} referencia={(el) => { camposExtra.current[m.clave] = el }}
           />
         ))}
+      </div>
+      <button type="button" className="enlace" aria-expanded={masDatos} aria-controls={idMasDatos} onClick={() => setMasDatos(!masDatos)}>
+        <span aria-hidden="true">{masDatos ? '▾ ' : '▸ '}</span>{t.masDatos}
+      </button>
+      <div id={idMasDatos} hidden={!masDatos}>
+        <CampoProducto {...props('referencia')} />
+        <div className="panel__rejilla">
+          <CampoProducto {...props('precio')} modo="decimal" />
+          <CampoProducto {...props('fechaPrecio')} tipo="date" />
+        </div>
       </div>
       <div className="panel__acciones">
         <button type="submit" className="primario">{t.guardar}</button>

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Decorazon.Contratos;
@@ -43,14 +44,17 @@ public class RegistroConDisenoTests(ApiConPostgresFixture api) : IClassFixture<A
             Contrasena = CuentasDePrueba.Contrasena
         });
         Assert.Equal(HttpStatusCode.OK, confirmar.StatusCode);
+        var confirmado = (await confirmar.Content.ReadFromJsonAsync<RespuestaDeRegistroConfirmado>())!;
 
-        await CuentasDePrueba.IniciarSesionAsync(movil, correo);
+        // Sin entrar otra vez: la sesión y el diseño que hay que abrir vienen en la confirmación.
+        movil.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", confirmado.Token);
 
         var lista = (await movil.GetFromJsonAsync<List<RespuestaDeResumenDeDiseno>>("/disenos"))!;
         var resumen = Assert.Single(lista);
         Assert.Equal("Salón de casa", resumen.Nombre);
         Assert.Equal("salon", resumen.TipoEstancia);
         Assert.Equal(1, resumen.Version);
+        Assert.Equal(resumen.Id, confirmado.DisenoId);
 
         var diseno = (await movil.GetFromJsonAsync<RespuestaDeDiseno>($"/disenos/{resumen.Id}"))!;
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(ContenidoDelPortatil), JsonNode.Parse(diseno.Contenido.GetRawText())));

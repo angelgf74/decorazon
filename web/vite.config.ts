@@ -40,7 +40,12 @@ export default defineConfig({
     }),
   ],
   // El fragmento de la vista 3D (three y drei, ~1 MB) se carga bajo demanda al pulsar 3D; el index sigue muy por debajo.
-  build: { chunkSizeWarningLimit: 1100 },
+  build: {
+    chunkSizeWarningLimit: 1100,
+    // El fragmento común del arranque lo nombra el empaquetador por uno de sus módulos, analitica.ts: un bloqueador de
+    // anuncios que filtrara ese nombre dejaría la web en blanco (lo vigila presupuesto.test.ts).
+    rolldownOptions: { output: { chunkFileNames: (f) => `assets/${f.name === 'analitica' ? 'comun' : '[name]'}-[hash].js` } },
+  },
   test: {
     environment: 'node',
     setupFiles: ['src/pruebas/preparar.ts'],

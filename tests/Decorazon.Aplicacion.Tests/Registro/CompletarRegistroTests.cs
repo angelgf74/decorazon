@@ -24,9 +24,10 @@ public class CompletarRegistroTests
     private readonly GeneradorDeTokensPredecible _tokens = new();
     private readonly EnviadorDeCorreoEspia _correo = new();
     private readonly HasheadorFalso _hasheador = new();
+    private readonly EmisorDeAccesoFalso _emisor = new();
     private readonly RelojFalso _reloj = new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
 
-    private CompletarRegistro CasoDeUso => new(_usuarios, _disenos, _solicitudes, _tokens, _hasheador, _reloj);
+    private CompletarRegistro CasoDeUso => new(_usuarios, _disenos, _solicitudes, _tokens, _hasheador, _emisor, _reloj);
 
     [Fact]
     public async Task TokenValido_CreaElUsuario()
@@ -35,7 +36,7 @@ public class CompletarRegistroTests
 
         var resultado = await CasoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, resultado.Resultado);
         var usuario = Assert.Single(_usuarios.Todos);
         Assert.Equal("alguien@ejemplo.com", usuario.Correo.Valor);
         Assert.Equal(NombreValido, usuario.Nombre.Valor);
@@ -45,6 +46,49 @@ public class CompletarRegistroTests
         // en los tests del hasheador real: aquí el hasheador es un doble.
         Assert.NotEqual(ContrasenaValida, usuario.HashDeContrasena);
         Assert.Equal(_hasheador.Hashear(CrearContrasena(ContrasenaValida)), usuario.HashDeContrasena);
+    }
+
+    [Fact]
+    public async Task Completado_DevuelveElAccesoElCorreoYElDisenoDeLaCuentaNueva()
+    {
+        var token = await PedirAltaDe("alguien@ejemplo.com", new PeticionDeDiseno("Mi salón", "salon", ContenidoA));
+
+        var alta = await CasoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
+
+        Assert.Equal("acceso-de-alguien@ejemplo.com", alta.Acceso?.Token);
+        Assert.Equal("alguien@ejemplo.com", alta.Correo);
+        Assert.Equal(Assert.Single(_disenos.Todos).Id, alta.DisenoId);
+    }
+
+    /// <summary>Quien no crea la cuenta no recibe sesión, sea cual sea el motivo.</summary>
+    [Theory]
+    [InlineData("caducado")]
+    [InlineData("nombre")]
+    [InlineData("contrasena")]
+    [InlineData("conCuenta")]
+    [InlineData("otroSeAdelanta")]
+    [InlineData("usado")]
+    public async Task SinCompletar_NoSeEmiteNingunAcceso(string caso)
+    {
+        var token = await PedirAltaDe("alguien@ejemplo.com", new PeticionDeDiseno("Mi salón", "salon", ContenidoA));
+        switch (caso)
+        {
+            case "caducado": _reloj.Avanzar(SolicitudDeRegistro.Vigencia + TimeSpan.FromMinutes(1)); break;
+            case "otroSeAdelanta": _usuarios.OtroSeAdelanta = true; break;
+            case "usado": await CasoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida); break;
+            case "conCuenta":
+                await _usuarios.AnadirAsync(Usuario.Crear(
+                    CorreoElectronico.Crear("alguien@ejemplo.com"), NombreDeUsuario.Crear("Otro"), "hash", _reloj.Ahora));
+                break;
+        }
+
+        var emitidosAntes = _emisor.Emitidos;
+        var alta = await CasoDeUso.EjecutarAsync(
+            token, caso == "nombre" ? " " : NombreValido, caso == "contrasena" ? "corta" : ContrasenaValida);
+
+        Assert.NotEqual(ResultadoDeCompletarRegistro.Completado, alta.Resultado);
+        Assert.Equal(new AltaCompletada(alta.Resultado), alta);
+        Assert.Equal(emitidosAntes, _emisor.Emitidos);
     }
 
     [Fact]
@@ -66,7 +110,7 @@ public class CompletarRegistroTests
         await casoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
         var segundoIntento = await casoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, segundoIntento);
+        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, segundoIntento.Resultado);
         Assert.Single(_usuarios.Todos);
     }
 
@@ -78,7 +122,7 @@ public class CompletarRegistroTests
 
         var resultado = await CasoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado.Resultado);
         Assert.Empty(_usuarios.Todos);
     }
 
@@ -91,7 +135,7 @@ public class CompletarRegistroTests
 
         var resultado = await CasoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado.Resultado);
         Assert.Empty(_usuarios.Todos);
     }
 
@@ -115,7 +159,7 @@ public class CompletarRegistroTests
 
         var resultado = await CasoDeUso.EjecutarAsync(token, NombreValido, "corta");
 
-        Assert.Equal(ResultadoDeCompletarRegistro.ContrasenaNoValida, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.ContrasenaNoValida, resultado.Resultado);
         Assert.Empty(_usuarios.Todos);
     }
 
@@ -130,7 +174,7 @@ public class CompletarRegistroTests
 
         // Equivocarse al elegir contraseña no puede quemar el enlace: si lo hiciera,
         // un error de tecleo obligaría a pedir el alta otra vez.
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, reintento);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, reintento.Resultado);
     }
 
     [Theory]
@@ -142,7 +186,7 @@ public class CompletarRegistroTests
 
         var resultado = await CasoDeUso.EjecutarAsync(token, nombre, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.NombreNoValido, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.NombreNoValido, resultado.Resultado);
         Assert.Empty(_usuarios.Todos);
     }
 
@@ -155,7 +199,7 @@ public class CompletarRegistroTests
         await casoDeUso.EjecutarAsync(token, " ", ContrasenaValida);
         var reintento = await casoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, reintento);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, reintento.Resultado);
     }
 
     [Fact]
@@ -165,7 +209,7 @@ public class CompletarRegistroTests
 
         var resultado = await CasoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, resultado.Resultado);
         var usuario = Assert.Single(_usuarios.Todos);
         var diseno = Assert.Single(_disenos.Todos);
         Assert.Equal(usuario.Id, diseno.UsuarioId);
@@ -189,13 +233,13 @@ public class CompletarRegistroTests
 
         var conLaPrimera = await casoDeUso.EjecutarAsync(tokenA, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, conLaPrimera);
+        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, conLaPrimera.Resultado);
         Assert.Empty(_usuarios.Todos);
         Assert.Empty(_disenos.Todos);
 
         var conLaSegunda = await casoDeUso.EjecutarAsync(tokenB, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.Completado, conLaSegunda);
+        Assert.Equal(ResultadoDeCompletarRegistro.Completado, conLaSegunda.Resultado);
         var diseno = Assert.Single(_disenos.Todos);
         Assert.Equal(ContenidoB, diseno.Contenido.Json);
         Assert.Equal("B", diseno.Nombre.Valor);
@@ -223,14 +267,14 @@ public class CompletarRegistroTests
 
         var resultado = await casoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida);
 
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado);
+        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, resultado.Resultado);
         Assert.Single(_usuarios.Todos);
         Assert.Empty(_disenos.Todos);
         Assert.Equal(guardadosAntes + 1, _solicitudes.GuardadosSolicitados);
         var solicitud = Assert.Single(_solicitudes.Todas);
         Assert.True(solicitud.EstaConsumida);
         Assert.Null(solicitud.Diseno);
-        Assert.Equal(ResultadoDeCompletarRegistro.EnlaceNoValido, await casoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida));
+        Assert.Equal(new AltaCompletada(ResultadoDeCompletarRegistro.EnlaceNoValido), await casoDeUso.EjecutarAsync(token, NombreValido, ContrasenaValida));
     }
 
     private static Contrasena CrearContrasena(string valor)

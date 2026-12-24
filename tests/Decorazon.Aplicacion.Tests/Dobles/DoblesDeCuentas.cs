@@ -281,8 +281,14 @@ public sealed class HasheadorFalso : IHasheadorDeContrasenas
 
 public sealed class EmisorDeAccesoFalso : IEmisorDeAcceso
 {
-    public AccesoEmitido Emitir(Usuario usuario) =>
-        new($"acceso-de-{usuario.Correo.Valor}", DateTimeOffset.UtcNow.AddDays(1));
+    /// <summary>Cuántas veces se ha pedido un acceso: quien no lo consigue tampoco debe llegar a emitirlo.</summary>
+    public int Emitidos { get; private set; }
+
+    public AccesoEmitido Emitir(Usuario usuario)
+    {
+        Emitidos++;
+        return new($"acceso-de-{usuario.Correo.Valor}", DateTimeOffset.UtcNow.AddDays(1));
+    }
 }
 
 public sealed class BorradoEspia : IBorradoDeCuentas

@@ -19,6 +19,7 @@ public static class LimitesDePeticiones
     /// </summary>
     public const string Registro = "registro";
 
+    /// <summary>Lo que da una sesión: entrar y confirmar el alta. 10 por IP cada 5 minutos.</summary>
     public const string InicioDeSesion = "inicio-de-sesion";
 
     /// <summary>

@@ -76,7 +76,7 @@ test('la analítica no se carga en los e2e', async ({ page }) => {
   expect(peticiones).toEqual([])
 })
 
-test('diseñar sin cuenta, registrarse y encontrar el diseño en la cuenta', async ({ page }) => {
+test('diseñar sin cuenta, registrarse y seguir en el editor con el diseño ya en la cuenta', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: 'Empezar a diseñar' }).click()
   await page.getByRole('button', { name: 'Crear estancia' }).click()
@@ -95,22 +95,46 @@ test('diseñar sin cuenta, registrarse y encontrar el diseño en la cuenta', asy
   await page.getByLabel('Contraseña', { exact: true }).fill(contrasena)
   await page.getByLabel('Repite la contraseña').fill(contrasena)
   await page.getByRole('button', { name: 'Crear la cuenta' }).click()
-  await expect(page).toHaveURL(/\/entrar$/)
-  await expect(page.getByText(/^Cuenta creada/)).toBeVisible()
-
-  // El diseño anónimo viajó con el registro: no se pregunta si guardarlo.
-  await page.getByLabel('Correo').fill(correo)
-  await page.getByLabel('Contraseña', { exact: true }).fill(contrasena)
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await expect(page).toHaveURL(/\/disenos$/)
+  // Sin pasar por «Entrar», y sin preguntar si guardar el diseño anónimo: viajó con el registro.
+  await expect(page).toHaveURL(/\/disenos\/[0-9a-f-]+$/)
+  await expect(page.getByText(`Cuenta creada. Has entrado como ${correo}.`)).toBeVisible()
+  await expect(indicador(page)).toHaveText('Guardado')
+  await expect(page.locator('[data-elemento]')).toHaveCount(1)
   await expect(page.getByText('¿Guardar este diseño en tu cuenta?')).toHaveCount(0)
 
+  await page.goto('/disenos')
   const fila = page.locator('.disenos__fila').filter({ hasText: 'Mi primer diseño' })
   await expect(fila).toHaveCount(1)
   await fila.getByRole('button', { name: 'Abrir' }).click()
   await expect(page).toHaveURL(/\/disenos\/[0-9a-f-]+$/)
   await expect(page.locator('[data-elemento]')).toHaveCount(1)
   idDiseno = new URL(page.url()).pathname.split('/').at(-1)!
+})
+
+test('abrir el enlace del alta en otro dispositivo también lleva al diseño', async ({ page, browser }) => {
+  const otroCorreo = `e2e-movil-${Date.now()}@ejemplo.test`
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Empezar a diseñar' }).click()
+  await page.getByRole('button', { name: 'Crear estancia' }).click()
+  // Una estancia sin muebles no viaja con el registro.
+  await page.getByRole('button', { name: '2 Amueblar' }).click()
+  await page.getByRole('button', { name: /^Armario(?! de espejo| esquinero)/ }).click()
+  await page.getByRole('link', { name: 'Guardar', exact: true }).click()
+  await page.getByLabel('Correo').fill(otroCorreo)
+  await page.getByRole('button', { name: 'Crear cuenta' }).click()
+  await expect(page.getByRole('status')).toBeVisible()
+
+  const movil = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: 'e2e/estado-sin-guia.json' })
+  const p = await movil.newPage()
+  await p.goto(await enlaceDelUltimoCorreo(otroCorreo, '/registro/confirmar'))
+  await p.getByLabel('Nombre').fill('Otro dispositivo')
+  await p.getByLabel('Contraseña', { exact: true }).fill(contrasena)
+  await p.getByLabel('Repite la contraseña').fill(contrasena)
+  await p.getByRole('button', { name: 'Crear la cuenta' }).click()
+  await expect(p).toHaveURL(/\/disenos\/[0-9a-f-]+$/)
+  await expect(p.getByText(`Has entrado como ${otroCorreo}`)).toBeVisible()
+  await expect(p.locator('.lienzo__svg')).toBeVisible()
+  await movil.close()
 })
 
 test('lo movido se guarda solo en el servidor y sigue ahí al recargar', async ({ page }) => {

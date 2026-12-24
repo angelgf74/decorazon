@@ -449,13 +449,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                  "$ref": "#/components/schemas/RespuestaDeRegistroConfirmado"
                 }
               }
             }
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaDeMensaje"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -1975,6 +1985,38 @@
           },
           "esAdministrador": {
             "type": "boolean"
+          }
+        }
+      },
+      "RespuestaDeRegistroConfirmado": {
+        "required": [
+          "mensaje",
+          "token",
+          "caducidad",
+          "correo",
+          "disenoId"
+        ],
+        "type": "object",
+        "properties": {
+          "mensaje": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "caducidad": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "disenoId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
