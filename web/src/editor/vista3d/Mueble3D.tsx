@@ -14,7 +14,7 @@ function cursor(valor: string) {
 }
 
 /** `sinResaltes`: solo para ver (la captura de la hoja para imprimir, un diseño compartido): sin selección, conflicto ni clics. */
-function Mueble3D({ elemento, sinResaltes = false }: { elemento: Elemento; sinResaltes?: boolean }) {
+function Mueble3D({ elemento, sinResaltes = false, desdeDentro = false }: { elemento: Elemento; sinResaltes?: boolean; desdeDentro?: boolean }) {
   const { id } = elemento
   const conflictos = useConflictos()
   const seleccionado = useEditor((e) => (e.seleccion?.tipo === 'elemento' && e.seleccion.id === id) || (e.seleccion?.tipo === 'elementos' && e.seleccion.ids.includes(id)))
@@ -28,6 +28,8 @@ function Mueble3D({ elemento, sinResaltes = false }: { elemento: Elemento; sinRe
   const estado: EstadoPieza = sinResaltes ? 'normal' : enConflicto ? 'conflicto' : seleccionado ? 'seleccionado' : 'normal'
 
   function alPulsar(ev: ThreeEvent<MouseEvent>) {
+    // Desde dentro, sobre una alfombra se anda: el clic sigue hasta el suelo.
+    if (desdeDentro && !seleccionado && catalogoBase.get(elemento.tipo)?.pisable) return
     ev.stopPropagation()
     // R3F dispara el clic también al soltar tras orbitar.
     if (ev.delta > UMBRAL_ARRASTRE_PX) return

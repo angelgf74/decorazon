@@ -54,11 +54,20 @@ test('vista 3D: canvas con contenido, sin errores y paredes alternables', async 
   const dentro = page.getByRole('button', { name: 'Desde dentro' })
   await dentro.click()
   await expect(dentro).toHaveAttribute('aria-pressed', 'true')
-  await expect(paredes).toBeDisabled()
-  await expect(lienzo).toBeVisible()
+  await expect(paredes).toHaveCount(0)
+  await expect(page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toBeVisible()
+  // «Otro sitio» y tocar el suelo cambian lo que se ve.
+  const cambia = async (accion: () => Promise<void>) => {
+    let quieta = await lienzo.screenshot()
+    await expect.poll(async () => { const a = quieta; quieta = await lienzo.screenshot(); return Buffer.compare(a, quieta) }, { timeout: 10000 }).toBe(0)
+    await accion()
+    await expect.poll(async () => Buffer.compare(await lienzo.screenshot(), quieta) !== 0, { timeout: 10000 }).toBe(true)
+  }
+  await cambia(() => page.getByRole('button', { name: 'Otro sitio' }).click())
+  await expect(page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte')).toHaveCount(0)
   await dentro.click()
   await expect(dentro).toHaveAttribute('aria-pressed', 'false')
-  await expect(paredes).toBeEnabled()
+  await expect(paredes).toBeVisible()
   // Y la órbita de fuera sigue girando: un arrastre cambia lo que se ve (r3f ponía a 0 las props que desaparecían).
   const caja = (await lienzo.boundingBox())!
   const antesDeGirar = await lienzo.screenshot()
@@ -126,5 +135,34 @@ test.describe('vista 3D: sombras', () => {
       const luz = (l1 + l2) / 2
       return luz > 150 && s1 < 0.86 * luz && s2 < 0.86 * luz ? 'sombra visible' : `sombras ${s1}, ${s2}; suelo libre ${l1}, ${l2}`
     }, { timeout: 15000 }).toBe('sombra visible')
+  })
+})
+
+test.describe('vista 3D desde dentro, con el dedo', () => {
+  test.use({ hasTouch: true, viewport: { width: 1280, height: 800 } })
+
+  test('tocar el suelo lleva allí; girar la cabeza no quita la pista de moverse', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('link', { name: 'Empezar a diseñar' }).click()
+    await page.getByRole('button', { name: 'Crear estancia' }).click()
+    await page.getByRole('button', { name: '3D', exact: true }).click()
+    await page.getByRole('button', { name: 'Desde dentro' }).click()
+    const pista = page.getByText('Toca el suelo o pulsa «Otro sitio» para moverte'), lienzo = page.locator('canvas')
+    await expect(pista).toBeVisible()
+    await expect(lienzo).toBeVisible()
+    const c = (await lienzo.boundingBox())!, x = c.x + c.width / 2, y = c.y + c.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    const dedo = (type: 'touchStart' | 'touchMove' | 'touchEnd', py = y) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: py }] })
+    // De frente se ve sobre todo pared: se mira hacia abajo arrastrando, y eso no mueve. El lienzo escucha desde su primer
+    // fotograma, así que se repite hasta que responde.
+    await expect(async () => {
+      await dedo('touchStart')
+      for (let i = 1; i <= 6; i++) await dedo('touchMove', y + i * 30)
+      await dedo('touchEnd')
+      await expect(pista).toBeVisible()
+      await page.touchscreen.tap(x, y)
+      await expect(pista).toHaveCount(0, { timeout: 500 })
+    }).toPass({ timeout: 15000 })
   })
 })

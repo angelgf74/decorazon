@@ -25,6 +25,15 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
+describe('PanelCatalogo: favoritos (para decidir si van a la cuenta)', () => {
+  it('se cuenta al marcar, con sesión o sin ella y sin decir cuál; al desmarcar, no', () => {
+    const estrella = screen.getAllByRole('button', { name: /favorito/i }).find((b) => b.closest('li') !== null)!
+    fireEvent.click(estrella)
+    fireEvent.click(estrella)
+    expect(vi.mocked(evento).mock.calls.filter(([nombre]) => nombre === 'favorito-marcado')).toEqual([['favorito-marcado', { sesion: false }]])
+  })
+})
+
 describe('PanelCatalogo: búsquedas sin resultado (lo que falta en el catálogo)', () => {
   it('una búsqueda que no encuentra nada se cuenta al dejar de escribir, sin tildes ni mayúsculas', () => {
     escribir('Tumbón')

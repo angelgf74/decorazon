@@ -16,6 +16,14 @@ export function puntoDelSuelo(rayo: Ray): Punto | null {
   return p === null ? null : { x: Math.round(p.x * 100), y: Math.round(p.z * 100) }
 }
 
+/** Pulsar el vacío o el suelo suelta un mueble (lo seleccionado en el paso 1 sigue); dice si había uno que soltar. */
+export function soltarMueble(): boolean {
+  const e = almacen.getState()
+  if (e.seleccion?.tipo !== 'elemento' && e.seleccion?.tipo !== 'elementos') return false
+  e.seleccionar(null)
+  return true
+}
+
 export function sePuedeArrastrarEn3D(id: string): boolean {
   const e = almacen.getState()
   if (e.paso !== 2 || e.seleccion?.tipo !== 'elemento' || e.seleccion.id !== id) return false

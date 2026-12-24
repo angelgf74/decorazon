@@ -8,6 +8,8 @@ import {
 import { textos } from '../../textos'
 import { formatoFecha, formatoPrecio, hoy, leerPrecio } from '../comunes/formatos'
 import { almacen } from '../estado/almacen'
+import { evento } from '../../analitica'
+import { sesion } from '../../cuenta/sesion'
 import { guardarProducto, olvidarProducto, useMisProductos, type ProductoGuardado } from './misProductos'
 
 const t = textos.tienda
@@ -473,6 +475,7 @@ function MisProductos({ e, alUsar }: { e: Elemento; alUsar(): void }) {
     alUsar()
     almacen.getState().cambiar((d) => vincularTienda(d, catalogoBase, e.id, p.origen, p.medidas, p.medidasExtra))
     guardarProducto(p)
+    evento('producto-usado', { sesion: sesion.getState().haySesion() })
   }
   return (
     <section className="mis-productos" aria-labelledby={idTitulo}>
