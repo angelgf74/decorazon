@@ -5,14 +5,15 @@ import {
   longitudPared, moverVertice, nombreDeElemento, partirPared, quitarDeEstancia, quitarVertice, rangoMedidaExtra, renombrarElemento,
   valorMedidaExtra, valoresVariante, valorVariante,
   type Abertura, type Columna, type DocumentoDiseno, type Elemento, type Estructura, type Medidas, type Puerta,
-  type Radiador, type ResultadoEdicion, type Ventana, type Viga, type ZonaColor,
+  type Radiador, type ResultadoEdicion, type Ventana, type Viga,
 } from '../../nucleo'
 import { textos } from '../../textos'
 import CampoNumero from '../comunes/CampoNumero'
 import CampoTexto from '../comunes/CampoTexto'
-import EntradaColor from '../comunes/EntradaColor'
-import { etiquetaValor } from '../comunes/variantes'
 import Icono from '../comunes/Icono'
+import { muestrasDeZona } from '../comunes/muestras'
+import SelectorColor from '../comunes/SelectorColor'
+import { etiquetaValor } from '../comunes/variantes'
 import { almacen, useEditor } from '../estado/almacen'
 import { borrarSeleccion, grupoConBloqueado } from '../estado/elementos'
 import AccionesDeMueble from './AccionesDeMueble'
@@ -177,24 +178,6 @@ function BotonQuitar({ id }: { id: string }) {
 type CambiosElemento = Parameters<typeof editarElemento>[3]
 
 
-/** Color de una zona y, si el tipo ofrece varios materiales para ella (las patas de una mesa), el material. */
-function CampoColor({ zona, valor, material, alCambiar, alCambiarMaterial }: {
-  zona: ZonaColor; valor: string; material: MaterialDeZona; alCambiar(color: string): void; alCambiarMaterial(material: MaterialDeZona): void
-}) {
-  const id = useId()
-  return (
-    <div className="panel__campo">
-      <label htmlFor={id}>{zona.etiqueta}</label>
-      <EntradaColor id={id} valor={valor} alCambiar={alCambiar} />
-      {zona.materiales && (
-        <select aria-label={t.materialDe(zona.etiqueta)} value={material} onChange={(ev) => alCambiarMaterial(ev.target.value as MaterialDeZona)}>
-          {zona.materiales.map((m) => <option key={m} value={m}>{t.materiales[m]}</option>)}
-        </select>
-      )}
-    </div>
-  )
-}
-
 /** En 3D solo se selecciona, edita y borra: girar y duplicar son del 2D. */
 function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemento; en3d: boolean }) {
   const def = catalogoBase.get(e.tipo)
@@ -249,11 +232,20 @@ function PropiedadesElemento({ doc, e, en3d }: { doc: DocumentoDiseno; e: Elemen
           opciones={Object.fromEntries(valoresVariante(def, e, v.clave).map((x) => [String(x), etiquetaValor(x, v)]))}
           alCambiar={(s) => editar({ variantes: { [v.clave]: v.valores.find((x) => String(x) === s) ?? v.defecto } })} />
       ))}
-      {def.zonasColor.map((z) => (
-        <CampoColor key={z.clave} zona={z} valor={e.colores[z.clave] ?? z.defecto} material={materialDeZona(e, z)}
-          alCambiar={(c) => editar({ colores: { [z.clave]: c } }, `color:${e.id}:${z.clave}`)}
-          alCambiarMaterial={(m) => editar({ materiales: { [z.clave]: m } })} />
-      ))}
+      {def.zonasColor.map((z) => {
+        const material = materialDeZona(e, z)
+        return (
+          <SelectorColor key={z.clave} etiqueta={z.etiqueta} valor={e.colores[z.clave] ?? z.defecto} muestras={muestrasDeZona(z, material)}
+            alCambiar={(c, deSelector) => editar({ colores: { [z.clave]: c } }, deSelector ? `color:${e.id}:${z.clave}` : undefined)}>
+            {/* Cambiar de material cambia las muestras, no el color: pisaría lo elegido. */}
+            {z.materiales && (
+              <select aria-label={t.materialDe(z.etiqueta)} value={material} onChange={(ev) => editar({ materiales: { [z.clave]: ev.target.value as MaterialDeZona } })}>
+                {z.materiales.map((m) => <option key={m} value={m}>{t.materiales[m]}</option>)}
+              </select>
+            )}
+          </SelectorColor>
+        )
+      })}
       <ProductoDeTienda e={e} def={def} />
       {!en3d && (
         /* En el móvil no hay Mayúsculas: este modo hace que cada toque en un mueble lo añada o lo quite (M-02). */

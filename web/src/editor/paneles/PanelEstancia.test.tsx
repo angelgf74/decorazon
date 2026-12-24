@@ -103,10 +103,19 @@ describe('PanelEstancia', () => {
 
   it('la muestra elegida se marca también sin depender del color', () => {
     render(<PanelEstancia />)
-    const color = almacen.getState().documento!.estancia.colorParedes
-    const elegida = screen.getByRole('button', { name: `Color de las paredes ${color}` })
+    const elegida = screen.getByRole('button', { name: 'Color de las paredes: Blanco roto' })
     expect(elegida).toHaveAttribute('aria-pressed', 'true')
     expect(elegida.className).toMatch(/selector-color__muestra--(clara|oscura)/)
+  })
+
+  it('pulsar la muestra ya elegida no apunta un paso de deshacer', async () => {
+    render(<PanelEstancia />)
+    const pared = () => almacen.getState().documento!.estancia.colorParedes, inicial = pared()
+    await userEvent.click(screen.getByRole('button', { name: 'Color de las paredes: Arena' }))
+    expect(pared()).toBe('#d9cbb0')
+    await userEvent.click(screen.getByRole('button', { name: 'Color de las paredes: Arena' }))
+    act(() => almacen.getState().deshacer())
+    expect(pared()).toBe(inicial)
   })
 })
 

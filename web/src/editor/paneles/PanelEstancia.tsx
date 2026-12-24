@@ -5,14 +5,13 @@ import {
 } from '../../nucleo'
 import { textos } from '../../textos'
 import CampoNumero from '../comunes/CampoNumero'
-import EntradaColor from '../comunes/EntradaColor'
 import { formatoMetros } from '../comunes/formatos'
 import Icono from '../comunes/Icono'
+import { MUESTRAS_PAREDES, MUESTRAS_SUELO } from '../comunes/muestras'
+import SelectorColor from '../comunes/SelectorColor'
 import { almacen, useEditor } from '../estado/almacen'
 
 const t = textos.estancia
-const MUESTRAS_PAREDES = ['#f4f1ea', '#e9e1d3', '#d9cbb0', '#cfd8d3', '#e6d3cf', '#ffffff']
-const MUESTRAS_SUELO = ['#c8a77e', '#a98462', '#8b6b4a', '#d9d4c7', '#9a9a96', '#e8e4dc']
 
 type Anadible = 'puerta' | 'ventana' | 'columna' | 'viga' | 'radiador'
 
@@ -31,42 +30,6 @@ function anadir(tipo: Anadible) {
   if (!intentar(f)) return
   const nuevo = [...ids(almacen.getState().documento)].find((id) => !antes.has(id))
   if (nuevo) seleccionar({ tipo: tipo === 'puerta' || tipo === 'ventana' ? 'abertura' : 'estructura', id: nuevo })
-}
-
-/** Luminancia relativa (WCAG) de un color #rrggbb, para pintar encima la marca en claro u oscuro. */
-function luminancia(hex: string): number {
-  const canal = (i: number) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * canal(1) + 0.7152 * canal(3) + 0.0722 * canal(5)
-}
-
-function SelectorColor({ etiqueta, valor, muestras, alCambiar }: {
-  etiqueta: string; valor: string; muestras: string[]; alCambiar(color: string, grupo?: string): void
-}) {
-  const id = useId()
-  return (
-    <div className="selector-color">
-      <label className="panel__etiqueta" htmlFor={id}>{etiqueta}</label>
-      <div className="selector-color__fila">
-        {muestras.map((m) => (
-          <button
-            key={m}
-            type="button"
-            className={`selector-color__muestra selector-color__muestra--${luminancia(m) < 0.35 ? 'oscura' : 'clara'}`}
-            style={{ background: m }}
-            aria-label={`${etiqueta} ${m}`}
-            aria-pressed={valor.toLowerCase() === m}
-            onClick={() => alCambiar(m)}
-          />
-        ))}
-        <span className="selector-color__otro" title={t.otroColor}>
-          <EntradaColor id={id} valor={valor} alCambiar={(c) => alCambiar(c, `color:${etiqueta}`)} />
-        </span>
-      </div>
-    </div>
-  )
 }
 
 const ANADIBLES: { tipo: Anadible; etiqueta: string }[] = [
@@ -127,9 +90,9 @@ export default function PanelEstancia() {
       </Seccion>
       <Seccion titulo={t.secciones.acabados}>
         <SelectorColor etiqueta={t.colorParedes} valor={estancia.colorParedes} muestras={MUESTRAS_PAREDES}
-          alCambiar={(c, g) => cambiarEstancia({ colorParedes: c }, g)} />
+          alCambiar={(c, deSelector) => cambiarEstancia({ colorParedes: c }, deSelector ? 'color:paredes' : undefined)} />
         <SelectorColor etiqueta={t.colorSuelo} valor={estancia.colorSuelo} muestras={MUESTRAS_SUELO}
-          alCambiar={(c, g) => cambiarEstancia({ colorSuelo: c }, g)} />
+          alCambiar={(c, deSelector) => cambiarEstancia({ colorSuelo: c }, deSelector ? 'color:suelo' : undefined)} />
       </Seccion>
       <Seccion titulo={t.secciones.anadir}>
         <div className="baldosas">

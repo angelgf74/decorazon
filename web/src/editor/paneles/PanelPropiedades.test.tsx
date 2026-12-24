@@ -159,6 +159,47 @@ describe('PanelPropiedades con un elemento', () => {
   })
 })
 
+describe('PanelPropiedades: muestras de color', () => {
+  const elemento = () => almacen.getState().documento!.elementos[0]!
+
+  it('una muestra cambia el color en un paso; la elegida no apunta otro y «De serie» lo devuelve', async () => {
+    colocar('sofa')
+    render(<PanelPropiedades />)
+    const serie = elemento().colores.tapizado, teja = screen.getByRole('button', { name: 'Tapizado: Teja' })
+    expect(screen.getByRole('button', { name: 'Tapizado: De serie' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(teja)
+    expect(elemento().colores.tapizado).toBe('#b9705a')
+    expect(teja).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(teja)
+    act(() => almacen.getState().deshacer())
+    expect(elemento().colores.tapizado).toBe(serie)
+    await userEvent.click(teja)
+    await userEvent.click(screen.getByRole('button', { name: 'Tapizado: De serie' }))
+    expect(elemento().colores.tapizado).toBe(serie)
+  })
+
+  it('un color que no está en las muestras marca «otro color» y no se pierde al cambiar otra cosa', async () => {
+    colocar('sofa')
+    render(<PanelPropiedades />)
+    expect(document.querySelector('[data-elegido]')).toBeNull()
+    fireEvent.input(screen.getByLabelText('Tapizado'), { target: { value: '#123456' } })
+    expect(document.querySelector('.selector-color__otro[data-elegido]')).toContainElement(screen.getByLabelText('Tapizado'))
+    expect(screen.queryByRole('button', { name: /^Tapizado: /, pressed: true })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Patas: Roble' }))
+    expect(elemento().colores).toMatchObject({ tapizado: '#123456', patas: '#c9a77c' })
+  })
+
+  it('cambiar el material de las patas cambia las muestras y no el color', async () => {
+    colocar('sofa')
+    render(<PanelPropiedades />)
+    const antes = elemento().colores.patas
+    expect(screen.queryByRole('button', { name: 'Patas: Latón' })).toBeNull()
+    await userEvent.selectOptions(screen.getByLabelText('Material de Patas'), 'metal')
+    expect(screen.getByRole('button', { name: 'Patas: Latón' })).toBeInTheDocument()
+    expect(elemento().colores.patas).toBe(antes)
+  })
+})
+
 describe('PanelPropiedades: bloquear, voltear y nombre propio', () => {
   const elemento = () => almacen.getState().documento!.elementos[0]!
 
