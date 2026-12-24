@@ -27,8 +27,8 @@ type CambiosEnPared = Partial<Pick<Radiador, 'pared' | 'posicion' | 'ancho' | 'a
 const intentar = (f: (d: DocumentoDiseno) => ResultadoEdicion) => almacen.getState().intentar(f)
 const quitar = (id: string) => almacen.getState().cambiar((d) => quitarDeEstancia(d, id))
 
-/** Hasta aquí caben enteras en una fila en el panel más estrecho (223 px, a 1024 de ancho), también con una letra algo más ancha que la de Windows. */
-const LETRAS_EN_BOTONES = 22
+/** Las opciones caben en una fila del panel más estrecho (223 px, a 1024 de ancho), también con Arial: cada botón añade unas dos letras de margen. */
+const cabenEnBotones = (textos: string[]) => textos.join('').length + 2 * textos.length <= 28
 
 /**
  * Elegir uno de varios valores: botones si los textos caben y, si no, un desplegable. Son botones con `aria-pressed` y no
@@ -43,7 +43,7 @@ function Opciones<T extends string>({ etiqueta, valor, opciones, todas = Object.
 }) {
   const id = useId()
   const claves = Object.keys(opciones) as T[]
-  if (lista || todas.join('').length > LETRAS_EN_BOTONES) {
+  if (lista || !cabenEnBotones(todas)) {
     return (
       <div className="panel__campo">
         <label htmlFor={id}>{etiqueta}</label>

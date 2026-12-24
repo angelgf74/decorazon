@@ -76,7 +76,7 @@ export default function DialogoDeSugerencia({ alCerrar }: { alCerrar(): void }) 
       {/* Siempre en la página: una región viva que aparece de golpe no siempre se anuncia. */}
       <p className="dialogo-sugerencia__estado" role="status">{enviada ? t.enviada : ''}</p>
       {enviada ? (
-        <div className="dialogo-sugerencia__acciones">
+        <div className="confirmar__botones">
           <button ref={botonCerrar} type="button" className="primario" onClick={alCerrar}>{t.cerrar}</button>
         </div>
       ) : (
@@ -111,7 +111,7 @@ export default function DialogoDeSugerencia({ alCerrar }: { alCerrar(): void }) 
           )}
           <p className="dialogo-sugerencia__ayuda"><Link to="/privacidad">{t.privacidad}</Link></p>
           {error && <p className="dialogo-sugerencia__error" role="alert">{error}</p>}
-          <div className="dialogo-sugerencia__acciones">
+          <div className="confirmar__botones">
             <button type="button" disabled={enviando} onClick={alCerrar}>{textos.comun.cancelar}</button>
             <button type="submit" className="primario" disabled={enviando} aria-busy={enviando}>{enviando ? t.enviando : t.enviar}</button>
           </div>

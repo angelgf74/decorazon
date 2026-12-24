@@ -22,4 +22,3 @@
 .dialogo-sugerencia__error { color: var(--conflicto); font-weight: 600; }
 /* Vacío no ocupa sitio; con el aviso de enviada, se lee como un párrafo más. */
 .dialogo-sugerencia__estado:empty { display: none; }
-.dialogo-sugerencia__acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }

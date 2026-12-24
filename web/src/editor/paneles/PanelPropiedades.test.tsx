@@ -188,11 +188,12 @@ describe('PanelPropiedades: opciones a la vista', () => {
     expect(within(cajonera).getAllByRole('option').map((o) => o.textContent)).toEqual(['No', 'Izquierda', 'Derecha'])
   })
 
-  it('la pared de una puerta es un desplegable aunque la planta tenga tres paredes; la bisagra, botones', async () => {
+  it('la pared de una puerta es un desplegable aunque la planta tenga tres paredes; la bisagra y el sentido, botones', async () => {
     almacen.getState().cambiar((d) => ({ ...d, aberturas: [puerta], estancia: { ...d.estancia, planta: d.estancia.planta.slice(0, 3) } }))
     almacen.getState().seleccionar({ tipo: 'abertura', id: 'p' })
     render(<PanelPropiedades />)
     expect(within(screen.getByRole('combobox', { name: 'Pared' })).getAllByRole('option')).toHaveLength(3)
+    expect(opciones('Sentido')).toEqual(['Hacia dentro', 'Hacia fuera'])
     await userEvent.click(opcion('Bisagra', 'Derecha'))
     expect(almacen.getState().documento!.aberturas[0]).toMatchObject({ bisagra: 'derecha' })
   })
