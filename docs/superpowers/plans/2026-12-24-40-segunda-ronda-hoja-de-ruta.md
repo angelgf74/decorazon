@@ -125,6 +125,9 @@ Lo que cambió respecto a lo escrito arriba:
 ## Esbozo de las demás fases
 
 ### Fase 2: enseñarlo y entenderlo
+
+Detallada en el [plan 41](2026-12-24-41-ensenarlo-y-entenderlo.md).
+
 - **M-51:** `DialogoCompartir` solo se monta en `MisDisenos.tsx`. Opción «Compartir» en `MenuMas`; con cambios sin subir, espera como «Recuperar la versión anterior»; sin cuenta, lleva al registro. Mirar cuánto añade al arranque, porque el diálogo hoy se carga aparte.
 - **M-52:** en `ListaDeAvisos`, una entrada por pareja de ids, con el mensaje más grave y el resto debajo. El chip y los números del plano tienen que contar lo mismo que la lista.
 - **M-53:** número de cada pared en el plano al elegir una pared o tocar el desplegable «Pared»; no en el plano exportado.
