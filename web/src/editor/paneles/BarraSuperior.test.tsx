@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -456,5 +456,125 @@ describe('BarraSuperior: la cuenta en «Más acciones» (en móvil no cabe en la
     expect(opcion(nombre)).toHaveClass('menu__cuenta')
     await userEvent.click(opcion(nombre)!)
     expect(screen.getByText(`página ${ruta}`)).toBeInTheDocument()
+  })
+})
+
+describe('BarraSuperior: «Compartir» en «Más acciones» (M-51)', () => {
+  const ID = '11111111-1111-1111-1111-111111111111'
+  const fetchCompartir = vi.fn<(p: Request) => Promise<Response>>()
+  const t = textos.compartir
+  const conSesion = () => {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify({ token: 'jwt', caducidad: new Date(Date.now() + 86_400_000).toISOString() }))
+    reiniciarSesion()
+  }
+  const abierto = () => {
+    conSesion()
+    almacen.getState().abrirDelServidor(ID, 3, 'Cocina', almacen.getState().documento!)
+    almacen.setState({ guardado: 'guardado' })
+  }
+  const delServidor = (enlace: string | null) => respuesta(200, {
+    id: ID, nombre: 'Cocina', tipoEstancia: 'salon', fechaDeCreacion: '2026-01-01T00:00:00Z', fechaDeModificacion: '2026-01-01T00:00:00Z',
+    version: 3, contenido: almacen.getState().documento, enlace,
+  })
+  const montar = () => render(
+    <MemoryRouter initialEntries={['/disenar']}>
+      <Routes>
+        <Route path="/disenar" element={<BarraSuperior />} />
+        <Route path="/registro" element={<p>página de registro</p>} />
+        <Route path="/disenos/d9" element={<p>diseño d9</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  const mas = () => screen.getByRole('button', { name: 'Más acciones' })
+  const elegir = async () => {
+    await userEvent.click(mas())
+    await userEvent.click(screen.getByRole('button', { name: t.boton }))
+  }
+
+  beforeEach(() => {
+    fetchCompartir.mockReset()
+    vi.stubGlobal('fetch', fetchCompartir)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('es la primera opción; un diseño ya compartido abre con su enlace y no ofrece crear otro', async () => {
+    abierto()
+    fetchCompartir.mockResolvedValueOnce(delServidor('tok_1'))
+    montar()
+    await userEvent.click(mas())
+    expect(document.querySelector('.menu__opcion')).toHaveTextContent(t.boton)
+    await userEvent.click(screen.getByRole('button', { name: t.boton }))
+    expect(await screen.findByLabelText(t.enlace)).toHaveValue(`${location.origin}/compartido/tok_1`)
+    expect(screen.queryByRole('button', { name: t.crear })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: t.cerrar }))
+    expect(screen.queryByRole('heading', { name: t.titulo('Cocina') })).toBeNull()
+    expect(mas()).toHaveFocus()
+  })
+
+  it('sin compartir todavía, ofrece crear el enlace', async () => {
+    abierto()
+    fetchCompartir.mockResolvedValueOnce(delServidor(null))
+    montar()
+    await elegir()
+    expect(await screen.findByRole('button', { name: t.crear })).toBeInTheDocument()
+  })
+
+  it.each(['pendiente', 'sinConexion', 'error', 'conflicto'] as const)('con el guardado en «%s» no se puede: el enlace enseñaría otra cosa', async (guardado) => {
+    abierto()
+    almacen.setState({ guardado })
+    montar()
+    await userEvent.click(mas())
+    expect(screen.getByRole('button', { name: textos.barra.compartirSinGuardar })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: t.boton })).toBeNull()
+  })
+
+  it('si no se puede leer el diseño, lo dice y no abre nada', async () => {
+    abierto()
+    fetchCompartir.mockRejectedValueOnce(new TypeError('sin red'))
+    montar()
+    await elegir()
+    await vi.waitFor(() => expect(almacen.getState().aviso).not.toBeNull())
+    expect(document.querySelector('.dialogo-compartir')).toBeNull()
+  })
+
+  it('si mientras se pide se abre otro diseño, no sale el diálogo del anterior', async () => {
+    abierto()
+    let responder!: (r: Response) => void
+    fetchCompartir.mockReturnValueOnce(new Promise((ok) => { responder = ok }))
+    montar()
+    await elegir()
+    act(() => almacen.getState().abrirDelServidor('otro', 1, 'Baño', almacen.getState().documento!))
+    await act(async () => { responder(delServidor('tok_1')); await new Promise((ok) => setTimeout(ok, 50)) })
+    expect(document.querySelector('.dialogo-compartir')).toBeNull()
+  })
+
+  it('sin sesión explica que hace falta una cuenta y lleva al registro', async () => {
+    montar()
+    await elegir()
+    expect(screen.getByText(textos.barra.compartirSinCuenta)).toBeInTheDocument()
+    expect(fetchCompartir).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: textos.barra.crearCuenta }))
+    expect(screen.getByText('página de registro')).toBeInTheDocument()
+  })
+
+  it('con sesión y un diseño de este navegador, ofrece guardarlo en la cuenta', async () => {
+    conSesion()
+    guardarDisenoLocal(localStorage, almacen.getState().documento)
+    fetchCompartir.mockResolvedValueOnce(respuesta(201, {
+      id: 'd9', nombre: 'Diseño sin título', tipoEstancia: 'salon', fechaDeCreacion: '2026-01-01T00:00:00Z',
+      fechaDeModificacion: '2026-01-01T00:00:00Z', version: 1, contenido: almacen.getState().documento,
+    }))
+    montar()
+    await elegir()
+    expect(screen.getByText(textos.barra.compartirSinSubir)).toBeInTheDocument()
+    await userEvent.click(within(document.querySelector('dialog')!).getByRole('button', { name: textos.barra.guardarEnCuenta }))
+    expect(await screen.findByText('diseño d9')).toBeInTheDocument()
+  })
+
+  it('sin estancia creada no hay nada que compartir', async () => {
+    reiniciarAlmacen()
+    montar()
+    await userEvent.click(mas())
+    expect(screen.queryByRole('button', { name: t.boton })).toBeNull()
   })
 })

@@ -281,6 +281,7 @@ export default function MisDisenos() {
         return d && (
           <DialogoCompartir
             diseno={d}
+            origen="lista"
             alCambiar={(enlace) => setLista((actual) => actual?.map((x) => (x.id === d.id ? { ...x, enlace } : x)) ?? null)}
             alCerrar={() => setCompartiendo(null)}
           />

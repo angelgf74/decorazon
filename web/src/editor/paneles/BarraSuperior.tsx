@@ -13,6 +13,7 @@ import { almacen, useEditor, type EstadoGuardado } from '../estado/almacen'
 import { abrirDiseno, esperarGuardados, renombrar } from '../persistencia/sincronizacion'
 import { obtenerVersionAnterior, recuperarVersionAnterior } from '../../disenos/servidor'
 import { mensajeDeError } from '../../cuenta/errores'
+import { useCompartir } from './usarCompartir'
 
 const t = textos.barra
 
@@ -128,6 +129,7 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
   const paso = useEditor((e) => e.paso)
   const guardado = useEditor((e) => e.guardado)
   const nombreDiseno = useEditor((e) => (e.origen.tipo === 'servidor' ? e.origen.nombre : null))
+  const hayDocumento = useEditor((e) => e.documento !== null)
   const hayPasado = useEditor((e) => e.pasado.length > 0)
   const hayFuturo = useEditor((e) => e.futuro.length > 0)
   const irAPaso = useEditor((e) => e.irAPaso)
@@ -193,7 +195,14 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
     almacen.setState({ aviso: r.error })
   }
 
+  const { compartir, dialogo: dialogoDeCompartir } = useCompartir(() => void guardarEnCuenta())
+  // El enlace enseña lo guardado en la cuenta: con cambios sin subir enseñaría otra cosa que la que se ve.
+  const faltaGuardar = nombreDiseno !== null && guardado !== 'guardado'
+
   const opciones: Opcion[] = [
+    ...(hayDocumento
+      ? [{ icono: 'compartir', texto: faltaGuardar ? t.compartirSinGuardar : textos.compartir.boton, disabled: faltaGuardar, alElegir: compartir } satisfies Opcion]
+      : []),
     ...(nombreDiseno === null ? [{ icono: 'nuevo', texto: t.nuevoDiseno, alElegir: () => setConfirmando(true) } satisfies Opcion] : []),
     ...(alImprimir ? [{ icono: 'imprimir', texto: textos.hoja.imprimir, alElegir: alImprimir } satisfies Opcion] : []),
     ...(alDescargarImagen
@@ -283,6 +292,7 @@ export default function BarraSuperior({ alImprimir, alDescargarImagen, preparand
         alAceptar={() => { setConfirmando(false); empezarDeNuevo() }}
         alCancelar={() => setConfirmando(false)}
       />
+      {dialogoDeCompartir}
       {sugiriendo && <DialogoDeSugerencia alCerrar={() => setSugiriendo(false)} />}
       <Confirmar abierto={explicandoIos} mensaje={t.instalarIos} textoAceptar={textos.comun.entendido} soloAceptar
         alAceptar={() => setExplicandoIos(false)} alCancelar={() => setExplicandoIos(false)} />

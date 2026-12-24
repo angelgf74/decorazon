@@ -167,6 +167,10 @@ export const textos = {
     descargarPlano: 'Descargar plano',
     descargarDiseno: 'Descargar diseño',
     noDescargado: 'No se pudo preparar la descarga.',
+    compartirSinGuardar: 'Compartir (falta guardar)',
+    compartirSinCuenta: 'Para compartirlo, guarda el diseño en una cuenta. Es gratis.',
+    compartirSinSubir: 'Para compartirlo, guárdalo antes en tu cuenta.',
+    crearCuenta: 'Crear cuenta',
   },
   importar: {
     abrir: 'Abrir un fichero',
