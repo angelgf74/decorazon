@@ -103,6 +103,7 @@ public class AltaYSesionTests(ApiConPostgresFixture api) : IClassFixture<ApiConP
         var sesion = await cliente.PostAsJsonAsync("/sesiones",
             new PeticionDeInicioDeSesion { Correo = correo, Contrasena = ContrasenaValida });
         Assert.Equal(HttpStatusCode.OK, sesion.StatusCode);
+        Assert.True(sesion.Headers.CacheControl?.NoStore);
 
         var acceso = await sesion.Content.ReadFromJsonAsync<RespuestaDeInicioDeSesion>();
         Assert.NotNull(acceso);

@@ -28,6 +28,7 @@ public static class SesionesEndpoints
     private static async Task<IResult> IniciarAsync(
         [FromBody] PeticionDeInicioDeSesion peticion,
         IniciarSesion casoDeUso,
+        HttpResponse respuesta,
         CancellationToken cancelacion)
     {
         var acceso = await casoDeUso.EjecutarAsync(peticion.Correo, peticion.Contrasena, cancelacion);
@@ -39,6 +40,8 @@ public static class SesionesEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
+        // Lleva el acceso a la cuenta: que no se quede en ninguna caché.
+        respuesta.Headers.CacheControl = "no-store";
         return Results.Ok(new RespuestaDeInicioDeSesion(acceso.Token, acceso.Caducidad));
     }
 }

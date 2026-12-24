@@ -45,6 +45,30 @@ public partial class DespliegueTests
     }
 
     /// <summary>
+    /// Los enlaces de correo llevan un token en la dirección: nginx no registra esas páginas ni deja que su dirección
+    /// viaje en Referer. Un enlace nuevo con token tiene que añadirse a los dos <c>map</c>.
+    /// </summary>
+    [Fact]
+    public void ElNginxPropio_NoRegistraLasPaginasQueLlevanUnTokenEnLaDireccion()
+    {
+        var raiz = RaizDelRepositorio();
+        var paginas = Directory.GetFiles(Path.Combine(raiz, "src", "Decorazon.Api", "Endpoints"), "*.cs")
+            .SelectMany(f => PaginaConToken().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
+            .Order().ToList();
+        Assert.Equal(["contrasena/restablecer", "registro/confirmar"], paginas);
+
+        var nginx = File.ReadAllText(Path.Combine(raiz, "deploy", "nginx.conf"));
+        const string patron = "\"~^/(registro/confirmar|contrasena/restablecer)\"";
+        Assert.Contains($"{patron} 0;", nginx);
+        Assert.Contains($"{patron} \"strict-origin\";", nginx);
+        Assert.Contains("decorazon.access.log srv_combined if=$decorazon_se_registra;", nginx);
+        Assert.Contains("add_header Referrer-Policy $decorazon_referrer always;", nginx);
+    }
+
+    [GeneratedRegex(@"\{baseDeLaWeb\}/([a-z/]+)\?token=")]
+    private static partial Regex PaginaConToken();
+
+    /// <summary>
     /// El servidor MCP es otra app de srv (<c>mcp/srv.json</c>). Su dominio aparece en tres sitios: el de srv, la
     /// dirección que la web enseña para conectar un agente (<c>VITE_MCP_URL</c>) y el primero de los hosts que el
     /// servidor admite por defecto. Si uno cambia sin los otros, la web daría una dirección que no existe o el servidor
