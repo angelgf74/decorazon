@@ -469,7 +469,7 @@ describe('Lienzo con los dedos', () => {
   const svgDe = (container: HTMLElement) => container.querySelector('svg')!
 
   it('pellizcar el fondo amplía alrededor del punto medio; el dedo que queda no desplaza ni anula la selección', () => {
-    colocar('armario', 'a', { x: 80, y: 50 })
+    colocar('armario', 'a', { x: 80, y: 30 })
     almacen.getState().seleccionar({ tipo: 'elemento', id: 'a' })
     const { container } = render(<Lienzo />)
     const svg = svgDe(container)
@@ -934,6 +934,44 @@ describe('Lienzo: girar con dos dedos (M-27)', () => {
     fireEvent.pointerUp(svg, { pointerId: 1, pointerType: 'touch' })
     expect(rotacion()).toBe(0)
     expect(escala()).not.toBe(antes)
+  })
+
+  /** Dos dedos que dan un cuarto de vuelta alrededor de una mesita (45 × 40 en 200, 165) desde donde se diga. */
+  function cuartoDeVuelta(a: [number, number], b: [number, number], sobreElPrimero?: string) {
+    colocar('mesita', 'a', { x: 200, y: 165 })
+    if (sobreElPrimero) colocar('mesita', sobreElPrimero, { x: 155, y: 165 })
+    almacen.getState().seleccionar({ tipo: 'elemento', id: 'a' })
+    const { container } = render(<Lienzo />)
+    const svg = container.querySelector('svg.lienzo__svg')!
+    const primero = sobreElPrimero ? container.querySelector(`[data-elemento="${sobreElPrimero}"] polygon.capa-elementos__huella`)! : svg
+    const dedo = (id: number, [x, y]: [number, number]) => ({ pointerId: id, pointerType: 'touch', clientX: x, clientY: y, button: 0 })
+    fireEvent.pointerDown(primero, dedo(1, a))
+    fireEvent.pointerDown(svg, dedo(2, b))
+    fireEvent.pointerMove(svg, dedo(2, [a[0], a[1] + 100]))
+    fireEvent.pointerUp(svg, dedo(2, b))
+    fireEvent.pointerUp(primero, dedo(1, a))
+  }
+
+  it('gira un mueble pequeño aunque ningún dedo le acierte de lleno, si uno cae a menos de 24 px', () => {
+    cuartoDeVuelta([160, 165], [260, 165])
+    expect(rotacion()).toBe(90)
+  })
+
+  it('vale también que sea el segundo dedo el que cae junto al mueble', () => {
+    cuartoDeVuelta([100, 165], [165, 165])
+    expect(rotacion()).toBe(90)
+  })
+
+  it('a más de 24 px del mueble elegido, los dos dedos amplían', () => {
+    cuartoDeVuelta([140, 165], [265, 165])
+    expect(rotacion()).toBe(0)
+  })
+
+  it('si el primer dedo pisa el mueble de al lado, gira el elegido y lo sigue estando', () => {
+    cuartoDeVuelta([165, 165], [260, 165], 'b')
+    expect(rotacion()).toBe(90)
+    expect(almacen.getState().seleccion).toEqual({ tipo: 'elemento', id: 'a' })
+    expect(almacen.getState().documento!.elementos.find((e) => e.id === 'b')).toMatchObject({ rotacion: 0, posicion: { x: 155, y: 165 } })
   })
 
   it('un mueble bloqueado no gira con dos dedos', () => {

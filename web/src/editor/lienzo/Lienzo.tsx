@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { cajaPlanta, catalogoBase, desplazarPoligono, moverElemento, type Punto } from '../../nucleo'
+import { cajaPlanta, catalogoBase, contienePunto, desplazarPoligono, distanciaAlBorde, moverElemento, rectangulo, type Elemento, type Punto } from '../../nucleo'
 import { textos } from '../../textos'
 import { useConflictos, useGruposDeAvisos } from '../estado/conflictos'
 import { almacen, useEditor, type Seleccion } from '../estado/almacen'
@@ -20,7 +20,7 @@ import type { Tamano } from './colocarBarra'
 import PistasDelPlano from './PistasDelPlano'
 import { esTactil } from './tactil'
 import { puntosDeSeleccion } from './puntosDeSeleccion'
-import { aPantalla, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, MARGEN_ENCUADRE_PX, pellizcar, RESERVA_BARRA_PX, zoomEn, type Vista2D } from './vista'
+import { aPantalla, aPlano as dePantallaAPlano, asomar, encuadrar, ESCALA_MAX, ESCALA_MIN, MARGEN_ENCUADRE_PX, pellizcar, RESERVA_BARRA_PX, zoomEn, type Vista2D } from './vista'
 import ControlesDeVista from '../comunes/ControlesDeVista'
 import Icono from '../comunes/Icono'
 import './lienzo.css'
@@ -36,6 +36,15 @@ interface Arrastre { id: number; x: number; y: number; vista: Vista2D; movido: b
 interface Pellizco { inicio: Vista2D; antes: [Punto, Punto] }
 /** Giro con dos dedos (M-27): el mueble, su giro y posición al empezar, y el ángulo entre los dedos entonces. */
 interface GiroConDedos { id: string; giro0: number; posicion: Punto; angulo0: number }
+
+/** Lo que puede fallar un dedo al girar: una mesita mide en el móvil menos que la yema. */
+const MARGEN_GIRO_PX = 24
+
+/** Si el punto (px del svg) cae en la caja del mueble o a menos de `MARGEN_GIRO_PX` de ella. */
+function juntoA(e: Elemento, vista: Vista2D, px: Punto): boolean {
+  const caja = rectangulo(e.posicion, e.medidas.ancho, e.medidas.fondo, e.rotacion), p = dePantallaAPlano(vista, px)
+  return contienePunto(caja, p) || distanciaAlBorde(caja, p) * vista.escala <= MARGEN_GIRO_PX
+}
 
 /** Ángulo, en grados, de la recta que une los dos dedos (y hacia abajo, como el plano). */
 const anguloEntre = ([a, b]: [Punto, Punto]) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
@@ -112,8 +121,8 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
   const toques = useRef(new Map<number, Punto>())
   const pellizco = useRef<Pellizco | null>(null)
   const giroConDedos = useRef<GiroConDedos | null>(null)
-  // El mueble sobre el que cayó el primer dedo: si es el seleccionado, el segundo dedo gira en lugar de hacer zoom (M-27).
-  const primerDedoSobre = useRef<string | null>(null)
+  // El mueble elegido antes del primer dedo: si uno de los dos cae en él o al lado, giran en lugar de hacer zoom (M-27).
+  const elegidoAntes = useRef<string | null>(null)
   // Lo elegido antes del primer dedo: si acaba en pellizco, ese dedo no quería elegir nada.
   const seleccionPrevia = useRef<Seleccion>(null)
   // Mientras no se mueva a mano, al cambiar el tamaño (abrir una hoja en el móvil) se vuelve a encuadrar.
@@ -285,7 +294,7 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
     const quitar = (ev: globalThis.PointerEvent) => {
       if (!toques.current.delete(ev.pointerId)) return
       if (toques.current.size === 0) {
-        primerDedoSobre.current = null
+        elegidoAntes.current = null
         ajustePendiente.current?.()
       }
       if (giroConDedos.current && toques.current.size < 2) {
@@ -317,10 +326,10 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
     if (toques.current.size === 1) {
       // Solo cuenta si ya estaba seleccionado ANTES de este toque (la captura corre antes de que la pieza lo seleccione):
       // así dos dedos sobre cualquier otro mueble siguen siendo zoom.
-      const sobre = ev.target instanceof Element ? ev.target.closest('[data-elemento]')?.getAttribute('data-elemento') ?? null : null
-      const s = almacen.getState().seleccion
+      // Con «Seleccionar varios» un toque quita o añade, no gira.
+      const { seleccion: s, variosActivo } = almacen.getState()
       seleccionPrevia.current = s
-      primerDedoSobre.current = s?.tipo === 'elemento' && s.id === sobre ? sobre : null
+      elegidoAntes.current = s?.tipo === 'elemento' && !variosActivo ? s.id : null
       return
     }
     if (toques.current.size < 2) return
@@ -331,16 +340,15 @@ export default function Lienzo({ children, conFicha = false }: { children?: Reac
     arrastre.current = null
     setArrastrando(false)
     if (typeof ev.currentTarget.setPointerCapture === 'function') ev.currentTarget.setPointerCapture(ev.pointerId)
-    // Si el primer dedo cayó en el mueble seleccionado (libre, paso 2, sin medir), los dos dedos lo giran; si no, pellizco.
-    const s = almacen.getState().seleccion
-    const e = s?.tipo === 'elemento' && s.id === primerDedoSobre.current && paso === 2 && !midiendo
-      ? documento?.elementos.find((x) => x.id === s.id) : undefined
-    if (e && !e.bloqueado) {
+    // El primer dedo pudo elegir el mueble de al lado: vuelve lo que había.
+    if (almacen.getState().seleccion !== seleccionPrevia.current) almacen.getState().seleccionar(seleccionPrevia.current)
+    // Con un dedo en el mueble elegido o junto a él (libre, paso 2, sin medir), los dos lo giran; si no, pellizco.
+    const e = paso === 2 && !midiendo ? documento?.elementos.find((x) => x.id === elegidoAntes.current) : undefined
+    if (e && !e.bloqueado && dosToques(toques.current).some((p) => juntoA(e, vistaActual.current, p))) {
       giroConDedos.current = { id: e.id, giro0: e.rotacion, posicion: e.posicion, angulo0: anguloEntre(dosToques(toques.current)) }
       setArrastrado(e.id)
       return
     }
-    if (s !== seleccionPrevia.current) almacen.getState().seleccionar(seleccionPrevia.current)
     pellizco.current = { inicio: vistaActual.current, antes: dosToques(toques.current) }
   }
 

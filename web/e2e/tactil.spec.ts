@@ -102,6 +102,39 @@ test('ampliar con dos dedos empezando sobre un mueble no lo elige ni saca su fic
   expect(await altoDelPlano(page)).toBe(antes)
 })
 
+test('dos dedos junto a una mesita elegida la giran; lejos de ella, amplían', async ({ page }) => {
+  await estancia(page)
+  await soltarMesita(page, { x: 195, y: 250 })
+  await expect(ficha(page)).toBeVisible()
+  await page.waitForTimeout(300)
+  const giro = () => page.evaluate(() => /"rotacion":(\d+)/.exec(localStorage.getItem('decorazon.disenoAnonimo') ?? '')?.[1])
+  const ancho = async () => (await page.locator('.capa-planta polygon').first().boundingBox())!.width
+  await expect.poll(giro).toBeDefined()
+  const [giro0, ancho0] = [Number(await giro()), await ancho()]
+  const caja = (await muebles(page).first().locator('.capa-elementos__huella').first().boundingBox())!
+  const c = await centroDe(page, 0)
+  // Un cuarto de vuelta con los dedos a los lados, sin pisar la mesita.
+  const r = caja.width / 2 + 14
+  const a = (grados: number, lado: 1 | -1) => ({ x: c.x + lado * r * Math.cos((grados * Math.PI) / 180), y: c.y + lado * r * Math.sin((grados * Math.PI) / 180) })
+  const d = await dedos(page)
+  await d.bajar(a(0, -1))
+  await d.bajar(a(0, -1), a(0, 1))
+  for (let g = 10; g <= 90; g += 10) await d.mover(a(g, -1), a(g, 1))
+  await d.levantar()
+  await expect.poll(giro).toBe(String((giro0 + 90) % 360))
+  expect(await ancho()).toBeCloseTo(ancho0, 0)
+  // Lejos: por encima de la mesita, el mismo gesto de separar amplía y no gira.
+  const y = caja.y - 60
+  await page.waitForTimeout(300)
+  await d.bajar({ x: c.x - 30, y })
+  await d.bajar({ x: c.x - 30, y }, { x: c.x + 30, y })
+  for (let i = 1; i <= 8; i++) await d.mover({ x: c.x - 30 - i * 5, y }, { x: c.x + 30 + i * 5, y })
+  await d.levantar()
+  await page.waitForTimeout(300)
+  expect(await ancho()).toBeGreaterThan(ancho0 * 1.3)
+  expect(await giro()).toBe(String((giro0 + 90) % 360))
+})
+
 test('en el paso 1, tocar una pared o una esquina no encoge el plano y la deja a la vista', async ({ page }) => {
   await estancia(page)
   const suelo = page.locator('.capa-planta polygon').first()
