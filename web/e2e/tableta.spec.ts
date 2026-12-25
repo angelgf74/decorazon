@@ -37,6 +37,8 @@ test('desde 1024 px la ficha sigue en su columna, a la derecha', async ({ page }
   await page.goto('/')
   await page.getByRole('button', { name: /Abrir una copia/ }).nth(1).click()
   await page.locator('[data-elemento] .capa-elementos__huella').first().click()
+  // Sale un instante después de soltar y estrecha el plano: sin esperarla se mediría el plano de antes.
+  await expect(page.locator('.editor__derecha')).toBeVisible()
   const plano = (await page.locator('.editor__lienzo').boundingBox())!, f = (await page.locator('.editor__derecha').boundingBox())!
   expect(f.x).toBeGreaterThanOrEqual(plano.x + plano.width - 1)
   expect(f.y).toBeCloseTo(plano.y, 0)
